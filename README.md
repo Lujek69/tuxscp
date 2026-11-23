@@ -61,8 +61,13 @@ Skrypt można uruchamiać wielokrotnie – `~/dane` jest odtwarzany od zera.
   Delete (F8/Del, lokalnie do kosza), Rename w miejscu (F2), Create folder (F7,
   zdalnie z uprawnieniami), Properties (F9: uprawnienia jak w `Rights.dfm`,
   rekurencyjnie, wiele plików naraz, liczenie rozmiaru katalogów).
-- Do zrobienia: przeciąganie myszą, Move (F6), edycja plików (F4),
-  SCP/FTP/WebDAV/S3, docelowo przeniesiony rdzeń WinSCP.
+- Przenoszenie (F6, „Upload/Download and Delete”) i przeciąganie myszą:
+  między panelami (kopia, z Shift przeniesienie), w obrębie panelu
+  (przeniesienie do katalogu), z menedżera plików na panel zdalny (upload)
+  oraz z panelu zdalnego do menedżera plików (pobranie do
+  `~/.cache/LinuxSCP/drag`, jak WinSCP bez rozszerzenia powłoki).
+- Do zrobienia: edycja plików (F4), SCP/FTP/WebDAV/S3,
+  docelowo przeniesiony rdzeń WinSCP.
 
 Test integracyjny przesyłania (na serwerze z `testenv/vm-setup.sh`):
 

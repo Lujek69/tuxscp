@@ -11,6 +11,8 @@ qint64 QueueItem::speed() const
 
 QString QueueItem::operationName() const
 {
+  if (Move)
+    return Upload ? QObject::tr("Upload and Delete") : QObject::tr("Download and Delete");
   return Upload ? QObject::tr("Upload") : QObject::tr("Download");
 }
 
@@ -41,11 +43,12 @@ QueueItem * TransferQueue::byTransferId(int transferId)
   return nullptr;
 }
 
-int TransferQueue::add(bool upload, const QStringList & sources, const QString & target)
+int TransferQueue::add(bool upload, const QStringList & sources, const QString & target, bool move)
 {
   QueueItem i;
   i.Id = FNextId++;
   i.Upload = upload;
+  i.Move = move;
   i.Sources = sources;
   i.Target = target;
   FItems.append(i);
@@ -68,7 +71,7 @@ void TransferQueue::cancel(int id)
       const QueueItem copy = i;
       FItems.removeAt(n);
       emit changed();
-      emit itemFinished(copy.Id, copy.Upload, copy.Target, QString(), true);
+      emit itemFinished(copy.Id, copy.Upload, copy.Target, QString(), true, copy.Move);
     }
     return;
   }
@@ -121,7 +124,7 @@ void TransferQueue::startNext()
       FItems.clear();
       emit changed();
       for (const QueueItem & i : items)
-        emit itemFinished(i.Id, i.Upload, i.Target, msg, false);
+        emit itemFinished(i.Id, i.Upload, i.Target, msg, false, i.Move);
     });
     FFs->open(FSession);
     return;
@@ -129,7 +132,7 @@ void TransferQueue::startNext()
 
   next->St = QueueItem::Running;
   next->Timer.start();
-  next->TransferId = FFs->transfer(next->Upload, next->Sources, next->Target);
+  next->TransferId = FFs->transfer(next->Upload, next->Sources, next->Target, next->Move);
   FRunning = next->Id;
   emit changed();
 }
@@ -153,7 +156,7 @@ void TransferQueue::onFinished(int transferId, const QString & error, bool cance
       FItems.removeAt(n);
       FRunning = 0;
       emit changed();
-      emit itemFinished(done.Id, done.Upload, done.Target, error, canceled);
+      emit itemFinished(done.Id, done.Upload, done.Target, error, canceled, done.Move);
       break;
     }
   startNext();

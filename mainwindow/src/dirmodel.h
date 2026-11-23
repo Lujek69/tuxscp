@@ -9,6 +9,9 @@
 #include <QIcon>
 #include <QMetaType>
 #include <QVector>
+#include <functional>
+
+class QMimeData;
 
 struct DirEntry
 {
@@ -57,6 +60,11 @@ public:
   QVariant data(const QModelIndex & index, int role) const override;
   QVariant headerData(int section, Qt::Orientation o, int role) const override;
   Qt::ItemFlags flags(const QModelIndex & index) const override;
+  QStringList mimeTypes() const override;
+  QMimeData * mimeData(const QModelIndexList & indexes) const override;
+  Qt::DropActions supportedDragActions() const override { return Qt::CopyAction | Qt::MoveAction; }
+  // Dane przeciągania tworzy panel (zna system plików)
+  void setMimeFactory(std::function<QMimeData *(const QStringList & names)> f) { FMimeFactory = std::move(f); }
   bool setData(const QModelIndex & index, const QVariant & value, int role) override;
   void sort(int column, Qt::SortOrder order) override;
 
@@ -82,6 +90,7 @@ private:
   QVector<Column> FColumns;
   QVector<DirEntry> FAll;      // pełny listing z systemu plików
   QVector<DirEntry> FEntries;  // po odfiltrowaniu ukrytych, z ".."
+  std::function<QMimeData *(const QStringList &)> FMimeFactory;
   int FSortColumn = 0;
   Qt::SortOrder FSortOrder = Qt::AscendingOrder;
 };

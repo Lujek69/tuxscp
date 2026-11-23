@@ -22,6 +22,9 @@
 #include <QPushButton>
 #include <QTime>
 #include <QTimer>
+#include <QDragEnterEvent>
+#include <QMimeData>
+#include <QStandardPaths>
 #include <QMenu>
 #include <QMenuBar>
 #include <QProgressBar>
@@ -90,6 +93,12 @@ MainWindow::MainWindow(UiDef * ui, QWidget * parent) : QMainWindow(parent), FUi(
   connect(FLocal, &FilePanel::activated, this, &MainWindow::setActivePanel);
   connect(FRemote, &FilePanel::activated, this, &MainWindow::setActivePanel);
   connect(FLocal, &FilePanel::pathChanged, this, &MainWindow::updateTitle);
+  for (FilePanel * p : {FLocal, FRemote})
+    connect(p, &FilePanel::filesDropped, this,
+            [this](FilePanel * target, int side, const QStringList & sources, const QString & dir, bool move) {
+      transfer(target == FRemote, sources, dir, move && side != 2);   // z innego programu zawsze kopia
+    });
+  FRemote->setDragDownloader([this](const QStringList & paths) { return downloadForDrag(paths); });
   connect(FRemote, &FilePanel::pathChanged, this, &MainWindow::updateTitle);
 
   FQueuePanel = buildQueue(central);
@@ -108,6 +117,8 @@ MainWindow::MainWindow(UiDef * ui, QWidget * parent) : QMainWindow(parent), FUi(
 
   setActivePanel(FLocal);
   FLocal->view()->setFocus();
+  // Pozostałości przeciągania z poprzednich uruchomień
+  QDir(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/drag").removeRecursively();
 }
 
 void MainWindow::buildMenu()
@@ -254,6 +265,10 @@ void MainWindow::connectActions()
     on(a, [this] { copyFiles(FLocal); });
   for (const char * a : {"RemoteCopyAction", "RemoteCopyNonQueueAction", "RemoteCopyQueueAction"})
     on(a, [this] { copyFiles(FRemote); });
+  on("LocalMoveAction", [this] { copyFiles(FLocal, true); });
+  on("RemoteMoveAction", [this] { copyFiles(FRemote, true); });
+  auto * f6 = new QShortcut(QKeySequence(Qt::Key_F6), this);
+  connect(f6, &QShortcut::activated, this, [this] { copyFiles(FActive, true); });
   // Operacje: Local*/Remote* działają na swoim panelu, Current* na aktywnym
   struct Op { const char * local; const char * remote; const char * current; void (FilePanel::*fn)(); };
   const Op ops[] = {
@@ -373,10 +388,12 @@ void MainWindow::openSession(const SessionData & data)
     connect(FQueue, &TransferQueue::changed, this, &MainWindow::rebuildQueueView);
     connect(FQueue, &TransferQueue::itemProgress, this, &MainWindow::updateQueueRow);
     connect(FQueue, &TransferQueue::itemFinished, this,
-            [this](int, bool upload, const QString & target, const QString & error, bool canceled) {
+            [this](int, bool upload, const QString & target, const QString & error, bool canceled, bool move) {
       FilePanel * targetPanel = upload ? FRemote : FLocal;
       if (targetPanel->model()->path() == target || target.startsWith(targetPanel->model()->path() + '/'))
         targetPanel->refresh();
+      if (move)
+        (upload ? FLocal : FRemote)->refresh();   // oryginały usunięte
       if (!error.isEmpty() && !canceled)
         QMessageBox::critical(this, tr("Error"), error);
     });
@@ -424,9 +441,21 @@ void MainWindow::closeSession()
 }
 
 // Upload / Download: okno Copy, potem kolejka (w tle) albo okno postępu (na pierwszym planie)
-void MainWindow::copyFiles(FilePanel * source)
+void MainWindow::copyFiles(FilePanel * source, bool move)
 {
   if (!source)
+    return;
+  QStringList sources;
+  for (const QString & n : source->selectedNames())
+    sources << FileSystem::join(source->model()->path(), n);
+  const bool upload = (source == FLocal);
+  transfer(upload, sources, (upload ? FRemote : FLocal)->model()->path(), move);
+}
+
+// Wspólne dla F5/F6, przycisków i przeciągania: okno Copy, potem kolejka albo okno postępu
+void MainWindow::transfer(bool upload, const QStringList & sources, const QString & targetDir, bool move)
+{
+  if (sources.isEmpty())
     return;
   if (!FSftp || !FQueue)
   {
@@ -434,18 +463,13 @@ void MainWindow::copyFiles(FilePanel * source)
                                                "Connect to a server first."));
     return;
   }
-  const QStringList names = source->selectedNames();
-  if (names.isEmpty())
-    return;
-  const bool upload = (source == FLocal);
-  FilePanel * target = upload ? FRemote : FLocal;
-  CopyDialog dlg(upload, names, target->model()->path(), this);
+  QStringList names;
+  for (const QString & p : sources)
+    names << p.mid(p.lastIndexOf('/') + 1);
+  CopyDialog dlg(upload, move, names, targetDir, this);
   if (dlg.exec() != QDialog::Accepted)
     return;
-  QStringList sources;
-  for (const QString & n : names)
-    sources << FileSystem::join(source->model()->path(), n);
-  const int id = FQueue->add(upload, sources, dlg.targetDirectory());
+  const int id = FQueue->add(upload, sources, dlg.targetDirectory(), move);
   if (dlg.background())
     setQueueVisible(true);
   else
@@ -519,4 +543,59 @@ void MainWindow::debugCopy(const QString & spec)
   else if (op == "mkdir") FRemote->createDirectory();
   else if (op == "rename") FRemote->renameCurrent();
   else if (op == "delete") FRemote->deleteSelected();
+  else if (op == "dragout" || op == "drop")
+  {
+    // Symulacja przeciągania wiersza z panelu zdalnego
+    const QModelIndex idx = FRemote->model()->index(row, 0);
+    QMimeData * mime = FRemote->model()->mimeData({idx});
+    if (!mime) { qWarning("brak danych przeciągania"); return; }
+    if (op == "dragout")
+    {
+      // Tak prosi o dane menedżer plików po upuszczeniu
+      const QByteArray uris = mime->data("text/uri-list");
+      qWarning("text/uri-list: %s", uris.trimmed().constData());
+      for (const QUrl & u : mime->urls())
+        qWarning("plik lokalny: %s, rozmiar %lld", qPrintable(u.toLocalFile()), QFileInfo(u.toLocalFile()).size());
+      delete mime;
+    }
+    else
+    {
+      // Upuszczenie na panel lokalny (pod wierszem "..", czyli do bieżącego katalogu)
+      QWidget * vp = FLocal->view()->viewport();
+      const QPoint pos(vp->width() / 2, vp->height() - 5);
+      QDragEnterEvent enter(pos, Qt::CopyAction | Qt::MoveAction, mime, Qt::LeftButton, Qt::NoModifier);
+      QCoreApplication::sendEvent(vp, &enter);
+      qWarning("DragEnter zaakceptowany: %d", int(enter.isAccepted()));
+      QDropEvent drop(QPointF(pos), Qt::CopyAction | Qt::MoveAction, mime, Qt::LeftButton, Qt::NoModifier);
+      QCoreApplication::sendEvent(vp, &drop);
+      qWarning("Drop zaakceptowany: %d", int(drop.isAccepted()));
+    }
+  }
+}
+
+// Przeciąganie z panelu zdalnego do innego programu: pobierz do katalogu tymczasowego
+// (~/.cache/LinuxSCP/drag/…) i oddaj ścieżki lokalne. Odpowiednik trybu WinSCP bez rozszerzenia powłoki.
+QList<QUrl> MainWindow::downloadForDrag(const QStringList & remotePaths)
+{
+  QList<QUrl> urls;
+  if (!FQueue)
+    return urls;
+  const QString base = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/drag";
+  const QString dir = base + "/" + QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss-zzz");
+  if (!QDir().mkpath(dir))
+    return urls;
+  const int id = FQueue->add(false, remotePaths, dir);
+  bool ok = false;
+  QMetaObject::Connection c = connect(FQueue, &TransferQueue::itemFinished, this,
+                                      [&](int i, bool, const QString &, const QString & error, bool canceled, bool) {
+    if (i == id) ok = error.isEmpty() && !canceled;
+  });
+  ProgressDialog progress(FQueue, id, this);
+  if (FQueue->item(id))   // mogło się już skończyć
+    progress.exec();
+  disconnect(c);
+  if (ok)
+    for (const QString & p : remotePaths)
+      urls << QUrl::fromLocalFile(dir + "/" + p.mid(p.lastIndexOf('/') + 1));
+  return urls;
 }

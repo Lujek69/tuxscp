@@ -17,6 +17,12 @@
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
+#include <QCoreApplication>
+#include <QDragMoveEvent>
+#include <QDropEvent>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QMimeData>
 #include <QStyledItemDelegate>
 #include <QMessageBox>
 #include <QPainter>
@@ -42,6 +48,60 @@ void PathLabel::paintEvent(QPaintEvent *)
   p.drawText(r, Qt::AlignVCenter | Qt::AlignLeft,
              fontMetrics().elidedText(FPath, Qt::ElideMiddle, r.width()));
 }
+
+// ---------------------------------------------------------------------------
+// Dane przeciągania. Format wewnętrzny: {"pid", "side", "dir", "names"}.
+// Panel lokalny daje też text/uri-list (pliki istnieją na dysku). Panel zdalny daje
+// text/uri-list leniwie: dopiero gdy inny program poprosi o dane (po upuszczeniu),
+// pliki są pobierane do katalogu tymczasowego – jak WinSCP bez rozszerzenia powłoki.
+const char * FilePanel::MimeType = "application/x-linuxscp-files";
+
+class RemoteDragMimeData : public QMimeData
+{
+public:
+  RemoteDragMimeData(QStringList paths, std::function<QList<QUrl>(const QStringList &)> downloader)
+    : FPaths(std::move(paths)), FDownloader(std::move(downloader)) {}
+
+  QStringList formats() const override
+  {
+    QStringList f = QMimeData::formats();
+    if (FDownloader)
+      f << "text/uri-list";
+    return f;
+  }
+
+protected:
+  QVariant retrieveData(const QString & type, QMetaType t) const override
+  {
+    if (type == "text/uri-list" && FDownloader)
+    {
+      if (!FDone)
+      {
+        FDone = true;
+        FUrls = FDownloader(FPaths);
+      }
+      // Odbiorca prosi albo o listę URL-i (QMimeData::urls), albo o surowy tekst (inne programy)
+      if (t.id() == QMetaType::QVariantList || t.id() == QMetaType::QUrl)
+      {
+        QVariantList list;
+        for (const QUrl & u : std::as_const(FUrls))
+          list << QVariant(u);
+        return list;
+      }
+      QByteArray list;
+      for (const QUrl & u : std::as_const(FUrls))
+        list += u.toEncoded() + "\r\n";
+      return list;
+    }
+    return QMimeData::retrieveData(type, t);
+  }
+
+private:
+  QStringList FPaths;
+  std::function<QList<QUrl>(const QStringList &)> FDownloader;
+  mutable bool FDone = false;
+  mutable QList<QUrl> FUrls;
+};
 
 // ---------------------------------------------------------------------------
 // Edycja nazwy w miejscu: jak w WinSCP/Eksploratorze zaznacza nazwę bez rozszerzenia
@@ -129,6 +189,12 @@ FilePanel::FilePanel(Side side, UiDef * ui, QWidget * parent)
     "QHeaderView::section:hover { background: #d9ebf9; }");
   FView->installEventFilter(this);
   FView->setItemDelegate(new RenameDelegate(FView));
+  FView->setDragEnabled(true);
+  FView->setAcceptDrops(true);
+  FView->setDragDropMode(QAbstractItemView::DragDrop);
+  FView->setDefaultDropAction(Qt::CopyAction);   // jak WinSCP: przeciąganie = kopiowanie, Shift = przeniesienie
+  FView->viewport()->installEventFilter(this);
+  FModel->setMimeFactory([this](const QStringList & names) { return createMimeData(names); });
   connect(FModel, &DirModel::renameRequested, this, [this](const QString & from, const QString & to) {
     if (FFs)
       runOperation(FFs->rename(FileSystem::join(FModel->path(), from), FileSystem::join(FModel->path(), to)), to);
@@ -413,6 +479,9 @@ void FilePanel::setActive(bool active)
 
 bool FilePanel::eventFilter(QObject * o, QEvent * e)
 {
+  if (o == FView->viewport() &&
+      (e->type() == QEvent::DragEnter || e->type() == QEvent::DragMove || e->type() == QEvent::Drop))
+    return handleDrag(e);
   if (o == FView && e->type() == QEvent::FocusIn)
     emit activated(this);
   if (o == FView && e->type() == QEvent::KeyPress)
@@ -522,4 +591,108 @@ void FilePanel::showProperties()
   const QModelIndex cur = FView->currentIndex();
   runOperation(FFs->changeMode(paths, dlg.setBits(), dlg.clearBits(), dlg.recursive(), dlg.addXToDirectories()),
                cur.isValid() ? FModel->entry(cur.row()).Name : QString());
+}
+
+QMimeData * FilePanel::createMimeData(const QStringList & names)
+{
+  QStringList paths;
+  for (const QString & n : names)
+    paths << FileSystem::join(FModel->path(), n);
+  const bool local = FFs && FFs->isLocal();
+  QMimeData * mime = local ? new QMimeData : new RemoteDragMimeData(paths, FDragDownloader);
+  QJsonObject o;
+  o["pid"] = qint64(QCoreApplication::applicationPid());
+  o["side"] = FSide == Local ? 0 : 1;
+  o["dir"] = FModel->path();
+  o["names"] = QJsonArray::fromStringList(names);
+  mime->setData(MimeType, QJsonDocument(o).toJson(QJsonDocument::Compact));
+  if (local)
+  {
+    QList<QUrl> urls;
+    for (const QString & p : paths)
+      urls << QUrl::fromLocalFile(p);
+    mime->setUrls(urls);
+  }
+  return mime;
+}
+
+// Upuszczenie na katalog = do niego, na ".." = do nadrzędnego, gdzie indziej = bieżący katalog
+QString FilePanel::dropTargetDir(const QPoint & pos) const
+{
+  const QModelIndex i = FView->indexAt(pos);
+  if (i.isValid())
+  {
+    const DirEntry & e = FModel->entry(i.row());
+    if (e.IsDir)
+      return FileSystem::join(FModel->path(), e.Name);
+  }
+  return FModel->path();
+}
+
+bool FilePanel::handleDrag(QEvent * e)
+{
+  auto * de = static_cast<QDropEvent *>(e);
+  const QMimeData * mime = de->mimeData();
+  int side = -1;
+  QString srcDir;
+  QStringList names;
+  if (mime->hasFormat(MimeType))
+  {
+    const QJsonObject o = QJsonDocument::fromJson(mime->data(MimeType)).object();
+    if (o["pid"].toInteger() == QCoreApplication::applicationPid())
+    {
+      side = o["side"].toInt();
+      srcDir = o["dir"].toString();
+      for (const auto & n : o["names"].toArray())
+        names << n.toString();
+    }
+  }
+  QStringList sources;
+  if (side >= 0)
+    for (const QString & n : names)
+      sources << FileSystem::join(srcDir, n);
+  else if (mime->hasUrls() && FSide == Remote && FFs && !FFs->isLocal())
+  {
+    // Pliki z menedżera plików – tylko lokalne (file://), tylko na panel zdalny (upload)
+    side = 2;
+    for (const QUrl & u : mime->urls())
+      if (u.isLocalFile())
+        sources << QDir::cleanPath(u.toLocalFile());
+  }
+
+  const QString target = dropTargetDir(de->position().toPoint());
+  const bool samePanel = side == int(FSide) && side != 2;
+  // Do samego siebie / do własnego katalogu nie wolno (jak WinSCP)
+  bool ok = !sources.isEmpty() && FFs;
+  for (const QString & s : std::as_const(sources))
+    if (s == target || (samePanel && FileSystem::parentOf(s) == target))
+      ok = false;
+  if (samePanel && target == FModel->path())
+    ok = false;   // upuszczenie obok, w tym samym katalogu
+  if (!ok)
+  {
+    de->ignore();
+    return true;
+  }
+
+  // W tym samym panelu przeciąganie przenosi (zmiana nazwy/katalogu); między panelami kopiuje, Shift przenosi
+  const bool move = samePanel || de->dropAction() == Qt::MoveAction ||
+                    (de->modifiers() & Qt::ShiftModifier);
+  if (e->type() != QEvent::Drop)
+  {
+    de->setDropAction(move ? Qt::MoveAction : Qt::CopyAction);
+    de->accept();
+    return true;
+  }
+  de->setDropAction(move ? Qt::MoveAction : Qt::CopyAction);
+  de->accept();
+  if (samePanel)
+  {
+    for (const QString & s : std::as_const(sources))
+      runOperation(FFs->rename(s, FileSystem::join(target, s.mid(s.lastIndexOf('/') + 1))), QString());
+    return true;
+  }
+  // Transfer (okno Copy) uruchamiamy po zakończeniu przeciągania, nie w trakcie obsługi upuszczenia
+  QTimer::singleShot(0, this, [=, this] { emit filesDropped(this, side, sources, target, move); });
+  return true;
 }

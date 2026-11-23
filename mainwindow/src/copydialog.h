@@ -16,7 +16,8 @@ class CopyDialog : public QDialog
   Q_OBJECT
 public:
   // toRemote = Upload; names = nazwy wybranych plików (do napisu "Upload file 'x' …")
-  CopyDialog(bool toRemote, const QStringList & names, const QString & targetDir, QWidget * parent = nullptr);
+  CopyDialog(bool toRemote, bool move, const QStringList & names, const QString & targetDir,
+             QWidget * parent = nullptr);
 
   QString targetDirectory() const;
   bool background() const;

@@ -7,9 +7,12 @@
 
 #include <QMainWindow>
 #include <QHash>
+#include <QUrl>
+#include <functional>
 #include <QStringList>
 
 class QComboBox;
+class QMimeData;
 class QLabel;
 class QToolBar;
 class QTreeView;
@@ -62,8 +65,15 @@ public:
   void createDirectory();
   void showProperties();
 
+  // Przeciąganie z panelu zdalnego do innych programów: pobranie do katalogu tymczasowego
+  void setDragDownloader(std::function<QList<QUrl>(const QStringList & paths)> f) { FDragDownloader = std::move(f); }
+  static const char * MimeType;
+
 signals:
   void activated(FilePanel * panel);
+  // Upuszczenie na panel. sourceSide: 0 = panel lokalny, 1 = panel zdalny, 2 = inny program (pliki lokalne)
+  void filesDropped(FilePanel * target, int sourceSide, const QStringList & sourcePaths, const QString & targetDir,
+                    bool move);
   void pathChanged(FilePanel * panel);
 
 protected:
@@ -79,6 +89,9 @@ private:
   void updatePathCombo();
   void runOperation(int id, const QString & focusName);
   void onOperationFinished(int id, const QString & error);
+  QMimeData * createMimeData(const QStringList & names);
+  bool handleDrag(QEvent * e);
+  QString dropTargetDir(const QPoint & pos) const;
   void updateStatus();
   void applyColumnWidths();
   QString prefix() const { return FSide == Local ? "Local" : "Remote"; }
@@ -89,7 +102,8 @@ private:
   UiDef * FUi;
   FileSystem * FFs = nullptr;
   Pending FPending;
-  QHash<int, QString> FOperations;   // id operacji -> nazwa do zaznaczenia po odświeżeniu
+  QHash<int, QString> FOperations;
+  std::function<QList<QUrl>(const QStringList &)> FDragDownloader;   // id operacji -> nazwa do zaznaczenia po odświeżeniu
   bool FActive = false;
   DirModel * FModel;
   QTreeView * FView;

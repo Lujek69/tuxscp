@@ -5,6 +5,7 @@
 #include "sessiondata.h"
 
 #include <QDateTime>
+#include <QUrl>
 #include <QMainWindow>
 
 class FilePanel;
@@ -44,7 +45,9 @@ private:
   void connectActions();
   void setActivePanel(FilePanel * panel);
   void updateTitle();
-  void copyFiles(FilePanel * source);
+  void copyFiles(FilePanel * source, bool move = false);
+  void transfer(bool upload, const QStringList & sources, const QString & targetDir, bool move);
+  QList<QUrl> downloadForDrag(const QStringList & remotePaths);
   void rebuildQueueView();
   void updateQueueRow(int id);
 

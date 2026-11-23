@@ -70,7 +70,7 @@ static bool runItem(TransferQueue & q, bool upload, const QStringList & src, con
     if (const QueueItem * it = q.item(i)) bytes = it->Progress.Done;
   });
   QObject::connect(&q, &TransferQueue::itemFinished, &loop,
-                   [&](int i, bool, const QString &, const QString & e, bool canceled) {
+                   [&](int i, bool, const QString &, const QString & e, bool canceled, bool) {
     if (i != id) return;
     ok = e.isEmpty() && !canceled;
     if (error) *error = canceled ? "canceled" : e;
@@ -168,6 +168,32 @@ int main(int argc, char ** argv)
   QTemporaryDir tmp3;
   const bool r = runItem(q, false, {data + "/brak_dostepu"}, tmp3.path(), &error);
   CHECK(!r && error.contains("skipped"), "błąd zgłoszony i pominięty: " + error.section('\n', 0, 0));
+
+  std::printf("5b. Przenoszenie (Move = Upload/Download and Delete)\n");
+  {
+    QTemporaryDir mv;
+    QDir(mv.path()).mkpath("przenies/pod");
+    auto write = [](const QString & f, const QByteArray & d) { QFile x(f); if (x.open(QIODevice::WriteOnly)) x.write(d); };
+    write(mv.path() + "/przenies/a.txt", "a");
+    write(mv.path() + "/przenies/pod/b.txt", "bb");
+    auto moveItem = [&](bool upload, const QString & src, const QString & dst) {
+      QEventLoop l; bool ok = false;
+      const int id = q.add(upload, {src}, dst, true);
+      QObject::connect(&q, &TransferQueue::itemFinished, &l, [&](int i, bool, const QString &, const QString & e, bool c, bool) {
+        if (i == id) { ok = e.isEmpty() && !c; if (!e.isEmpty()) std::printf("    %s\n", qPrintable(e)); l.quit(); } });
+      l.exec();
+      return ok;
+    };
+    CHECK(moveItem(true, mv.path() + "/przenies", remoteUpload), "Upload and Delete");
+    CHECK(!QFileInfo::exists(mv.path() + "/przenies"), "lokalny katalog źródłowy usunięty");
+    const bool ok = moveItem(false, remoteUpload + "/przenies", mv.path());
+    CHECK(ok && QFile::exists(mv.path() + "/przenies/pod/b.txt"), "Download and Delete");
+    QProcess pr;
+    pr.start("ssh", {"-i", s.PublicKeyFile, "-o", "BatchMode=yes", sshHost,
+                     QString("test -e '%1/przenies' && echo jest || echo brak").arg(remoteUpload)});
+    pr.waitForFinished(30000);
+    CHECK(QString::fromUtf8(pr.readAllStandardOutput()).trimmed() == "brak", "zdalny katalog źródłowy usunięty");
+  }
 
   std::printf("6. Operacje na plikach (SFTP)\n");
   {

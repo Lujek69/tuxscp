@@ -38,7 +38,7 @@ public slots:
   void open(const SessionData & data);
   void list(const QString & path);
   void close() { doClose(); }
-  void transfer(int id, bool upload, const QStringList & sources, const QString & targetDir);
+  void transfer(int id, bool upload, const QStringList & sources, const QString & targetDir, bool move);
   void remove(int id, const QStringList & paths);
   void rename(int id, const QString & from, const QString & to);
   void mkdir(int id, const QString & path, int mode);
@@ -774,7 +774,7 @@ SftpWorker::Result SftpWorker::downloadFile(const PlanItem & item, QString & err
   return Ok;
 }
 
-void SftpWorker::transfer(int id, bool upload, const QStringList & sources, const QString & targetDir)
+void SftpWorker::transfer(int id, bool upload, const QStringList & sources, const QString & targetDir, bool move)
 {
   FTransferId = id;
   FOverwriteAll = 0;
@@ -883,7 +883,33 @@ void SftpWorker::transfer(int id, bool upload, const QStringList & sources, cons
     if (!item.Dir)
     {
       ++FProgress.FilesDone;
-      FProgress.Done = qMax(FProgress.Done, qint64(0));
+      // Move ("Upload and Delete" / "Download and Delete"): usuń oryginał po udanym przesłaniu
+      if (move && !skipped.contains(item.Src))
+      {
+        const bool deleted = upload ? QFile::remove(item.Src)
+                                    : sftp_unlink(FSftp, item.Src.toUtf8().constData()) == 0;
+        if (!deleted)
+          skipped << item.Src;
+      }
+    }
+  }
+  if (move)
+  {
+    // Katalogi źródłowe od najgłębszych; tylko te, z których wszystko się przeniosło
+    for (int n = plan.size() - 1; n >= 0; --n)
+    {
+      const PlanItem & d = plan[n];
+      if (!d.Dir)
+        continue;
+      bool clean = true;
+      for (const QString & sk : std::as_const(skipped))
+        if (sk == d.Src || sk.startsWith(d.Src + '/'))
+          clean = false;
+      if (!clean)
+        continue;
+      const bool removed = upload ? QDir().rmdir(d.Src) : sftp_rmdir(FSftp, d.Src.toUtf8().constData()) == 0;
+      if (!removed)
+        skipped << d.Src;
     }
   }
   reportProgress(true);
@@ -1105,11 +1131,11 @@ void SftpFileSystem::close()
   QMetaObject::invokeMethod(FWorker, "close", Qt::QueuedConnection);
 }
 
-int SftpFileSystem::transfer(bool upload, const QStringList & sources, const QString & targetDir)
+int SftpFileSystem::transfer(bool upload, const QStringList & sources, const QString & targetDir, bool move)
 {
   const int id = FNextTransferId++;
   QMetaObject::invokeMethod(FWorker, "transfer", Qt::QueuedConnection, Q_ARG(int, id), Q_ARG(bool, upload),
-                            Q_ARG(QStringList, sources), Q_ARG(QString, targetDir));
+                            Q_ARG(QStringList, sources), Q_ARG(QString, targetDir), Q_ARG(bool, move));
   return id;
 }
 

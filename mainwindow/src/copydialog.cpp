@@ -19,12 +19,13 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 
-CopyDialog::CopyDialog(bool toRemote, const QStringList & names, const QString & targetDir, QWidget * parent)
+CopyDialog::CopyDialog(bool toRemote, bool move, const QStringList & names, const QString & targetDir,
+                       QWidget * parent)
   : QDialog(parent), FToRemote(toRemote)
 {
-  // COPY_COPY_TOREMOTE_CAPTION / COPY_COPY_TOLOCAL_CAPTION
+  // COPY_COPY_TOREMOTE / COPY_COPY_TOLOCAL; tytuł: COPY_(COPY|MOVE)_TO(REMOTE|LOCAL)_CAPTION
   const QString op = toRemote ? tr("Upload") : tr("Download");
-  setWindowTitle(op);
+  setWindowTitle(move ? (toRemote ? tr("Upload and Delete") : tr("Download and Delete")) : op);
   // object CopyDialog: ClientWidth = 567, ClientHeight = 235 (bez ShortCutHintPanel: 197)
   resize(567, 197);
   setMinimumWidth(400);
@@ -36,8 +37,14 @@ CopyDialog::CopyDialog(bool toRemote, const QStringList & names, const QString &
 
   // COPY_FILE "%s file '%s' to %s:" / COPY_FILES "%s %d files to %s:"
   const QString where = toRemote ? tr("remote directory") : tr("local directory");
-  const QString text = names.size() == 1 ? tr("%1 file '%2' to %3:").arg(op, names.first(), where)
-                                         : tr("%1 %2 files to %3:").arg(op).arg(names.size()).arg(where);
+  // COPY_FILE(S) / MOVE_FILE(S)
+  QString text;
+  if (move)
+    text = names.size() == 1 ? tr("%1 file '%2' to %3 and delete original:").arg(op, names.first(), where)
+                             : tr("%1 %2 files to %3 and delete originals:").arg(op).arg(names.size()).arg(where);
+  else
+    text = names.size() == 1 ? tr("%1 file '%2' to %3:").arg(op, names.first(), where)
+                             : tr("%1 %2 files to %3:").arg(op).arg(names.size()).arg(where);
   auto * label = a->place(new QLabel(text), 46, 8, 513, 15, akLeft | akTop | akRight);
   label->setTextFormat(Qt::PlainText);
 

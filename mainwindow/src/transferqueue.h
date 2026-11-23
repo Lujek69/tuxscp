@@ -19,6 +19,7 @@ struct QueueItem
   int Id = 0;
   int TransferId = 0;
   bool Upload = true;
+  bool Move = false;
   QStringList Sources;
   QString Target;
   State St = Pending;
@@ -37,7 +38,7 @@ public:
   TransferQueue(QWidget * dialogParent, const SessionData & session, QObject * parent = nullptr);
   ~TransferQueue() override;
 
-  int add(bool upload, const QStringList & sources, const QString & target);
+  int add(bool upload, const QStringList & sources, const QString & target, bool move = false);
   void cancel(int id);
   void cancelAll();
   const QList<QueueItem> & items() const { return FItems; }
@@ -48,7 +49,7 @@ signals:
   void changed();
   void itemProgress(int id);
   // Element zakończony (z sukcesem, błędem albo przerwany) – panel docelowy do odświeżenia
-  void itemFinished(int id, bool upload, const QString & target, const QString & error, bool canceled);
+  void itemFinished(int id, bool upload, const QString & target, const QString & error, bool canceled, bool move);
 
 private:
   void startNext();

@@ -206,9 +206,27 @@ QVariant DirModel::data(const QModelIndex & index, int role) const
 Qt::ItemFlags DirModel::flags(const QModelIndex & index) const
 {
   Qt::ItemFlags f = QAbstractTableModel::flags(index);
-  if (index.isValid() && FColumns[index.column()] == Name && !FEntries[index.row()].IsParent)
-    f |= Qt::ItemIsEditable;
+  if (index.isValid() && !FEntries[index.row()].IsParent)
+  {
+    f |= Qt::ItemIsDragEnabled;
+    if (FColumns[index.column()] == Name)
+      f |= Qt::ItemIsEditable;
+  }
   return f;
+}
+
+QStringList DirModel::mimeTypes() const
+{
+  return {"application/x-linuxscp-files", "text/uri-list"};
+}
+
+QMimeData * DirModel::mimeData(const QModelIndexList & indexes) const
+{
+  QStringList names;
+  for (const QModelIndex & i : indexes)
+    if (i.isValid() && !FEntries[i.row()].IsParent && !names.contains(FEntries[i.row()].Name))
+      names << FEntries[i.row()].Name;
+  return (FMimeFactory && !names.isEmpty()) ? FMimeFactory(names) : nullptr;
 }
 
 bool DirModel::setData(const QModelIndex & index, const QVariant & value, int role)
