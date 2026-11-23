@@ -86,6 +86,9 @@ struct Collector
   QVector<SyncItem> & Out;
   QString & Error;
 
+  // (!IsDirectory || !spNoRecurse || spSubDirs) z warunków Checked w Terminal.cpp
+  bool dirAllowed(const SyncItem & item) const { return !item.IsDir || !P.NoRecurse || P.SubDirs; }
+
   // SynchronizedFileNewOrModified: plik zdalny nowy albo zmieniony
   void rightNewOrModified(SyncItem item, bool isNew)
   {
@@ -94,13 +97,13 @@ struct Collector
       if (!P.Timestamp || !isNew)
       {
         item.Act = isNew ? SyncItem::DownloadNew : SyncItem::DownloadUpdate;
-        item.Checked = !isNew || !P.ExistingOnly;
+        item.Checked = (!isNew || !P.ExistingOnly) && dirAllowed(item);
       }
     }
     else if (P.Mode == SyncParams::Remote && isNew && !P.Timestamp)
     {
       item.Act = SyncItem::DeleteRemote;
-      item.Checked = P.Delete;
+      item.Checked = P.Delete && dirAllowed(item);
     }
     if (item.Act != SyncItem::None)
       Out.append(item);
@@ -117,12 +120,12 @@ struct Collector
     if (P.Mode == SyncParams::Both || P.Mode == SyncParams::Remote)
     {
       item.Act = mod ? SyncItem::UploadUpdate : SyncItem::UploadNew;
-      item.Checked = mod || !P.ExistingOnly;
+      item.Checked = (mod || !P.ExistingOnly) && dirAllowed(item);
     }
     else if (P.Mode == SyncParams::Local && !P.Timestamp)
     {
       item.Act = SyncItem::DeleteLocal;
-      item.Checked = P.Delete;
+      item.Checked = P.Delete && dirAllowed(item);
     }
     if (item.Act != SyncItem::None)
       Out.append(item);
@@ -198,6 +201,8 @@ struct Collector
           continue;   // katalog po jednej stronie, plik po drugiej – pomijamy (jak DoFilesMatch)
         if (l.IsDir)
         {
+          if (P.NoRecurse)
+            continue;
           if (!collect(QDir(localDir).filePath(l.Name), FileSystem::join(remoteDir, r.Name), false))
             return false;
           continue;

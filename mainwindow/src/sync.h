@@ -23,6 +23,8 @@ struct SyncParams
   bool Mirror = false;          // spMirror ("Mirror files")
   bool Timestamp = false;       // spTimestamp ("Synchronize timestamps")
   QStringList Selected;         // spSelectedOnly: nazwy na najwyższym poziomie (puste = wszystko)
+  bool NoRecurse = false;       // spNoRecurse: bez wchodzenia do podkatalogów istniejących po obu stronach
+  bool SubDirs = true;          // spSubDirs: nowe katalogi przesyłane w całości (przy NoRecurse)
 };
 Q_DECLARE_METATYPE(SyncParams)
 

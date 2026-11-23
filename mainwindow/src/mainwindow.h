@@ -37,6 +37,7 @@ public:
   void showPreferences(const QString & sheet = QString());
   void synchronize();          // Polecenia > Synchronizuj (TCustomScpExplorerForm::FullSynchronizeDirectories)
   void compareDirectories();   // Polecenia > Porównaj katalogi
+  void keepUpToDate();         // Polecenia > Utrzymuj aktualny katalog zdalny (Ctrl+U)
   void applyConfiguration();
   void debugCopy(const QString & remoteName);   // dla zrzutów ekranu / testów
 

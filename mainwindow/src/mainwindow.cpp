@@ -8,6 +8,7 @@
 #include "editor.h"
 #include "xdgapps.h"
 #include "syncdialogs.h"
+#include "keepuptodate.h"
 #include "config.h"
 #include "preferences.h"
 #include "transferqueue.h"
@@ -298,6 +299,7 @@ void MainWindow::connectActions()
   on("PreferencesAction", [this] { showPreferences(); });
   on("FullSynchronizeAction2", [this] { synchronize(); });
   on("CompareDirectoriesAction2", [this] { compareDirectories(); });
+  on("SynchronizeAction", [this] { keepUpToDate(); });
   on("NewTabAction", [this] { showLogin(); });
   on("NewRemoteTabAction", [this] { showLogin(); });
   on("SavedSessionsAction2", [this] { showLogin(); });
@@ -646,6 +648,15 @@ void MainWindow::debugCopy(const QString & spec)
               a->trigger();
           qWarning("zapisano, odsyłanie...");
         }
+  }
+  else if (op == "keepuptodate")
+  {
+    // Test: start obserwowania katalogu lokalnego "name" -> bieżący katalog zdalny
+    auto * dlg = new KeepUpToDateDialog(FSftp, FQueue, name, FRemote->model()->path(), {}, this);
+    connect(dlg, &KeepUpToDateDialog::remoteChanged, FRemote, &FilePanel::refresh);
+    dlg->findChild<QCheckBox *>("SynchronizeDeleteCheck")->setChecked(true);
+    dlg->open();
+    dlg->start();
   }
   else if (op == "compare")
   {
@@ -1040,4 +1051,18 @@ void MainWindow::compareDirectories()
   FRemote->selectNames(selRemote);
   if (selLocal.isEmpty() && selRemote.isEmpty())
     QMessageBox::information(this, AppName, tr("No differences found."));
+}
+
+void MainWindow::keepUpToDate()
+{
+  if (!FSftp || !FQueue)
+  {
+    QMessageBox::information(this, AppName, tr("Copying between two local panels is not supported yet. "
+                                               "Connect to a server first."));
+    return;
+  }
+  auto * dlg = new KeepUpToDateDialog(FSftp, FQueue, FLocal->model()->path(), FRemote->model()->path(),
+                                      FLocal->explicitlySelectedNames(), this);
+  connect(dlg, &KeepUpToDateDialog::remoteChanged, FRemote, &FilePanel::refresh);
+  dlg->open();
 }

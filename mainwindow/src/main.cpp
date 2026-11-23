@@ -142,7 +142,7 @@ int main(int argc, char ** argv)
       QObject::connect(&w, &MainWindow::sessionOpened, &w, [&] {
         if (cli.isSet(copy))
           QTimer::singleShot(800, &w, [&] { w.debugCopy(cli.value(copy)); });
-        QTimer::singleShot(cli.value(copy).startsWith("editsave") ? 5000 : 1500, &w, takeShot);
+        QTimer::singleShot(cli.value(copy).startsWith("editsave") ? 5000 : cli.value(copy).startsWith("keepuptodate") ? 14000 : 1500, &w, takeShot);
       });
       QTimer::singleShot(30000, &app, [&] { qWarning("Przekroczono czas połączenia"); takeShot(); });
     }

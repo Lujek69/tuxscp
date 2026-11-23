@@ -94,8 +94,10 @@ Skrypt można uruchamiać wielokrotnie – `~/dane` jest odtwarzany od zera.
   Synchronizuj datę modyfikacji, kryteria czasu i rozmiaru, usuwanie,
   tylko istniejące/zaznaczone), lista kontrolna z odwracaniem kierunku.
   Porównaj katalogi zaznacza różnice w obu panelach.
-- Do zrobienia: „Utrzymuj aktualny katalog zdalny”, suma kontrolna przy
-  porównaniu, SCP/FTP/WebDAV/S3, pozostałe okna z `.dfm`,
+- Utrzymuj aktualny katalog zdalny (Ctrl+U): okno z `Synchronize.dfm`,
+  obserwowanie katalogu lokalnego (także nowych podkatalogów) i wysyłanie
+  zmian/usuwanie na serwerze jak `TSynchronizeController`, dziennik zdarzeń.
+- Do zrobienia: suma kontrolna przy porównaniu, SCP/FTP/WebDAV/S3, pozostałe okna z `.dfm`,
   docelowo przeniesiony rdzeń WinSCP.
 
 Test konfiguracji (bez serwera; nie rusza prawdziwych ustawień):
