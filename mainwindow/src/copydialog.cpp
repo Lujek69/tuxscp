@@ -156,8 +156,8 @@ void ProgressDialog::update()
   const TransferProgress & p = i->Progress;
   const int pct = p.Total > 0 ? int(p.Done * 100 / p.Total) : 0;
   // Tytuł jak w WinSCP: "37% Uploading"
-  setWindowTitle(i->St == QueueItem::Running ? QString("%1% %2").arg(pct).arg(i->Upload ? tr("Uploading") : tr("Downloading"))
-                                             : tr("Connecting..."));
+  const QString op = i->Sync ? tr("Synchronizing") : i->Upload ? tr("Uploading") : tr("Downloading");
+  setWindowTitle(i->St == QueueItem::Running ? QString("%1% %2").arg(pct).arg(op) : tr("Connecting..."));
   FFileLabel->setText(p.File.isEmpty() ? i->Sources.value(0) : p.File);
   FTargetLabel->setText(i->Target);
   FFileBar->setValue(p.FileSize > 0 ? int(p.FileDone * 100 / p.FileSize) : 0);

@@ -723,3 +723,25 @@ void FilePanel::applyConfiguration()
   FView->viewport()->update();
   updateStatus();
 }
+
+QStringList FilePanel::explicitlySelectedNames() const
+{
+  QStringList out;
+  for (const QModelIndex & i : FView->selectionModel()->selectedRows())
+    if (!FModel->entry(i.row()).IsParent)
+      out << FModel->entry(i.row()).Name;
+  return out;
+}
+
+void FilePanel::selectNames(const QStringList & names)
+{
+  QItemSelection sel;
+  for (const QString & n : names)
+  {
+    const int r = FModel->rowOf(n);
+    if (r >= 0)
+      sel.select(FModel->index(r, 0), FModel->index(r, FModel->columnCount() - 1));
+  }
+  FView->selectionModel()->select(sel, QItemSelectionModel::ClearAndSelect);
+  updateStatus();
+}

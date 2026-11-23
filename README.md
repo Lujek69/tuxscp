@@ -88,7 +88,14 @@ Skrypt można uruchamiać wielokrotnie – `~/dane` jest odtwarzany od zera.
 - Skróty trybu Commander z `NonVisual.cpp` (F2–F10, Shift+F5/F6, Alt+F6,
   Ctrl+Alt+F4, Ctrl+O/R/H…) widoczne w menu jak w WinSCP; podmenu „Edytuj”
   z edytorami wykrytymi w systemie (pliki `.desktop`).
-- Do zrobienia: SCP/FTP/WebDAV/S3, synchronizacja, pozostałe okna z `.dfm`,
+- Synchronizacja katalogów (Polecenia > Synchronizuj, Ctrl+S): okna
+  z `FullSynchronize.dfm` i `SynchronizeChecklist.dfm`, algorytm przeniesiony
+  z `TTerminal::SynchronizeCollect` (tryby Zdalny/Lokalny/Oba, Lustruj pliki,
+  Synchronizuj datę modyfikacji, kryteria czasu i rozmiaru, usuwanie,
+  tylko istniejące/zaznaczone), lista kontrolna z odwracaniem kierunku.
+  Porównaj katalogi zaznacza różnice w obu panelach.
+- Do zrobienia: „Utrzymuj aktualny katalog zdalny”, suma kontrolna przy
+  porównaniu, SCP/FTP/WebDAV/S3, pozostałe okna z `.dfm`,
   docelowo przeniesiony rdzeń WinSCP.
 
 Test konfiguracji (bez serwera; nie rusza prawdziwych ustawień):

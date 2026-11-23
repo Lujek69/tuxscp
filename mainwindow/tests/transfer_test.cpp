@@ -243,6 +243,117 @@ int main(int argc, char ** argv)
     CHECK(remote(QString("test -e '%1' && echo jest || echo brak").arg(base)) == "brak", "katalog usunięty z serwera");
   }
 
+  std::printf("7. Synchronizacja (algorytm z TTerminal::SynchronizeCollect)\n");
+  {
+    SftpFileSystem fs(nullptr);
+    QEventLoop loop;
+    QObject::connect(&fs, &SftpFileSystem::opened, &loop, &QEventLoop::quit);
+    fs.open(s);
+    loop.exec();
+    auto remote = [&](const QString & cmd) {
+      QProcess pr;
+      pr.start("ssh", {"-i", s.PublicKeyFile, "-o", "BatchMode=yes", sshHost, cmd});
+      pr.waitForFinished(30000);
+      return QString::fromUtf8(pr.readAllStandardOutput()).trimmed();
+    };
+    QTemporaryDir ld;
+    const QString L = ld.path(), R = remoteUpload + "/sync";
+    auto lwrite = [&](const QString & rel, const QByteArray & data, const QString & when) {
+      QDir().mkpath(QFileInfo(L + "/" + rel).path());
+      QFile f(L + "/" + rel);
+      if (f.open(QIODevice::WriteOnly)) { f.write(data); f.close(); }
+      QFile t(L + "/" + rel);
+      if (t.open(QIODevice::ReadWrite))
+        t.setFileTime(QDateTime::fromString(when, Qt::ISODate), QFileDevice::FileModificationTime);
+    };
+    lwrite("same.txt", "same", "2024-01-01T10:00:00");
+    lwrite("newer_local.txt", "local v2", "2024-03-01T10:00:00");
+    lwrite("newer_remote.txt", "local v1", "2024-01-01T10:00:00");
+    lwrite("only_local.txt", "L", "2024-01-01T10:00:00");
+    lwrite("size_diff.txt", "longer content", "2024-01-01T10:00:00");
+    lwrite("sub/x.txt", "x", "2024-01-01T10:00:00");
+    lwrite("nowy katalog ą/plik.txt", "nowy", "2024-01-01T10:00:00");
+    remote(QString("rm -rf '%1'; mkdir -p '%1/sub'; cd '%1' && printf same > same.txt && printf 'remote v1' > newer_local.txt "
+                   "&& printf 'remote v2' > newer_remote.txt && printf R > only_remote.txt && printf short > size_diff.txt "
+                   "&& touch -d '2024-01-01 10:00:00' same.txt size_diff.txt && touch -d '2024-02-01 10:00:00' newer_local.txt "
+                   "&& touch -d '2024-03-01 10:00:00' newer_remote.txt && touch -d '2024-01-01' only_remote.txt").arg(R));
+    auto collect = [&](SyncParams p) {
+      QVector<SyncItem> items;
+      QEventLoop l;
+      const int id = fs.synchronizeCollect(p, L, R);
+      QObject::connect(&fs, &SftpFileSystem::syncCollected, &l,
+                       [&](int i, const QVector<SyncItem> & it, const QString & e, bool) {
+        if (i != id) return;
+        if (!e.isEmpty()) std::printf("    błąd: %s\n", qPrintable(e));
+        items = it; l.quit(); });
+      l.exec();
+      QMap<QString, QString> m;   // nazwa -> akcja[+ jeśli zaznaczona]
+      for (const SyncItem & it : items)
+        m[QDir(L).relativeFilePath(it.localPath())] = QString::number(it.Act) + (it.Checked ? "+" : "");
+      return std::make_pair(items, m);
+    };
+    // Akcje: 1 UploadNew, 2 DownloadNew, 3 UploadUpdate, 4 DownloadUpdate, 5 DeleteRemote, 6 DeleteLocal
+    SyncParams p;   // Remote, Synchronize files, po czasie
+    auto [items, m] = collect(p);
+    CHECK(m.value("newer_local.txt") == "3+" && m.value("only_local.txt") == "1+" && m.value("sub/x.txt") == "1+" &&
+            m.value("nowy katalog ą") == "1+" && m.value("only_remote.txt") == "5" && !m.contains("same.txt") &&
+            !m.contains("newer_remote.txt") && !m.contains("size_diff.txt"),
+          "tryb Remote: wysyłka nowszych i nowych, usunięcie zdalnych tylko z 'Delete files'");
+    p.BySize = true;
+    CHECK(collect(p).second.value("size_diff.txt") == "3+", "kryterium rozmiaru: ten sam czas, inny rozmiar");
+    p.BySize = false;
+    p.Mirror = true;
+    CHECK(collect(p).second.value("newer_remote.txt") == "3+", "Mirror: starszy lokalny zastępuje nowszy zdalny");
+    p.Mirror = false;
+    p.Mode = SyncParams::Both;
+    {
+      auto mb = collect(p).second;
+      CHECK(mb.value("newer_remote.txt") == "4+" && mb.value("newer_local.txt") == "3+" && mb.value("only_remote.txt") == "2+",
+            "tryb Both: każdy nowszy w swoją stronę, nowe pobierane i wysyłane");
+    }
+    p.Mode = SyncParams::Local;
+    {
+      auto ml = collect(p).second;
+      CHECK(ml.value("newer_remote.txt") == "4+" && ml.value("only_local.txt") == "6" && ml.value("only_remote.txt") == "2+",
+            "tryb Local: pobieranie, usuwanie lokalnych tylko z 'Delete files'");
+    }
+    // Wykonanie: Remote + Delete files -> serwer ma być kopią lokalnego katalogu (bez nowszych zdalnych)
+    p = SyncParams();
+    p.Delete = true;
+    auto [all, mm] = collect(p);
+    QEventLoop l2;
+    bool ok = false;
+    const int qid = q.addSynchronization(all, false, L, R);
+    QObject::connect(&q, &TransferQueue::itemFinished, &l2, [&](int i, bool, const QString &, const QString & e, bool c, bool) {
+      if (i == qid) { ok = e.isEmpty() && !c; if (!e.isEmpty()) std::printf("    %s\n", qPrintable(e)); l2.quit(); } });
+    l2.exec();
+    CHECK(ok, "wykonanie listy kontrolnej");
+    const QString after = remote(QString("cd '%1' && find . -type f | sort | tr '\\n' ' '; echo; cat newer_local.txt").arg(R));
+    CHECK(after.contains("./nowy katalog ą/plik.txt") && after.contains("./sub/x.txt") && !after.contains("only_remote") &&
+            after.contains("./newer_remote.txt") && after.endsWith("local v2"),
+          "po synchronizacji: nowe wysłane, zbędny zdalny usunięty, nowszy zdalny zostawiony");
+    CHECK(remote(QString("stat -c %Y '%1/newer_local.txt'").arg(R)) == QString::number(
+            QDateTime::fromString("2024-03-01T10:00:00", Qt::ISODate).toSecsSinceEpoch()),
+          "zachowany czas modyfikacji wysłanego pliku");
+    CHECK(collect(SyncParams()).first.size() == 0 || [&] {
+            for (const SyncItem & it : collect(SyncParams()).first) if (it.Checked) return false; return true; }(),
+          "ponowne porównanie: brak zmian do wykonania");
+    // Synchronize timestamps (Local): czas lokalnego pliku = czas zdalnego, bez przesyłania treści
+    SyncParams ts;
+    ts.Mode = SyncParams::Local;
+    ts.Timestamp = true;
+    auto [tsi, tsm] = collect(ts);
+    QEventLoop l3;
+    const int tid = q.addSynchronization(tsi, true, L, R);
+    QObject::connect(&q, &TransferQueue::itemFinished, &l3, [&](int i) { if (i == tid) l3.quit(); });
+    l3.exec();
+    CHECK(QFileInfo(L + "/newer_remote.txt").lastModified().toSecsSinceEpoch() ==
+            QDateTime::fromString("2024-03-01T10:00:00", Qt::ISODate).toSecsSinceEpoch(),
+          "Synchronize timestamps: czas skopiowany");
+    QFile lr(L + "/newer_remote.txt");
+    CHECK(lr.open(QIODevice::ReadOnly) && lr.readAll() == "local v1", "Synchronize timestamps: treść bez zmian");
+  }
+
   QProcess::execute("ssh", {"-i", s.PublicKeyFile, "-o", "BatchMode=yes", sshHost,
                             QString("rm -rf '%1'").arg(remoteUpload)});
   std::printf("\n%s (%d błędów)\n", failures ? "NIEUDANE" : "WSZYSTKO OK", failures);

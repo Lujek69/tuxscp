@@ -42,8 +42,11 @@ int anchorsOf(const QJsonObject & p)
   return a;
 }
 
-int alignOf(const QJsonObject & p)
+int alignOf(const QJsonObject & p, const QString & cls = QString())
 {
+  // Wartości domyślne nie są zapisywane w .dfm: TStatusBar ma domyślnie Align = alBottom
+  if (!p.contains("Align") && (cls == "TStatusBar" || cls == "TTBXStatusBar"))
+    return alBottom;
   const QString a = p["Align"].toObject()["ident"].toString();
   if (a == "alTop") return alTop;
   if (a == "alBottom") return alBottom;
@@ -96,6 +99,7 @@ bool DfmForm::build(QWidget * root, const QString & jsonPath)
   if (p.contains("Constraints.MinWidth") || p.contains("Constraints.MinHeight"))
     root->setMinimumSize(p["Constraints.MinWidth"].toInt() * client.width() / qMax(1, p["Width"].toInt(client.width())),
                          p["Constraints.MinHeight"].toInt() * client.height() / qMax(1, p["Height"].toInt(client.height())));
+  root->setProperty("dfmActions", form["actions"].toObject());
   auto * host = new AnchorHost(root, client);
   for (const auto & c : form["children"].toArray())
     create(c.toObject(), root, host);
@@ -129,6 +133,7 @@ void DfmForm::create(const QJsonObject & obj, QWidget * parent, AnchorHost * hos
   const QString cap = caption(p["Caption"].toString());
   QWidget * w = nullptr;
   bool container = false;
+  QString p_hint;   // podpowiedź przejęta z akcji (TButton.Action)
 
   if (cls == "TTabSheet")
   {
@@ -219,7 +224,17 @@ void DfmForm::create(const QJsonObject & obj, QWidget * parent, AnchorHost * hos
   }
   else if (cls == "TButton" || cls == "TBitBtn")
   {
-    auto * b = new QPushButton(cap);
+    // Przycisk z Action: podpis i podpowiedź z akcji formularza
+    QString text = cap;
+    if (p.contains("Action"))
+    {
+      const QJsonObject act = parent->window()->property("dfmActions").toJsonObject()[ident(p, "Action")].toObject();
+      if (text.isEmpty())
+        text = caption(act["caption"].toString());
+      if (!p.contains("Hint") && !act["hint"].toString().isEmpty())
+        p_hint = trText(act["hint"].toString().section('|', 0, 0));
+    }
+    auto * b = new QPushButton(text);
     if (p["Default"].toBool())
       b->setDefault(true);
     // ModalResult: mrOk = 1, mrCancel = 2
@@ -320,10 +335,12 @@ void DfmForm::create(const QJsonObject & obj, QWidget * parent, AnchorHost * hos
   w->setObjectName(name);
   if (p.contains("Hint"))
     w->setToolTip(hintOf(p));
+  else if (!p_hint.isEmpty())
+    w->setToolTip(p_hint);
   if (p["Enabled"].toBool(true) == false)
     w->setEnabled(false);
 
-  const int al = alignOf(p);
+  const int al = alignOf(p, cls);
   const int left = p["Left"].toInt(), top = p["Top"].toInt();
   int width = p["Width"].toInt(w->sizeHint().width());
   const int height = p["Height"].toInt(w->sizeHint().height());

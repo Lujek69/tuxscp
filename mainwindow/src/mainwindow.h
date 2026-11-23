@@ -35,6 +35,8 @@ public:
   void openSession(const SessionData & data);
   void closeSession();
   void showPreferences(const QString & sheet = QString());
+  void synchronize();          // Polecenia > Synchronizuj (TCustomScpExplorerForm::FullSynchronizeDirectories)
+  void compareDirectories();   // Polecenia > Porównaj katalogi
   void applyConfiguration();
   void debugCopy(const QString & remoteName);   // dla zrzutów ekranu / testów
 

@@ -12,7 +12,7 @@ import struct
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from dfm import parse_file  # noqa: E402
+from dfm import parse_file, walk  # noqa: E402
 
 SKIP_CLASSES = {"TPngImageList", "TImageList", "TActionList", "TAction", "TPopupMenu", "TTBXPopupMenu",
                 "TMenuItem", "TApplicationEvents", "TTimer", "TOpenDialog", "TSaveDialog", "TFontDialog",
@@ -78,10 +78,22 @@ def clean(obj):
     return out
 
 
+def form_actions(root):
+    """Podpisy i podpowiedzi akcji formularza – dla przycisków z właściwością Action."""
+    out = {}
+    for o, _ in walk(root):
+        if o["class"] == "TAction" and o["name"]:
+            p = o["props"]
+            out[o["name"]] = {"caption": p.get("Caption", ""), "hint": p.get("Hint", "")}
+    return out
+
+
 def main(forms, out_dir, names):
     os.makedirs(out_dir, exist_ok=True)
     for name in names:
-        tree = clean(parse_file(os.path.join(forms, name + ".dfm")))
+        parsed = parse_file(os.path.join(forms, name + ".dfm"))
+        tree = clean(parsed)
+        tree["actions"] = form_actions(parsed)
         tree["_source"] = f"Wygenerowane z upstream/source/forms/{name}.dfm przez tools/gen_form.py"
         with open(os.path.join(out_dir, name + ".json"), "w", encoding="utf-8") as f:
             json.dump(tree, f, ensure_ascii=False, separators=(",", ":"))

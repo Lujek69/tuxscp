@@ -21,6 +21,9 @@ struct QueueItem
   bool Upload = true;
   bool Move = false;
   bool NoConfirm = false;
+  bool Sync = false;                 // pozycja synchronizacji (lista kontrolna)
+  QVector<SyncItem> SyncItems;
+  bool SyncTimestamp = false;
   QStringList Sources;
   QString Target;
   State St = Pending;
@@ -41,6 +44,8 @@ public:
 
   int add(bool upload, const QStringList & sources, const QString & target, bool move = false,
           bool noConfirm = false);
+  int addSynchronization(const QVector<SyncItem> & items, bool timestamp, const QString & localDir,
+                         const QString & remoteDir);
   void cancel(int id);
   void cancelAll();
   const QList<QueueItem> & items() const { return FItems; }

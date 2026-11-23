@@ -169,6 +169,10 @@ void Configuration::load()
   ShowLoginWhenNoSession = b(ini, Interface, "ShowLoginWhenNoSession", true);
   AutoReadDirectoryAfterOp = b(ini, Interface, "AutoReadDirectoryAfterOp", true);
   LocaleSafe = n(ini, Interface, "LocaleSafe", 0);
+  SynchronizeParams = n(ini, Interface, "SynchronizeParams", 0x42);
+  SynchronizeMode = n(ini, Interface, "SynchronizeMode", 0);
+  CompareByTime = b(ini, Interface + "\\Commander", "CompareByTime", true);
+  CompareBySize = b(ini, Interface + "\\Commander", "CompareBySize", false);
   EditorFontName = ini.value(Editor, "FontName2");
   EditorFontSize = n(ini, Editor, "FontSize", 10);
   EditorWordWrap = b(ini, Editor, "WordWrap", false);
@@ -202,6 +206,10 @@ bool Configuration::save()
   sb(Interface, "AutoReadDirectoryAfterOp", AutoReadDirectoryAfterOp);
   if (LocaleSafe)
     sn(Interface, "LocaleSafe", LocaleSafe);
+  sn(Interface, "SynchronizeParams", SynchronizeParams);
+  sn(Interface, "SynchronizeMode", SynchronizeMode);
+  sb(Interface + "\\Commander", "CompareByTime", CompareByTime);
+  sb(Interface + "\\Commander", "CompareBySize", CompareBySize);
   ini.setValue(Editor, "FontName2", EditorFontName);
   sn(Editor, "FontSize", EditorFontSize);
   sb(Editor, "WordWrap", EditorWordWrap);

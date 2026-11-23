@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "sftpfilesystem.h"
 #include "config.h"
+#include "sync.h"
 #include "mainwindow.h"
 
 #include <QCoreApplication>
@@ -47,6 +48,8 @@ public slots:
   void mkdir(int id, const QString & path, int mode);
   void chmod(int id, const QStringList & paths, quint32 setBits, quint32 clearBits, bool recursive, bool addX);
   void calcSize(int id, const QStringList & paths);
+  void syncCollect(int id, const SyncParams & params, const QString & localDir, const QString & remoteDir);
+  void syncExecute(int id, const QVector<SyncItem> & items, bool timestamp);
 
 public:
   std::atomic<int> FCancelId{0};   // ustawiane bezpośrednio z wątku GUI
@@ -62,8 +65,10 @@ signals:
   void transferFinished(int id, const QString & error, bool canceled);
   void operationFinished(int id, const QString & error);
   void sizeCalculated(int id, qint64 bytes, int files, int directories);
+  void syncCollected(int id, const QVector<SyncItem> & items, const QString & error, bool canceled);
 
 private:
+  bool listRemoteForSync(const QString & dir, QVector<SyncFileInfo> & out, QString & error);
   enum OpResult { OpOk, OpSkip, OpAbort };
   OpResult removeRecursive(const QString & path, int depth);
   OpResult chmodRecursive(const QString & path, quint32 setBits, quint32 clearBits, bool recursive, bool addX, int depth);
@@ -1090,6 +1095,219 @@ void SftpWorker::calcSize(int id, const QStringList & paths)
   emit sizeCalculated(id, bytes, files, dirs);
 }
 
+
+// ---------------------------------------------------------------------------
+// Synchronizacja: zbieranie listy kontrolnej i jej wykonanie (TTerminal::SynchronizeApply)
+bool SftpWorker::listRemoteForSync(const QString & dir, QVector<SyncFileInfo> & out, QString & error)
+{
+  const QByteArray p = dir.toUtf8();
+  sftp_dir d = sftp_opendir(FSftp, p.constData());
+  if (!d)
+  {
+    error = sftpErrorText(tr("Error listing directory '%1'."), dir);
+    return false;
+  }
+  QVector<SyncFileInfo> links;
+  while (sftp_attributes a = sftp_readdir(FSftp, d))
+  {
+    const QString n = QString::fromUtf8(a->name);
+    if (n != "." && n != "..")
+    {
+      SyncFileInfo f;
+      f.Name = n;
+      f.IsDir = a->type == SSH_FILEXFER_TYPE_DIRECTORY;
+      f.Size = qint64(a->size);
+      f.MTime = qint64(a->mtime64 ? a->mtime64 : a->mtime);
+      (a->type == SSH_FILEXFER_TYPE_SYMLINK ? links : out).append(f);
+    }
+    sftp_attributes_free(a);
+  }
+  sftp_closedir(d);
+  // Dowiązania: według celu (jak WinSCP); zerwane i pętle pomijamy
+  for (SyncFileInfo f : std::as_const(links))
+    if (sftp_attributes st = sftp_stat(FSftp, FileSystem::join(dir, f.Name).toUtf8().constData()))
+    {
+      f.IsDir = st->type == SSH_FILEXFER_TYPE_DIRECTORY;
+      f.Size = f.IsDir ? 0 : qint64(st->size);
+      f.MTime = qint64(st->mtime64 ? st->mtime64 : st->mtime);
+      sftp_attributes_free(st);
+      out.append(f);
+    }
+  return true;
+}
+
+void SftpWorker::syncCollect(int id, const SyncParams & params, const QString & localDir, const QString & remoteDir)
+{
+  FTransferId = id;
+  QVector<SyncItem> items;
+  QString error;
+  const bool ok = collectSynchronization(
+    params, localDir, remoteDir, &listLocalDirectory,
+    [this](const QString & d, QVector<SyncFileInfo> & o, QString & e) { return listRemoteForSync(d, o, e); },
+    [this] { return canceled(); }, items, error);
+  emit syncCollected(id, items, ok ? QString() : error, !ok && canceled());
+}
+
+void SftpWorker::syncExecute(int id, const QVector<SyncItem> & items, bool timestamp)
+{
+  FTransferId = id;
+  FOverwriteAll = 1;   // synchronizacja nadpisuje bez pytania (spNoConfirmation)
+  FSkipAllErrors = false;
+  FSkipped.clear();
+  FProgress = TransferProgress();
+  FProgress.Id = id;
+  FProgressTimer.invalidate();
+
+  // Plan przesyłania (katalogi rozwinięte) z kierunkiem dla każdej pozycji
+  struct Step { SyncItem Item; QVector<PlanItem> Plan; };
+  QVector<Step> steps;
+  for (const SyncItem & it : items)
+  {
+    if (!it.Checked)
+      continue;
+    Step s{it, {}};
+    if (!timestamp)
+    {
+      if (it.isUpload())
+        planUpload(it.localPath(), it.RemoteDir, s.Plan, 0);
+      else if (it.isDownload())
+        planDownload(it.remotePath(), it.LocalDir, s.Plan, 0);
+    }
+    for (const PlanItem & p : std::as_const(s.Plan))
+      if (!p.Dir)
+      {
+        FProgress.Total += p.Size;
+        ++FProgress.FilesTotal;
+      }
+    steps.append(s);
+    if (canceled())
+    {
+      emit transferFinished(id, QString(), true);
+      return;
+    }
+  }
+  reportProgress(true);
+
+  for (const Step & s : std::as_const(steps))
+  {
+    const SyncItem & it = s.Item;
+    if (canceled())
+    {
+      emit transferFinished(id, QString(), true);
+      return;
+    }
+    FProgress.File = it.isDownload() || it.Act == SyncItem::DeleteRemote ? it.remotePath() : it.localPath();
+    FProgress.FileDone = 0;
+    FProgress.FileSize = 0;
+    reportProgress(true);
+
+    if (timestamp && (it.isUpload() || it.isDownload()))
+    {
+      // "Synchronize timestamps": czas modyfikacji strony docelowej = czas źródła
+      if (it.isUpload())
+      {
+        struct timeval times[2];
+        times[0].tv_sec = times[1].tv_sec = time_t(it.LocalTime);
+        times[0].tv_usec = times[1].tv_usec = 0;
+        withRetry([&] { return sftp_utimes(FSftp, it.remotePath().toUtf8().constData(), times) == 0; },
+                  tr("Cannot set attributes of file '%1'."), it.remotePath());
+      }
+      else
+      {
+        QFile f(it.localPath());
+        if (!(f.open(QIODevice::ReadWrite) &&
+              f.setFileTime(QDateTime::fromSecsSinceEpoch(it.RemoteTime), QFileDevice::FileModificationTime)))
+          FSkipped << it.localPath();
+      }
+      continue;
+    }
+    if (it.Act == SyncItem::DeleteRemote)
+    {
+      if (removeRecursive(it.remotePath(), 0) == OpAbort)
+      {
+        emit transferFinished(id, QString(), true);
+        return;
+      }
+      continue;
+    }
+    if (it.Act == SyncItem::DeleteLocal)
+    {
+      const QString p = it.localPath();
+      const bool ok = (config().DeleteToRecycleBin && QFile::moveToTrash(p)) ||
+                      (it.IsDir ? QDir(p).removeRecursively() : QFile::remove(p));
+      if (!ok)
+        FSkipped << p;
+      continue;
+    }
+    for (const PlanItem & p : s.Plan)
+    {
+      for (;;)
+      {
+        QString error;
+        Result r = Ok;
+        if (p.Dir)
+        {
+          if (it.isUpload())
+          {
+            const QByteArray d = p.Dst.toUtf8();
+            if (sftp_mkdir(FSftp, d.constData(), 0755) < 0)
+            {
+              sftp_attributes a = sftp_stat(FSftp, d.constData());
+              const bool isDir = a && a->type == SSH_FILEXFER_TYPE_DIRECTORY;
+              if (a) sftp_attributes_free(a);
+              if (!isDir) { error = sftpErrorText(tr("Cannot create remote directory '%1'."), p.Dst); r = Failed; }
+            }
+          }
+          else if (!QDir().mkpath(p.Dst))
+          {
+            error = tr("Cannot create directory '%1'.").arg(p.Dst);
+            r = Failed;
+          }
+        }
+        else
+        {
+          const qint64 before = FProgress.Done;
+          FProgress.File = p.Src;
+          FProgress.FileDone = 0;
+          FProgress.FileSize = p.Size;
+          r = it.isUpload() ? uploadFile(p, error) : downloadFile(p, error);
+          if (r != Ok)
+            FProgress.Done = before;
+          else
+            ++FProgress.FilesDone;
+        }
+        if (r == Canceled)
+        {
+          emit transferFinished(id, QString(), true);
+          return;
+        }
+        if (r == Failed)
+        {
+          if (!ssh_is_connected(FSsh))
+          {
+            emit transferFinished(id, tr("Connection has been unexpectedly closed."), false);
+            return;
+          }
+          const int answer = reportError(error);
+          if (answer == 1) continue;
+          if (answer == 0)
+          {
+            emit transferFinished(id, QString(), true);
+            return;
+          }
+          FSkipped << p.Src;
+        }
+        break;
+      }
+    }
+  }
+  reportProgress(true);
+  emit transferFinished(id, FSkipped.isEmpty() ? QString()
+                                               : tr("%n file(s) skipped:", nullptr, int(FSkipped.size())) + "\n" +
+                                                   FSkipped.mid(0, 10).join('\n'),
+                        false);
+}
+
 // ---------------------------------------------------------------------------
 SftpFileSystem::SftpFileSystem(QWidget * dialogParent, QObject * parent)
   : FileSystem(parent), FDialogParent(dialogParent), FThread(new QThread(this)), FWorker(new SftpWorker(this))
@@ -1097,6 +1315,9 @@ SftpFileSystem::SftpFileSystem(QWidget * dialogParent, QObject * parent)
   qRegisterMetaType<SessionData>();
   qRegisterMetaType<QVector<RemoteEntry>>();
   qRegisterMetaType<TransferProgress>();
+  qRegisterMetaType<SyncParams>();
+  qRegisterMetaType<SyncItem>();
+  qRegisterMetaType<QVector<SyncItem>>();
   FWorker->moveToThread(FThread);
   connect(FThread, &QThread::finished, FWorker, &QObject::deleteLater);
   connect(FWorker, &SftpWorker::progress, this, &SftpFileSystem::progress);
@@ -1113,6 +1334,7 @@ SftpFileSystem::SftpFileSystem(QWidget * dialogParent, QObject * parent)
   connect(FWorker, &SftpWorker::transferFinished, this, &SftpFileSystem::transferFinished);
   connect(FWorker, &SftpWorker::operationFinished, this, &FileSystem::operationFinished);
   connect(FWorker, &SftpWorker::sizeCalculated, this, &FileSystem::sizeCalculated);
+  connect(FWorker, &SftpWorker::syncCollected, this, &SftpFileSystem::syncCollected);
   FThread->start();
 }
 
@@ -1180,6 +1402,22 @@ int SftpFileSystem::calculateSize(const QStringList & paths)
 {
   const int id = nextOperationId();
   QMetaObject::invokeMethod(FWorker, "calcSize", Qt::QueuedConnection, Q_ARG(int, id), Q_ARG(QStringList, paths));
+  return id;
+}
+
+int SftpFileSystem::synchronizeCollect(const SyncParams & params, const QString & localDir, const QString & remoteDir)
+{
+  const int id = FNextTransferId++;
+  QMetaObject::invokeMethod(FWorker, "syncCollect", Qt::QueuedConnection, Q_ARG(int, id), Q_ARG(SyncParams, params),
+                            Q_ARG(QString, localDir), Q_ARG(QString, remoteDir));
+  return id;
+}
+
+int SftpFileSystem::synchronizeExecute(const QVector<SyncItem> & items, bool timestamp)
+{
+  const int id = FNextTransferId++;
+  QMetaObject::invokeMethod(FWorker, "syncExecute", Qt::QueuedConnection, Q_ARG(int, id),
+                            Q_ARG(QVector<SyncItem>, items), Q_ARG(bool, timestamp));
   return id;
 }
 

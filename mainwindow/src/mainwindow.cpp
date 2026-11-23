@@ -7,6 +7,7 @@
 #include "copydialog.h"
 #include "editor.h"
 #include "xdgapps.h"
+#include "syncdialogs.h"
 #include "config.h"
 #include "preferences.h"
 #include "transferqueue.h"
@@ -47,6 +48,8 @@
 #include <QVBoxLayout>
 #include <memory>
 #include <QPointer>
+#include <QProgressDialog>
+#include <QCheckBox>
 
 MainWindow::MainWindow(UiDef * ui, QWidget * parent) : QMainWindow(parent), FUi(ui)
 {
@@ -293,6 +296,8 @@ void MainWindow::connectActions()
   on("QueueHideAction", [this] { setQueueVisible(false); });
   on("AboutAction", [] {});
   on("PreferencesAction", [this] { showPreferences(); });
+  on("FullSynchronizeAction2", [this] { synchronize(); });
+  on("CompareDirectoriesAction2", [this] { compareDirectories(); });
   on("NewTabAction", [this] { showLogin(); });
   on("NewRemoteTabAction", [this] { showLogin(); });
   on("SavedSessionsAction2", [this] { showLogin(); });
@@ -642,6 +647,30 @@ void MainWindow::debugCopy(const QString & spec)
           qWarning("zapisano, odsyłanie...");
         }
   }
+  else if (op == "compare")
+  {
+    if (!name.isEmpty())
+      FLocal->navigate(name);
+    QTimer::singleShot(300, this, [this] { compareDirectories(); });
+  }
+  else if (op == "syncdialog")
+  {
+    FullSynchronizeDialog dlg(FLocal->model()->path(), FRemote->model()->path(), false, this);
+    dlg.exec();
+  }
+  else if (op == "checklist")
+  {
+    // Lista kontrolna dla bieżących katalogów (bez okna Synchronize): name = katalog lokalny
+    SyncParams params;
+    params.Delete = true;
+    const QString localDir = name, remoteDir = FRemote->model()->path();
+    const int id = FSftp->synchronizeCollect(params, localDir, remoteDir);
+    connect(FSftp, &SftpFileSystem::syncCollected, this, [=, this](int i, const QVector<SyncItem> & items) {
+      if (i != id) return;
+      SynchronizeChecklistDialog dlg(items, params, localDir, remoteDir, this);
+      dlg.exec();
+    });
+  }
   else if (op == "dragout" || op == "drop")
   {
     // Symulacja przeciągania wiersza z panelu zdalnego
@@ -907,4 +936,108 @@ void MainWindow::applyConfiguration()
   FLocal->applyConfiguration();
   FRemote->applyConfiguration();
   setQueueVisible(config().QueueViewShow == 0 || (config().QueueViewShow == 1 && FQueue && !FQueue->isEmpty()));
+}
+
+void MainWindow::synchronize()
+{
+  if (!FSftp || !FQueue)
+  {
+    QMessageBox::information(this, AppName, tr("Copying between two local panels is not supported yet. "
+                                               "Connect to a server first."));
+    return;
+  }
+  QStringList selected = FLocal->explicitlySelectedNames() + FRemote->explicitlySelectedNames();
+  selected.removeDuplicates();
+  FullSynchronizeDialog dlg(FLocal->model()->path(), FRemote->model()->path(), !selected.isEmpty(), this);
+  if (dlg.exec() != QDialog::Accepted)
+    return;
+  SyncParams params = dlg.params();
+  if (dlg.findChild<QCheckBox *>("SynchronizeSelectedOnlyCheck")->isChecked())
+    params.Selected = selected;
+  const QString localDir = dlg.localDirectory();
+  const QString remoteDir = dlg.remoteDirectory();
+
+  // Porównanie katalogów (przez połączenie główne) z możliwością przerwania
+  QProgressDialog wait(tr("Comparing directories..."), tr("Cancel"), 0, 0, this);
+  wait.setWindowTitle(tr("Synchronize"));
+  wait.setWindowModality(Qt::WindowModal);
+  wait.setMinimumDuration(300);
+  QVector<SyncItem> items;
+  QString error;
+  bool canceled = false, done = false;
+  const int id = FSftp->synchronizeCollect(params, localDir, remoteDir);
+  auto c = connect(FSftp, &SftpFileSystem::syncCollected, this,
+                   [&](int i, const QVector<SyncItem> & it, const QString & e, bool cancel) {
+    if (i != id) return;
+    items = it;
+    error = e;
+    canceled = cancel;
+    done = true;
+    wait.reset();
+  });
+  connect(&wait, &QProgressDialog::canceled, this, [&] { FSftp->cancelTransfer(id); });
+  while (!done)
+    QCoreApplication::processEvents(QEventLoop::WaitForMoreEvents);
+  disconnect(c);
+  if (canceled)
+    return;
+  if (!error.isEmpty())
+  {
+    QMessageBox::critical(this, tr("Error"), error);
+    return;
+  }
+  bool any = false;
+  for (const SyncItem & it : std::as_const(items))
+    any |= it.Checked;
+  if (items.isEmpty() || (!params.PreviewChanges && !any))
+  {
+    QMessageBox::information(this, AppName, tr("No differences found."));   // COMPARE_NO_DIFFERENCES
+    return;
+  }
+  if (params.PreviewChanges)
+  {
+    SynchronizeChecklistDialog checklist(items, params, localDir, remoteDir, this);
+    if (checklist.exec() != QDialog::Accepted)
+      return;
+    items = checklist.items();
+  }
+  const int qid = FQueue->addSynchronization(items, params.Timestamp, localDir, remoteDir);
+  ProgressDialog progress(FQueue, qid, this);
+  if (FQueue->item(qid))
+    progress.exec();
+  FLocal->refresh();
+  FRemote->refresh();
+}
+
+// TCustomScpExplorerForm::CompareDirectories: zaznacza w obu panelach pliki, których nie ma
+// po drugiej stronie albo są nowsze (CompareByTime) lub mają inny rozmiar (CompareBySize)
+void MainWindow::compareDirectories()
+{
+  auto collect = [](DirModel * m) {
+    QHash<QString, const DirEntry *> map;
+    for (int r = 0; r < m->rowCount(); ++r)
+      if (!m->entry(r).IsParent)
+        map.insert(m->entry(r).Name, &m->entry(r));
+    return map;
+  };
+  const auto local = collect(FLocal->model());
+  const auto remote = collect(FRemote->model());
+  auto differs = [](const DirEntry * a, const DirEntry * b) {
+    if (!b) return true;
+    if (a->IsDir || b->IsDir) return a->IsDir != b->IsDir;
+    if (config().CompareByTime && a->Modified.toSecsSinceEpoch() > b->Modified.toSecsSinceEpoch()) return true;
+    if (config().CompareBySize && a->Size != b->Size) return true;
+    return false;
+  };
+  QStringList selLocal, selRemote;
+  for (auto it = local.begin(); it != local.end(); ++it)
+    if (differs(it.value(), remote.value(it.key())))
+      selLocal << it.key();
+  for (auto it = remote.begin(); it != remote.end(); ++it)
+    if (differs(it.value(), local.value(it.key())))
+      selRemote << it.key();
+  FLocal->selectNames(selLocal);
+  FRemote->selectNames(selRemote);
+  if (selLocal.isEmpty() && selRemote.isEmpty())
+    QMessageBox::information(this, AppName, tr("No differences found."));
 }

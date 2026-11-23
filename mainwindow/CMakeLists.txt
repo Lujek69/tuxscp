@@ -32,7 +32,7 @@ add_custom_command(
   COMMENT "Generowanie słownika tłumaczeń")
 
 # Okna budowane w całości z .dfm przez DfmForm (tools/gen_form.py)
-set(DFM_FORMS Preferences)
+set(DFM_FORMS Preferences FullSynchronize SynchronizeChecklist)
 set(DFM_FORM_JSON)
 foreach(form ${DFM_FORMS})
   list(APPEND DFM_FORM_JSON res/forms/${form}.json)
@@ -64,6 +64,8 @@ qt_add_executable(linuxscp
   src/preferences.cpp src/preferences.h
   src/translator.cpp src/translator.h
   src/xdgapps.cpp src/xdgapps.h
+  src/sync.cpp src/sync.h
+  src/syncdialogs.cpp src/syncdialogs.h
   src/anchors.h
   src/winlook.h
 )
@@ -77,7 +79,7 @@ target_link_libraries(linuxscp PRIVATE Qt6::Widgets PkgConfig::LIBSSH)
 qt_add_executable(transfer_test
   tests/transfer_test.cpp
   src/transferqueue.cpp src/sftpfilesystem.cpp src/filesystem.cpp src/dirmodel.cpp src/sessiondata.cpp
-  src/config.cpp src/translator.cpp)
+  src/config.cpp src/translator.cpp src/sync.cpp)
 target_include_directories(transfer_test PRIVATE src)
 target_link_libraries(transfer_test PRIVATE Qt6::Widgets PkgConfig::LIBSSH)
 

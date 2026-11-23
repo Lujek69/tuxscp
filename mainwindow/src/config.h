@@ -69,6 +69,13 @@ public:
   int ResumeSupport = 1;            // rsOn = 0, rsSmart = 1, rsOff = 2
   qint64 ResumeThreshold = 100 * 1024;
 
+  // [Configuration\Interface] (TGUIConfiguration): ostatnie ustawienia okna Synchronize
+  int SynchronizeParams = 0x02 | 0x40;   // spDefault = spNoConfirmation | spPreviewChanges
+  int SynchronizeMode = 0;               // smRemote
+  // [Configuration\Interface\Commander]: Compare Directories
+  bool CompareByTime = true;
+  bool CompareBySize = false;
+
   qint64 resumeThresholdBytes() const;   // próg .filepart z uwzględnieniem ResumeSupport
 
 signals:

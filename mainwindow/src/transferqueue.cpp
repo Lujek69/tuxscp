@@ -11,6 +11,8 @@ qint64 QueueItem::speed() const
 
 QString QueueItem::operationName() const
 {
+  if (Sync)
+    return QObject::tr("Synchronize");
   if (Move)
     return Upload ? QObject::tr("Upload and Delete") : QObject::tr("Download and Delete");
   return Upload ? QObject::tr("Upload") : QObject::tr("Download");
@@ -52,6 +54,22 @@ int TransferQueue::add(bool upload, const QStringList & sources, const QString &
   i.NoConfirm = noConfirm;
   i.Sources = sources;
   i.Target = target;
+  FItems.append(i);
+  emit changed();
+  startNext();
+  return i.Id;
+}
+
+int TransferQueue::addSynchronization(const QVector<SyncItem> & items, bool timestamp, const QString & localDir,
+                                      const QString & remoteDir)
+{
+  QueueItem i;
+  i.Id = FNextId++;
+  i.Sync = true;
+  i.SyncItems = items;
+  i.SyncTimestamp = timestamp;
+  i.Sources = {localDir};
+  i.Target = remoteDir;
   FItems.append(i);
   emit changed();
   startNext();
@@ -133,7 +151,8 @@ void TransferQueue::startNext()
 
   next->St = QueueItem::Running;
   next->Timer.start();
-  next->TransferId = FFs->transfer(next->Upload, next->Sources, next->Target, next->Move, next->NoConfirm);
+  next->TransferId = next->Sync ? FFs->synchronizeExecute(next->SyncItems, next->SyncTimestamp)
+                                : FFs->transfer(next->Upload, next->Sources, next->Target, next->Move, next->NoConfirm);
   FRunning = next->Id;
   emit changed();
 }

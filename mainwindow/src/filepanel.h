@@ -58,6 +58,8 @@ public:
   // Zaznaczone pliki, a bez zaznaczenia – plik pod kursorem (jak TCustomDirView); bez ".."
   QStringList selectedNames() const;
   QList<DirEntry> selectedEntries() const;
+  QStringList explicitlySelectedNames() const;   // tylko zaznaczone (bez pliku pod kursorem)
+  void selectNames(const QStringList & names);
 
   // Operacje na plikach (Current*/Local*/Remote* akcje z WinSCP)
   void deleteSelected();
