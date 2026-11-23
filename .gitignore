@@ -1,0 +1,6 @@
+# katalogi budowania CMake
+build/
+*/build/
+# zrzuty ekranu generowane przez --screenshot
+*/shots/
+__pycache__/

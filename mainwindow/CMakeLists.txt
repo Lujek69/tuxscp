@@ -1,0 +1,33 @@
+cmake_minimum_required(VERSION 3.21)
+project(linuxscp-mainwindow LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_AUTOMOC ON)
+
+find_package(Qt6 REQUIRED COMPONENTS Widgets)
+
+# res/mainwindow.json generujemy z plików .dfm WinSCP
+set(FORMS_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../upstream/source/forms)
+add_custom_command(
+  OUTPUT ${CMAKE_CURRENT_SOURCE_DIR}/res/mainwindow.json
+  COMMAND python3 -I ${CMAKE_CURRENT_SOURCE_DIR}/../tools/gen_mainwindow.py
+          ${FORMS_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/res/mainwindow.json
+  DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/../tools/gen_mainwindow.py
+          ${CMAKE_CURRENT_SOURCE_DIR}/../tools/dfm.py
+          ${FORMS_DIR}/ScpCommander.dfm ${FORMS_DIR}/CustomScpExplorer.dfm ${FORMS_DIR}/NonVisual.dfm
+  COMMENT "Generowanie mainwindow.json z plików .dfm")
+
+qt_add_executable(linuxscp
+  src/main.cpp
+  src/mainwindow.cpp src/mainwindow.h
+  src/filepanel.cpp src/filepanel.h
+  src/dirmodel.cpp src/dirmodel.h
+  src/uidef.cpp src/uidef.h
+  src/winlook.h
+)
+qt_add_resources(linuxscp ui_data
+  PREFIX "/"
+  BASE res
+  FILES res/mainwindow.json)
+target_link_libraries(linuxscp PRIVATE Qt6::Widgets)

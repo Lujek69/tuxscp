@@ -1,0 +1,4057 @@
+{
+ "_source": "Wygenerowane z upstream/source/forms/{ScpCommander,CustomScpExplorer,NonVisual}.dfm przez tools/gen_mainwindow.py – nie edytować ręcznie.",
+ "actions": {
+  "AboutAction": {
+   "caption": "&About...",
+   "hint": "About",
+   "statusTip": "Show About box",
+   "image": 65,
+   "category": "Help"
+  },
+  "AutoSizeLocalColumnsAction": {
+   "caption": "Size &Automatically",
+   "hint": "Adjust columns width to fit their contents",
+   "statusTip": "Adjust columns width to fit their contents",
+   "shortcut": "Ctrl++",
+   "category": "Columns"
+  },
+  "AutoSizeRemoteColumnsAction": {
+   "caption": "Size &Automatically",
+   "hint": "Adjust columns width to fit their contents",
+   "statusTip": "Adjust columns width to fit their contents",
+   "shortcut": "Ctrl++",
+   "category": "Columns"
+  },
+  "CalculateDirectorySizesAction": {
+   "caption": "&Calculate Directory Sizes",
+   "hint": "Calculate sizes of the selected directories and display them in the file panel",
+   "statusTip": "Calculate sizes of the selected directories and display them in the file panel",
+   "shortcut": "Alt+Shift+Return",
+   "category": "Selected Operation"
+  },
+  "ChangePasswordAction": {
+   "caption": "&Change Password...",
+   "hint": "Change account password",
+   "statusTip": "Change account password",
+   "category": "Session"
+  },
+  "CheckForUpdatesAction": {
+   "caption": "&Check for Updates",
+   "hint": "Queries application homepage for updates",
+   "statusTip": "Queries application homepage for updates",
+   "image": 63,
+   "category": "Help"
+  },
+  "ClearCachesAction": {
+   "caption": "Clea&r Caches",
+   "hint": "Clear directory listing and directory changes caches",
+   "statusTip": "Clear directory listing and directory changes caches",
+   "category": "Command"
+  },
+  "ClearSelectionAction": {
+   "caption": "C&lear Selection",
+   "hint": "Clear selection",
+   "statusTip": "Clear selection",
+   "image": 23,
+   "shortcut": "Ctrl+Shift+L",
+   "category": "Selection"
+  },
+  "CloseApplicationAction2": {
+   "caption": "&Quit",
+   "hint": "Exit application",
+   "statusTip": "Close application (any opened sessions are closed)",
+   "image": 61,
+   "category": "Command"
+  },
+  "CloseTabAction": {
+   "caption": "&Close Tab",
+   "hint": "Close the current tab",
+   "statusTip": "Close the current tab",
+   "image": 26,
+   "shortcut": "Ctrl+Shift+D",
+   "category": "Tab"
+  },
+  "ColorMenuAction2": {
+   "caption": "C&olor",
+   "hint": "Change color of the current tab",
+   "statusTip": "Change color of the current tab",
+   "category": "View"
+  },
+  "CommandLinePanelAction": {
+   "caption": "Comma&nd Line",
+   "hint": "Hide/show command line",
+   "statusTip": "Hide/show command line",
+   "shortcut": "Ctrl+Shift+M",
+   "category": "View"
+  },
+  "CommanderCommandsBandAction": {
+   "caption": "&Commands Buttons",
+   "hint": "Hide/show commands toolbar",
+   "statusTip": "Hide/show commands toolbar",
+   "category": "View"
+  },
+  "CommanderCustomCommandsBandAction": {
+   "caption": "Custom Co&mmand Buttons",
+   "hint": "Hide/show custom commands toolbar",
+   "statusTip": "Hide/show custom commands toolbar",
+   "category": "View"
+  },
+  "CommanderLocalFileBandAction2": {
+   "caption": "&File Buttons",
+   "hint": "Hide/show file toolbar",
+   "statusTip": "Hide/show file toolbar",
+   "category": "View"
+  },
+  "CommanderLocalHistoryBandAction2": {
+   "caption": "&History Buttons",
+   "hint": "Hide/show history toolbar",
+   "statusTip": "Hide/show history toolbar",
+   "category": "View"
+  },
+  "CommanderLocalNavigationBandAction2": {
+   "caption": "&Navigation Buttons",
+   "hint": "Hide/show navigation toolbar",
+   "statusTip": "Hide/show navigation toolbar",
+   "category": "View"
+  },
+  "CommanderLocalPanelAction": {
+   "caption": "&Left Panel",
+   "hint": "Change left panel layout",
+   "statusTip": "Change left panel layout",
+   "category": "View"
+  },
+  "CommanderLocalSelectionBandAction2": {
+   "caption": "Se&lection Buttons",
+   "hint": "Hide/show selection toolbar",
+   "statusTip": "Hide/show selection toolbar",
+   "category": "View"
+  },
+  "CommanderPreferencesBandAction": {
+   "caption": "&Preferences Buttons",
+   "hint": "Hide/show preferences toolbar",
+   "statusTip": "Hide/show preferences toolbar",
+   "category": "View"
+  },
+  "CommanderRemoteFileBandAction2": {
+   "caption": "&File Buttons",
+   "hint": "Hide/show file toolbar",
+   "statusTip": "Hide/show file toolbar",
+   "category": "View"
+  },
+  "CommanderRemoteHistoryBandAction2": {
+   "caption": "&History Buttons",
+   "hint": "Hide/show history toolbar",
+   "statusTip": "Hide/show history toolbar",
+   "category": "View"
+  },
+  "CommanderRemoteNavigationBandAction2": {
+   "caption": "&Navigation Buttons",
+   "hint": "Hide/show navigation toolbar",
+   "statusTip": "Hide/show navigation toolbar",
+   "category": "View"
+  },
+  "CommanderRemotePanelAction": {
+   "caption": "&Right Panel",
+   "hint": "Change right panel layout",
+   "statusTip": "Change right panel layout",
+   "category": "View"
+  },
+  "CommanderRemoteSelectionBandAction2": {
+   "caption": "Se&lection Buttons",
+   "hint": "Hide/show selection toolbar",
+   "statusTip": "Hide/show selection toolbar",
+   "category": "View"
+  },
+  "CommanderSessionBandAction2": {
+   "caption": "Sessio&ns and Tabs Buttons",
+   "hint": "Hide/show sessions and tabs toolbar",
+   "statusTip": "Hide/show sessions and tabs toolbar",
+   "category": "View"
+  },
+  "CommanderSortBandAction": {
+   "caption": "So&rt Buttons",
+   "hint": "Hide/show sort toolbar",
+   "statusTip": "Hide/show sort toolbar",
+   "category": "View"
+  },
+  "CommanderTransferBandAction": {
+   "caption": "&Transfer Settings",
+   "hint": "Hide/show transfer settings toolbar",
+   "statusTip": "Hide/show transfer settings toolbar",
+   "category": "View"
+  },
+  "CommanderUpdatesBandAction": {
+   "caption": "&Update Button",
+   "hint": "Hide/show updates toolbar",
+   "statusTip": "Hide/show updates toolbar",
+   "category": "View"
+  },
+  "CompareDirectoriesAction2": {
+   "caption": "&Compare Directories",
+   "hint": "Compare directories",
+   "statusTip": "Mark different files between files panels",
+   "image": 52,
+   "shortcut": "Shift+F2",
+   "category": "Command"
+  },
+  "ConsoleAction": {
+   "caption": "Open &Terminal",
+   "hint": "Open terminal",
+   "statusTip": "Open terminal window that allow executing arbitrary command (with exception of commands that require user input)",
+   "image": 55,
+   "shortcut": "Ctrl+Shift+T",
+   "category": "Command"
+  },
+  "CurrentAddEditLinkAction": {
+   "caption": "Edit &Link...",
+   "hint": "Add/edit link",
+   "statusTip": "Add new link/shortcut or edit selected link/shortcut",
+   "image": 60,
+   "category": "Selected Operation"
+  },
+  "CurrentCopyToClipboardAction2": {
+   "caption": "&Copy to Clipboard",
+   "hint": "Copy the selected files to the clipboard",
+   "statusTip": "Copy the selected files to the clipboard",
+   "image": 111,
+   "shortcut": "Ctrl+C",
+   "category": "Selected Operation"
+  },
+  "CurrentCreateDirAction": {
+   "caption": "&Create Directory...",
+   "hint": "Create directory",
+   "statusTip": "Create new directory",
+   "image": 5,
+   "category": "Selected Operation"
+  },
+  "CurrentDeleteAction": {
+   "caption": "&Delete",
+   "hint": "Delete",
+   "statusTip": "Delete selected file(s)",
+   "image": 2,
+   "category": "Selected Operation"
+  },
+  "CurrentEditAction": {
+   "caption": "&Edit",
+   "hint": "Edit",
+   "statusTip": "Edit selected file(s)",
+   "image": 57,
+   "category": "Selected Operation"
+  },
+  "CurrentOpenAction": {
+   "caption": "&Open",
+   "hint": "Open document",
+   "statusTip": "Open selected document using application associated with document type",
+   "image": 58,
+   "category": "Focused Operation"
+  },
+  "CurrentPropertiesAction": {
+   "caption": "&Properties",
+   "hint": "Properties",
+   "statusTip": "Display/change properties of selected file(s)",
+   "image": 4,
+   "category": "Selected Operation"
+  },
+  "CurrentRenameAction": {
+   "caption": "&Rename",
+   "hint": "Rename",
+   "statusTip": "Rename selected file",
+   "image": 3,
+   "category": "Selected Operation"
+  },
+  "CurrentSortAscendingAction": {
+   "caption": "&Ascending",
+   "hint": "Ascending/descending",
+   "statusTip": "Toggle ascending/descending sort of current panel",
+   "image": 37,
+   "category": "Sort"
+  },
+  "CurrentSortByChangedAction2": {
+   "caption": "By Date &modified",
+   "hint": "Sort by time",
+   "statusTip": "Sort current panel by last modification time",
+   "image": 33,
+   "shortcut": "Ctrl+F5",
+   "category": "Sort"
+  },
+  "CurrentSortByExtAction": {
+   "caption": "By &Extension",
+   "hint": "Sort by extension",
+   "statusTip": "Sort current panel by file name extension",
+   "image": 32,
+   "shortcut": "Ctrl+F4",
+   "category": "Sort"
+  },
+  "CurrentSortByGroupAction": {
+   "caption": "By &Group",
+   "hint": "Sort by group",
+   "statusTip": "Sort current panel by file group (remote panel only)",
+   "image": 39,
+   "shortcut": "Ctrl+F9",
+   "category": "Sort"
+  },
+  "CurrentSortByNameAction": {
+   "caption": "By &Name",
+   "hint": "Sort by name",
+   "statusTip": "Sort current panel by name",
+   "image": 31,
+   "shortcut": "Ctrl+F3",
+   "category": "Sort"
+  },
+  "CurrentSortByOwnerAction": {
+   "caption": "By &Owner",
+   "hint": "Sort by owner",
+   "statusTip": "Sort current panel by file owner (remote panel only)",
+   "image": 38,
+   "shortcut": "Ctrl+F8",
+   "category": "Sort"
+  },
+  "CurrentSortByRightsAction": {
+   "caption": "By &Permissions/Attributes",
+   "hint": "Sort by attributes/permissions",
+   "statusTip": "Sort current panel by attributes/permissions",
+   "image": 36,
+   "shortcut": "Ctrl+F7",
+   "category": "Sort"
+  },
+  "CurrentSortBySizeAction": {
+   "caption": "By &Size",
+   "hint": "Sort by size",
+   "statusTip": "Sort current panel by file size",
+   "image": 35,
+   "shortcut": "Ctrl+F6",
+   "category": "Sort"
+  },
+  "CurrentSortByTypeAction2": {
+   "caption": "By &Type",
+   "hint": "Sort by type",
+   "statusTip": "Sort current panel by file type",
+   "image": 34,
+   "category": "Sort"
+  },
+  "CustomCommandsFileAction": {
+   "caption": "File &Custom Commands",
+   "hint": "Execute custom commands with selected file(s)",
+   "statusTip": "Execute custom commands with selected file(s)",
+   "category": "Command"
+  },
+  "CustomCommandsNonFileAction": {
+   "caption": "Static &Custom Commands",
+   "hint": "Execute custom commands that do not operate with files",
+   "statusTip": "Execute custom commands that do not operate with files",
+   "category": "Command"
+  },
+  "DefaultToNewRemoteTabAction": {
+   "caption": "&Default to Remote Tab",
+   "hint": "When turned on, the New Tab command opens a new remote tab. Otherwise it opens a new local tab.",
+   "statusTip": "When turned on, the New Tab command opens a new remote tab. Otherwise it opens a new local tab.",
+   "category": "Tab"
+  },
+  "DisconnectSessionAction": {
+   "caption": "&Disconnect Session",
+   "hint": "Disconnect the current session, but keep the tab opened",
+   "statusTip": "Disconnect the current session, but keep the tab opened",
+   "image": 116,
+   "category": "Session"
+  },
+  "DonatePageAction": {
+   "caption": "&Donate",
+   "hint": "Opens web browser and points it to project donation page",
+   "statusTip": "Opens web browser and points it to project donation page",
+   "category": "Help"
+  },
+  "DownloadPageAction": {
+   "caption": "&Download",
+   "hint": "Opens web browser and points it to application download page",
+   "statusTip": "Opens web browser and points it to application download page",
+   "category": "Help"
+  },
+  "DuplicateTabAction": {
+   "caption": "Du&plicate Tab",
+   "hint": "Duplicate tab",
+   "statusTip": "Open new tab with the same folder (hold down Shift to open the tab in new window)",
+   "image": 91,
+   "category": "Tab"
+  },
+  "FileColorsPreferencesAction": {
+   "caption": "File &Colors...",
+   "hint": "Configure file color rules",
+   "statusTip": "Configure file color rules",
+   "category": "View"
+  },
+  "FileGenerateUrlAction2": {
+   "caption": "Generate File &URL...",
+   "hint": "Generate URL's of selected file(s)",
+   "statusTip": "Generate URL's of selected file(s)",
+   "category": "Selected Operation"
+  },
+  "FileListToClipboardAction": {
+   "caption": "Copy to &Clipboard",
+   "hint": "Copy name(s) of selected file(s) to clipboard",
+   "statusTip": "Copy name(s) of selected file(s) to clipboard",
+   "shortcut": "Ctrl+Shift+C",
+   "category": "Selected Operation"
+  },
+  "FileListToCommandLineAction": {
+   "caption": "Insert to Command &Line",
+   "hint": "Insert name(s) of selected file(s) to command line",
+   "statusTip": "Insert name(s) of selected file(s) to command line",
+   "shortcut": "Ctrl+Return",
+   "category": "Selected Operation"
+  },
+  "FileSystemInfoAction": {
+   "caption": "Server/Protocol &Information",
+   "hint": "Display server/protocol information",
+   "statusTip": "Display server/protocol information",
+   "image": 17,
+   "category": "Command"
+  },
+  "ForumPageAction": {
+   "caption": "&Support Forum",
+   "hint": "Opens web browser and points it to support forum page",
+   "statusTip": "Opens web browser and points it to support forum page",
+   "category": "Help"
+  },
+  "FullFileListToClipboardAction": {
+   "caption": "Copy to Clipboard (Include &Paths)",
+   "hint": "Copy name(s) including path of selected file(s) to clipboard",
+   "statusTip": "Copy name(s) including path of selected file(s) to clipboard",
+   "shortcut": "Ctrl+Alt+C",
+   "category": "Selected Operation"
+  },
+  "FullSynchronizeAction2": {
+   "caption": "&Synchronize...",
+   "hint": "Synchronize files between two directories",
+   "statusTip": "Synchronize files between two directories",
+   "image": 66,
+   "shortcut": "Ctrl+S",
+   "category": "Command"
+  },
+  "HistoryPageAction": {
+   "caption": "&Version History",
+   "hint": "Opens web browser and points it to application history page",
+   "statusTip": "Opens web browser and points it to application history page",
+   "category": "Help"
+  },
+  "HomepageAction": {
+   "caption": "Product &Homepage",
+   "hint": "Opens web browser and points it to project homepage ",
+   "statusTip": "Opens web browser and points it to project homepage ",
+   "image": 42,
+   "category": "Help"
+  },
+  "InvertSelectionAction": {
+   "caption": "&Invert Selection",
+   "hint": "Invert selection",
+   "statusTip": "Invert selection",
+   "image": 22,
+   "shortcut": "*",
+   "category": "Selection"
+  },
+  "LocalAddBookmarkAction2": {
+   "caption": "&Add Path to Bookmarks",
+   "hint": "Add to bookmarks",
+   "statusTip": "Add the current directory to bookmark list",
+   "image": 54,
+   "shortcut": "Ctrl+B",
+   "category": "Local Directory"
+  },
+  "LocalAddEditLinkAction3": {
+   "caption": "&Shortcut...",
+   "hint": "Add/edit link",
+   "statusTip": "Add new link/shortcut or edit selected link/shortcut",
+   "image": 60,
+   "category": "Local Selected Operation"
+  },
+  "LocalBackAction": {
+   "caption": "&Back",
+   "hint": "",
+   "statusTip": "",
+   "image": 6,
+   "shortcut": "Alt+Left",
+   "category": "Local Directory"
+  },
+  "LocalCalculateDirectorySizesAction": {
+   "caption": "&Calculate Directory Sizes",
+   "hint": "Calculate sizes of the selected directories and display them in the file panel",
+   "statusTip": "Calculate sizes of the selected directories and display them in the file panel",
+   "shortcut": "Alt+Shift+Return",
+   "category": "Local Selected Operation"
+  },
+  "LocalChangePathAction2": {
+   "caption": "&Change Drive",
+   "hint": "Allows selection of different drive for panel",
+   "statusTip": "Allows selection of different drive for panel",
+   "image": 30,
+   "shortcut": "Alt+F1",
+   "category": "Local Directory"
+  },
+  "LocalCopyAction": {
+   "caption": "Up&load...",
+   "hint": "Upload",
+   "statusTip": "Upload selected local file(s) to remote directory",
+   "image": 88,
+   "category": "Local Selected Operation"
+  },
+  "LocalCopyNonQueueAction": {
+   "caption": "Up&load...",
+   "hint": "Upload",
+   "statusTip": "Upload selected local file(s) to remote directory",
+   "image": 88,
+   "category": "Local Selected Operation"
+  },
+  "LocalCopyQueueAction": {
+   "caption": "Upload in &Background...",
+   "hint": "Upload selected local file(s) to remote directory in background",
+   "statusTip": "Upload selected local file(s) to remote directory in background",
+   "image": 108,
+   "category": "Local Selected Operation"
+  },
+  "LocalCreateDirAction3": {
+   "caption": "&Directory...",
+   "hint": "Create directory",
+   "statusTip": "Create new directory",
+   "image": 5,
+   "category": "Local Selected Operation"
+  },
+  "LocalDeleteAction2": {
+   "caption": "&Delete",
+   "hint": "Delete",
+   "statusTip": "Delete selected file(s)",
+   "image": 2,
+   "category": "Local Selected Operation"
+  },
+  "LocalEditAction2": {
+   "caption": "&Edit",
+   "hint": "Edit",
+   "statusTip": "Edit selected file(s)",
+   "image": 57,
+   "category": "Local Selected Operation"
+  },
+  "LocalExploreDirectoryAction": {
+   "caption": "&Explore Directory",
+   "hint": "Opens Windows File Explorer with the current local directory",
+   "statusTip": "Opens Windows File Explorer with the current local directory",
+   "image": 56,
+   "shortcut": "Ctrl+Alt+E",
+   "category": "Local Directory"
+  },
+  "LocalFilterAction": {
+   "caption": "&Filter...",
+   "hint": "Filter",
+   "statusTip": "Filter displayed files",
+   "image": 92,
+   "shortcut": "Ctrl+Alt+F",
+   "category": "Local Directory"
+  },
+  "LocalForwardAction": {
+   "caption": "&Forward",
+   "hint": "",
+   "statusTip": "",
+   "image": 7,
+   "shortcut": "Alt+Right",
+   "category": "Local Directory"
+  },
+  "LocalHomeDirAction": {
+   "caption": "&Home Directory",
+   "hint": "Home directory",
+   "statusTip": "Go to home directory",
+   "image": 15,
+   "category": "Local Directory"
+  },
+  "LocalMoveAction": {
+   "caption": "Upload and Dele&te...",
+   "hint": "Upload and Delete",
+   "statusTip": "Upload selected local file(s) to remote directory and delete original",
+   "image": 98,
+   "category": "Local Selected Operation"
+  },
+  "LocalNewFileAction": {
+   "caption": "&File...",
+   "hint": "Create file",
+   "statusTip": "Create new file and open it in editor",
+   "image": 77,
+   "category": "Local Selected Operation"
+  },
+  "LocalOpenDirAction": {
+   "caption": "&Open Directory/Bookmark...",
+   "hint": "Open directory/bookmark",
+   "statusTip": "Open specified directory or saved bookmark",
+   "image": 18,
+   "category": "Local Directory"
+  },
+  "LocalOtherDirAction": {
+   "caption": "Path fro&m Other Panel",
+   "hint": "Open the same directory as in the other panel",
+   "statusTip": "Open the same directory as in the other panel",
+   "shortcut": "Ctrl+.",
+   "category": "Local Directory"
+  },
+  "LocalParentDirAction": {
+   "caption": "&Parent Directory",
+   "hint": "Parent directory",
+   "statusTip": "Go to parent directory",
+   "image": 12,
+   "shortcut": "Backspace",
+   "category": "Local Directory"
+  },
+  "LocalPathToClipboardAction2": {
+   "caption": "Copy &Path to Clipboard",
+   "hint": "Copy the current path to the clipboard",
+   "statusTip": "Copy the current path to the clipboard",
+   "category": "Local Directory"
+  },
+  "LocalPropertiesAction2": {
+   "caption": "&Properties",
+   "hint": "Properties",
+   "statusTip": "Display/change properties of selected file(s)",
+   "image": 4,
+   "category": "Local Selected Operation"
+  },
+  "LocalRefreshAction": {
+   "caption": "&Refresh",
+   "hint": "Refresh",
+   "statusTip": "Refresh directory content",
+   "image": 16,
+   "category": "Local Directory"
+  },
+  "LocalRenameAction2": {
+   "caption": "&Rename",
+   "hint": "Rename",
+   "statusTip": "Rename selected file",
+   "image": 3,
+   "category": "Local Selected Operation"
+  },
+  "LocalReportAction": {
+   "caption": "&Details",
+   "hint": "Details",
+   "statusTip": "View details",
+   "image": 11,
+   "category": "Style"
+  },
+  "LocalRootDirAction": {
+   "caption": "&Root Directory",
+   "hint": "Root directory",
+   "statusTip": "Go to root directory",
+   "image": 14,
+   "shortcut": "Ctrl+\\",
+   "category": "Local Directory"
+  },
+  "LocalSelectAction2": {
+   "caption": "Sele&ct Files...",
+   "hint": "Select",
+   "statusTip": "Select files by mask",
+   "image": 19,
+   "category": "Selection"
+  },
+  "LocalSelectAllAction2": {
+   "caption": "Select &All",
+   "hint": "Select all files",
+   "statusTip": "Select all files",
+   "image": 21,
+   "category": "Selection"
+  },
+  "LocalSortAscendingAction2": {
+   "caption": "&Ascending",
+   "hint": "Ascending/descending",
+   "statusTip": "Toggle ascending/descending sorting of files in the panel",
+   "image": 37,
+   "category": "Sort"
+  },
+  "LocalSortByAttrAction2": {
+   "caption": "By A&ttributes",
+   "hint": "Sort by attributes",
+   "statusTip": "Sort panel by attributes",
+   "image": 36,
+   "shortcut": "Ctrl+F7",
+   "category": "Sort"
+  },
+  "LocalSortByChangedAction3": {
+   "caption": "By Date &modified",
+   "hint": "Sort by time",
+   "statusTip": "Sort panel by last modification time",
+   "image": 33,
+   "shortcut": "Ctrl+F5",
+   "category": "Sort"
+  },
+  "LocalSortByExtAction2": {
+   "caption": "By &Extension",
+   "hint": "Sort by extension",
+   "statusTip": "Sort panel by file name extension",
+   "image": 32,
+   "shortcut": "Ctrl+F4",
+   "category": "Sort"
+  },
+  "LocalSortByNameAction2": {
+   "caption": "By &Name",
+   "hint": "Sort by name",
+   "statusTip": "Sort panel by name",
+   "image": 31,
+   "shortcut": "Ctrl+F3",
+   "category": "Sort"
+  },
+  "LocalSortBySizeAction2": {
+   "caption": "By &Size",
+   "hint": "Sort by size",
+   "statusTip": "Sort panel by file size",
+   "image": 35,
+   "shortcut": "Ctrl+F6",
+   "category": "Sort"
+  },
+  "LocalSortByTypeAction2": {
+   "caption": "By &Type",
+   "hint": "Sort by type",
+   "statusTip": "Sort panel by file type",
+   "image": 34,
+   "category": "Sort"
+  },
+  "LocalStatusBarAction2": {
+   "caption": "Status &Bar",
+   "hint": "Hide/show panel status bar",
+   "statusTip": "Hide/show panel status bar",
+   "category": "View"
+  },
+  "LocalThumbnailAction": {
+   "caption": "&Thumbnails",
+   "hint": "Thumbnails",
+   "statusTip": "View thumbnails",
+   "category": "Style"
+  },
+  "LocalTreeAction": {
+   "caption": "&Tree",
+   "hint": "Hide/show directory tree",
+   "statusTip": "Hide/show directory tree",
+   "image": 76,
+   "shortcut": "Ctrl+Alt+T",
+   "category": "View"
+  },
+  "LocalUnselectAction2": {
+   "caption": "&Unselect Files...",
+   "hint": "Unselect",
+   "statusTip": "Unselect files by mask",
+   "image": 20,
+   "category": "Selection"
+  },
+  "LockAction": {
+   "caption": "&Lock",
+   "hint": "Lock selected file(s)",
+   "statusTip": "Lock selected file(s)",
+   "category": "Selected Operation"
+  },
+  "LockToolbarsAction": {
+   "caption": "&Lock Toolbars",
+   "hint": "Prevents moving and (un)docking of all toolbars",
+   "statusTip": "Prevents moving and (un)docking of all toolbars",
+   "category": "View"
+  },
+  "NewDirAction": {
+   "caption": "&Directory...",
+   "hint": "Create directory",
+   "statusTip": "Create new directory",
+   "image": 5,
+   "category": "Command"
+  },
+  "NewFileAction": {
+   "caption": "&File...",
+   "hint": "Create file",
+   "statusTip": "Create new file and open it in editor",
+   "image": 77,
+   "category": "Command"
+  },
+  "NewLinkAction": {
+   "caption": "&Link...",
+   "hint": "Create link",
+   "statusTip": "Create new link/shortcut",
+   "image": 60,
+   "category": "Command"
+  },
+  "NewLocalTabAction": {
+   "caption": "&Local Tab",
+   "hint": "Open new tab with two local panels",
+   "statusTip": "Open new tab with two local panels",
+   "image": 115,
+   "shortcut": "Ctrl+Shift+N",
+   "category": "Tab"
+  },
+  "NewRemoteTabAction": {
+   "caption": "&Remote Tab",
+   "hint": "Open new tab with one local panel and one remote session panel",
+   "statusTip": "Open new tab with one local panel and one remote session panel",
+   "image": 25,
+   "shortcut": "Ctrl+N",
+   "category": "Tab"
+  },
+  "NewTabAction": {
+   "caption": "&New Tab",
+   "hint": "Open new tab",
+   "statusTip": "Open new tab",
+   "image": 115,
+   "category": "Tab"
+  },
+  "OpenedTabsAction": {
+   "caption": "&Opened Tabs",
+   "hint": "Select tab",
+   "statusTip": "Select tab to activate",
+   "image": 62,
+   "category": "Tab"
+  },
+  "PasteAction3": {
+   "caption": "&Paste from Clipboard",
+   "hint": "Paste files from the clipboard to the current directory in the active panel; or open a path from the clipboard in the active panel; or open a session URL from the clipboard",
+   "statusTip": "Paste files from the clipboard to the current directory in the active panel; or open a path from the clipboard in the active panel; or open a session URL from the clipboard",
+   "image": 75,
+   "shortcut": "Ctrl+V",
+   "category": "Command"
+  },
+  "PreferencesAction": {
+   "caption": "&Preferences...",
+   "hint": "Preferences",
+   "statusTip": "Show/change user preferences",
+   "image": 28,
+   "shortcut": "Ctrl+Alt+P",
+   "category": "View"
+  },
+  "PresetsPreferencesAction": {
+   "caption": "&Configure...",
+   "hint": "Configure transfers settings presets",
+   "statusTip": "Configure transfers settings presets",
+   "image": 28,
+   "category": "View"
+  },
+  "PrivateKeyUploadAction": {
+   "caption": "&Install Public Key into Server...",
+   "hint": "Install public key for authentication into the server",
+   "statusTip": "Install public key for authentication into the server",
+   "category": "Session"
+  },
+  "PuttyAction": {
+   "caption": "Open in &PuTTY",
+   "hint": "Open session in PuTTY",
+   "statusTip": "Execute PuTTY SSH terminal and opens current session with it",
+   "image": 64,
+   "shortcut": "Ctrl+P",
+   "category": "Command"
+  },
+  "QueueCycleOnceEmptyAction": {
+   "caption": "Once &Empty",
+   "hint": "Toggle action to perform once the queue list is empty",
+   "statusTip": "Toggle action to perform once the queue list is empty",
+   "image": 94,
+   "category": "Queue"
+  },
+  "QueueDeleteAllAction": {
+   "caption": "&Cancel All",
+   "hint": "Remove all queue items",
+   "statusTip": "Remove all queue items",
+   "image": 106,
+   "category": "Queue"
+  },
+  "QueueDeleteAllDoneAction": {
+   "caption": "Delete All &Completed",
+   "hint": "Remove all completed queue items",
+   "statusTip": "Remove all completed queue items",
+   "image": 99,
+   "category": "Queue"
+  },
+  "QueueDisconnectOnceEmptyAction2": {
+   "caption": "&Disconnect Session",
+   "hint": "Disconnect the session once the queue is empty",
+   "statusTip": "Disconnect the session once the queue is empty",
+   "image": 87,
+   "category": "Queue"
+  },
+  "QueueEnableAction": {
+   "caption": "&Process Queue",
+   "hint": "Enable queue processing",
+   "statusTip": "Enable queue processing (pending queue items will not start, when queue processing is disabled)",
+   "image": 96,
+   "shortcut": "Ctrl+Shift+Q",
+   "category": "Queue"
+  },
+  "QueueFileListAction": {
+   "caption": "&File List",
+   "hint": "Hide/show full queue file list",
+   "statusTip": "Hide/show full queue file list",
+   "category": "Queue"
+  },
+  "QueueGoToAction": {
+   "caption": "&Go To",
+   "hint": "Go to transfer queue list",
+   "statusTip": "Go to transfer queue list",
+   "image": 74,
+   "shortcut": "Ctrl+Q",
+   "category": "Queue"
+  },
+  "QueueHideAction": {
+   "caption": "&Hide",
+   "hint": "Hide queue list",
+   "statusTip": "Hide queue list",
+   "category": "Queue"
+  },
+  "QueueHideWhenEmptyAction": {
+   "caption": "Hide when &Empty",
+   "hint": "Hide queue list when it is empty",
+   "statusTip": "Hide queue list when it is empty",
+   "category": "Queue"
+  },
+  "QueueIdleOnceEmptyAction": {
+   "caption": "&Stay Idle",
+   "hint": "Stay idle once the queue is empty",
+   "statusTip": "Stay idle once the queue is empty",
+   "image": 94,
+   "category": "Queue",
+   "checked": true
+  },
+  "QueueItemDeleteAction": {
+   "caption": "&Cancel",
+   "hint": "Remove selected queue item",
+   "statusTip": "Remove selected queue item",
+   "image": 71,
+   "category": "Queue"
+  },
+  "QueueItemDownAction": {
+   "caption": "Move &Down",
+   "hint": "Move selected queue item down to be processed later",
+   "statusTip": "Move selected queue item down to be processed later",
+   "image": 73,
+   "category": "Queue"
+  },
+  "QueueItemErrorAction": {
+   "caption": "&Show Error",
+   "hint": "Show pending error message of selected queue item",
+   "statusTip": "Show pending error message of selected queue item",
+   "image": 68,
+   "category": "Queue"
+  },
+  "QueueItemExecuteAction": {
+   "caption": "&Execute Now",
+   "hint": "Execute selected queue item immediately by granting it additional connection",
+   "statusTip": "Execute selected queue item immediately by granting it additional connection",
+   "image": 70,
+   "category": "Queue"
+  },
+  "QueueItemPauseAction": {
+   "caption": "&Suspend",
+   "hint": "Suspend selected queue item",
+   "statusTip": "Suspend selected queue item",
+   "image": 83,
+   "category": "Queue"
+  },
+  "QueueItemPromptAction": {
+   "caption": "&Show Prompt",
+   "hint": "Show pending prompt of selected queue item",
+   "statusTip": "Show pending prompt of selected queue item",
+   "image": 69,
+   "category": "Queue"
+  },
+  "QueueItemQueryAction": {
+   "caption": "&Show Query",
+   "hint": "Show pending query of selected queue item",
+   "statusTip": "Show pending query of selected queue item",
+   "image": 67,
+   "category": "Queue"
+  },
+  "QueueItemResumeAction": {
+   "caption": "&Resume",
+   "hint": "Resume selected suspended queue item",
+   "statusTip": "Resume selected suspended queue item",
+   "image": 70,
+   "category": "Queue"
+  },
+  "QueueItemUpAction": {
+   "caption": "Move &Up",
+   "hint": "Move selected queue item up to be processed earlier",
+   "statusTip": "Move selected queue item up to be processed earlier",
+   "image": 72,
+   "category": "Queue"
+  },
+  "QueuePauseAllAction": {
+   "caption": "&Suspend All",
+   "hint": "Suspend all running queue items",
+   "statusTip": "Suspend all running queue items",
+   "image": 84,
+   "category": "Queue"
+  },
+  "QueuePreferencesAction": {
+   "caption": "&Customize...",
+   "hint": "Customize queue list",
+   "statusTip": "Customize queue list",
+   "image": 28,
+   "category": "Queue"
+  },
+  "QueueResetLayoutColumnsAction": {
+   "caption": "&Reset Columns Layout",
+   "hint": "Reset to the default layout of list columns",
+   "statusTip": "Reset to the default layout of list columns",
+   "category": "Queue"
+  },
+  "QueueResumeAllAction": {
+   "caption": "&Resume All",
+   "hint": "Resume all suspended queue items",
+   "statusTip": "Resume all suspended queue items",
+   "image": 85,
+   "category": "Queue"
+  },
+  "QueueShowAction": {
+   "caption": "&Show",
+   "hint": "Show queue list",
+   "statusTip": "Show queue list",
+   "category": "Queue"
+  },
+  "QueueShutDownOnceEmptyAction2": {
+   "caption": "&Shut Down Computer",
+   "hint": "Shut down the computer once the queue is empty",
+   "statusTip": "Shut down the computer once the queue is empty",
+   "image": 93,
+   "category": "Queue"
+  },
+  "QueueSuspendOnceEmptyAction2": {
+   "caption": "Slee&p Computer",
+   "hint": "Put the computer into sleep mode once the queue is empty",
+   "statusTip": "Put the computer into sleep mode once the queue is empty",
+   "image": 105,
+   "category": "Queue"
+  },
+  "QueueToggleShowAction": {
+   "caption": "&Queue",
+   "hint": "Show/hide queue list",
+   "statusTip": "Show/hide queue list",
+   "image": 74,
+   "category": "Queue"
+  },
+  "QueueToolbarAction": {
+   "caption": "&Toolbar",
+   "hint": "Hide/show queue list toolbar (on queue list panel)",
+   "statusTip": "Hide/show queue list toolbar (on queue list panel)",
+   "category": "Queue"
+  },
+  "ReconnectSessionAction": {
+   "caption": "&Reconnect Session",
+   "hint": "Reconnect the current disconnected session",
+   "statusTip": "Reconnect the current disconnected session",
+   "shortcut": "Ctrl+Shift+R",
+   "category": "Session"
+  },
+  "RemoteAddBookmarkAction2": {
+   "caption": "&Add Path to Bookmarks",
+   "hint": "Add to bookmarks",
+   "statusTip": "Add the current directory to bookmark list",
+   "image": 54,
+   "shortcut": "Ctrl+B",
+   "category": "Remote Directory"
+  },
+  "RemoteAddEditLinkAction3": {
+   "caption": "&Link...",
+   "hint": "Add/edit link",
+   "statusTip": "Add new link/shortcut or edit selected link/shortcut",
+   "image": 60,
+   "category": "Remote Selected Operation"
+  },
+  "RemoteBackAction": {
+   "caption": "&Back",
+   "hint": "",
+   "statusTip": "",
+   "image": 6,
+   "shortcut": "Alt+Left",
+   "category": "Remote Directory"
+  },
+  "RemoteCalculateDirectorySizesAction": {
+   "caption": "&Calculate Directory Sizes",
+   "hint": "Calculate sizes of the selected directories and display them in the file panel",
+   "statusTip": "Calculate sizes of the selected directories and display them in the file panel",
+   "shortcut": "Alt+Shift+Return",
+   "category": "Remote Selected Operation"
+  },
+  "RemoteChangePathAction2": {
+   "caption": "&Change Directory",
+   "hint": "Allows selection of different directory for panel",
+   "statusTip": "Allows selection of different directory for panel",
+   "image": 29,
+   "shortcut": "Alt+F2",
+   "category": "Remote Directory"
+  },
+  "RemoteCopyAction": {
+   "caption": "Down&load...",
+   "hint": "Download",
+   "statusTip": "Download selected remote file(s) to local directory",
+   "image": 89,
+   "category": "Remote Selected Operation"
+  },
+  "RemoteCopyNonQueueAction": {
+   "caption": "Down&load...",
+   "hint": "Download",
+   "statusTip": "Download selected remote file(s) to local directory",
+   "image": 89,
+   "category": "Remote Selected Operation"
+  },
+  "RemoteCopyQueueAction": {
+   "caption": "Download in &Background...",
+   "hint": "Download selected remote file(s) to local directory in background",
+   "statusTip": "Download selected remote file(s) to local directory in background",
+   "image": 107,
+   "category": "Remote Selected Operation"
+  },
+  "RemoteCopyToAction": {
+   "caption": "Du&plicate...",
+   "hint": "Duplicate",
+   "statusTip": "Duplicate selected remote file(s) to another remote directory or another name",
+   "image": 78,
+   "category": "Remote Selected Operation"
+  },
+  "RemoteCreateDirAction3": {
+   "caption": "&Directory...",
+   "hint": "Create directory",
+   "statusTip": "Create new directory",
+   "image": 5,
+   "category": "Remote Selected Operation"
+  },
+  "RemoteDeleteAction2": {
+   "caption": "&Delete",
+   "hint": "Delete",
+   "statusTip": "Delete selected file(s)",
+   "image": 2,
+   "category": "Remote Selected Operation"
+  },
+  "RemoteEditAction2": {
+   "caption": "&Edit",
+   "hint": "Edit",
+   "statusTip": "Edit selected file(s)",
+   "image": 57,
+   "category": "Remote Selected Operation"
+  },
+  "RemoteExploreDirectoryAction": {
+   "caption": "&Explore Directory",
+   "hint": "Open Windows File Explorer with the current local directory",
+   "statusTip": "Open Windows File Explorer with the current local directory",
+   "image": 56,
+   "shortcut": "Ctrl+Alt+E",
+   "category": "Remote Directory"
+  },
+  "RemoteFilterAction": {
+   "caption": "&Filter...",
+   "hint": "Filter",
+   "statusTip": "Filter displayed files",
+   "image": 92,
+   "shortcut": "Ctrl+Alt+F",
+   "category": "Remote Directory"
+  },
+  "RemoteFindFilesAction2": {
+   "caption": "&Find Files...",
+   "hint": "Find files",
+   "statusTip": "Find files and directories",
+   "image": 95,
+   "category": "Remote Directory"
+  },
+  "RemoteForwardAction": {
+   "caption": "&Forward",
+   "hint": "",
+   "statusTip": "",
+   "image": 7,
+   "shortcut": "Alt+Right",
+   "category": "Remote Directory"
+  },
+  "RemoteHomeDirAction": {
+   "caption": "&Home Directory",
+   "hint": "Home directory",
+   "statusTip": "Go to home directory",
+   "image": 15,
+   "category": "Remote Directory"
+  },
+  "RemoteMoveAction": {
+   "caption": "Download and Dele&te...",
+   "hint": "Download and Delete",
+   "statusTip": "Download selected remote file(s) to local directory and delete original",
+   "image": 97,
+   "category": "Remote Selected Operation"
+  },
+  "RemoteMoveToAction": {
+   "caption": "Mo&ve To...",
+   "hint": "Move",
+   "statusTip": "Move selected remote file(s) to another remote directory or another name",
+   "image": 100,
+   "category": "Remote Selected Operation"
+  },
+  "RemoteNewFileAction": {
+   "caption": "&File...",
+   "hint": "Create file",
+   "statusTip": "Create new file and open it in editor",
+   "image": 77,
+   "category": "Remote Selected Operation"
+  },
+  "RemoteOpenDirAction": {
+   "caption": "&Open Directory/Bookmark...",
+   "hint": "Open directory/bookmark",
+   "statusTip": "Open specified directory or saved bookmark",
+   "image": 18,
+   "category": "Remote Directory"
+  },
+  "RemoteOtherDirAction": {
+   "caption": "Path fro&m Other Panel",
+   "hint": "Open the same directory as in the other panel",
+   "statusTip": "Open the same directory as in the other panel",
+   "shortcut": "Ctrl+.",
+   "category": "Remote Directory"
+  },
+  "RemoteParentDirAction": {
+   "caption": "&Parent Directory",
+   "hint": "Parent directory",
+   "statusTip": "Go to parent directory",
+   "image": 12,
+   "shortcut": "Backspace",
+   "category": "Remote Directory"
+  },
+  "RemotePathToClipboardAction2": {
+   "caption": "Copy &Path to Clipboard",
+   "hint": "Copy the current path to the clipboard",
+   "statusTip": "Copy the current path to the clipboard",
+   "category": "Remote Directory"
+  },
+  "RemotePropertiesAction2": {
+   "caption": "&Properties",
+   "hint": "Properties",
+   "statusTip": "Display/change properties of selected file(s)",
+   "image": 4,
+   "category": "Remote Selected Operation"
+  },
+  "RemoteRefreshAction": {
+   "caption": "&Refresh",
+   "hint": "Refresh",
+   "statusTip": "Refresh directory content",
+   "image": 16,
+   "category": "Remote Directory"
+  },
+  "RemoteRenameAction2": {
+   "caption": "&Rename",
+   "hint": "Rename",
+   "statusTip": "Rename selected file",
+   "image": 3,
+   "category": "Remote Selected Operation"
+  },
+  "RemoteReportAction": {
+   "caption": "&Details",
+   "hint": "Details",
+   "statusTip": "View details",
+   "image": 11,
+   "category": "Style"
+  },
+  "RemoteRootDirAction": {
+   "caption": "&Root Directory",
+   "hint": "Root directory",
+   "statusTip": "Go to root directory",
+   "image": 13,
+   "shortcut": "Ctrl+\\",
+   "category": "Remote Directory"
+  },
+  "RemoteSelectAction2": {
+   "caption": "Sele&ct Files...",
+   "hint": "Select",
+   "statusTip": "Select files by mask",
+   "image": 19,
+   "category": "Selection"
+  },
+  "RemoteSelectAllAction2": {
+   "caption": "Select &All",
+   "hint": "Select all files",
+   "statusTip": "Select all files",
+   "image": 21,
+   "category": "Selection"
+  },
+  "RemoteSortAscendingAction2": {
+   "caption": "&Ascending",
+   "hint": "Ascending/descending",
+   "statusTip": "Toggle ascending/descending sorting of files in the panel",
+   "image": 37,
+   "category": "Sort"
+  },
+  "RemoteSortByChangedAction3": {
+   "caption": "By Date &modified",
+   "hint": "Sort by time",
+   "statusTip": "Sort panel by last modification time",
+   "image": 33,
+   "shortcut": "Ctrl+F5",
+   "category": "Sort"
+  },
+  "RemoteSortByExtAction2": {
+   "caption": "By &Extension",
+   "hint": "Sort by extension",
+   "statusTip": "Sort panel by file name extension",
+   "image": 32,
+   "shortcut": "Ctrl+F4",
+   "category": "Sort"
+  },
+  "RemoteSortByGroupAction2": {
+   "caption": "By &Group",
+   "hint": "Sort by group",
+   "statusTip": "Sort panel by file group",
+   "image": 39,
+   "shortcut": "Ctrl+F9",
+   "category": "Sort"
+  },
+  "RemoteSortByNameAction2": {
+   "caption": "By &Name",
+   "hint": "Sort by name",
+   "statusTip": "Sort panel by name",
+   "image": 31,
+   "shortcut": "Ctrl+F3",
+   "category": "Sort"
+  },
+  "RemoteSortByOwnerAction2": {
+   "caption": "By &Owner",
+   "hint": "Sort by owner",
+   "statusTip": "Sort panel by file owner",
+   "image": 38,
+   "shortcut": "Ctrl+F8",
+   "category": "Sort"
+  },
+  "RemoteSortByRightsAction2": {
+   "caption": "By &Permissions/Attributes",
+   "hint": "Sort by attributes/permissions",
+   "statusTip": "Sort panel by attributes/permissions",
+   "image": 36,
+   "shortcut": "Ctrl+F7",
+   "category": "Sort"
+  },
+  "RemoteSortBySizeAction2": {
+   "caption": "By &Size",
+   "hint": "Sort by size",
+   "statusTip": "Sort panel by file size",
+   "image": 35,
+   "shortcut": "Ctrl+F6",
+   "category": "Sort"
+  },
+  "RemoteSortByTypeAction2": {
+   "caption": "By &Type",
+   "hint": "Sort by type",
+   "statusTip": "Sort panel by file type",
+   "image": 34,
+   "category": "Sort"
+  },
+  "RemoteStatusBarAction2": {
+   "caption": "Status &Bar",
+   "hint": "Hide/show panel status bar",
+   "statusTip": "Hide/show panel status bar",
+   "category": "View"
+  },
+  "RemoteThumbnailAction": {
+   "caption": "&Thumbnails",
+   "hint": "Thumbnails",
+   "statusTip": "View thumbnails",
+   "category": "Style"
+  },
+  "RemoteTreeAction": {
+   "caption": "&Tree",
+   "hint": "Hide/show directory tree",
+   "statusTip": "Hide/show directory tree",
+   "image": 76,
+   "shortcut": "Ctrl+Alt+T",
+   "category": "View"
+  },
+  "RemoteUnselectAction2": {
+   "caption": "&Unselect Files...",
+   "hint": "Unselect",
+   "statusTip": "Unselect files by mask",
+   "image": 20,
+   "category": "Selection"
+  },
+  "RenameTabAction": {
+   "caption": "&Rename Tab",
+   "hint": "Rename tab",
+   "statusTip": "Change the name of the current tab",
+   "category": "Tab"
+  },
+  "ResetLayoutLocalColumnsAction": {
+   "caption": "&Reset Layout",
+   "hint": "Reset to the default layout of file panel columns",
+   "statusTip": "Reset to the default layout of file panel columns",
+   "category": "Columns"
+  },
+  "ResetLayoutRemoteColumnsAction": {
+   "caption": "&Reset Layout",
+   "hint": "Reset to the default layout of file panel columns",
+   "statusTip": "Reset to the default layout of file panel columns",
+   "category": "Columns"
+  },
+  "RestoreSelectionAction": {
+   "caption": "&Restore Selection",
+   "hint": "Restore previous selection",
+   "statusTip": "Restore previous selection",
+   "image": 86,
+   "shortcut": "Ctrl+Shift+S",
+   "category": "Selection"
+  },
+  "SaveCurrentSessionAction2": {
+   "caption": "&Save Session as Site...",
+   "hint": "Save session as site",
+   "statusTip": "Save current session as site",
+   "image": 43,
+   "category": "Session"
+  },
+  "SaveWorkspaceAction": {
+   "caption": "Save Wor&kspace...",
+   "hint": "Save workspace",
+   "statusTip": "Save workspace",
+   "image": 102,
+   "category": "Tab"
+  },
+  "SavedSessionsAction2": {
+   "caption": "Si&tes",
+   "hint": "Open site",
+   "statusTip": "Open site",
+   "image": 27,
+   "category": "Session"
+  },
+  "SelectAction": {
+   "caption": "Sele&ct Files...",
+   "hint": "Select",
+   "statusTip": "Select files by mask",
+   "image": 19,
+   "shortcut": "+",
+   "category": "Selection"
+  },
+  "SelectAllAction": {
+   "caption": "Select &All",
+   "hint": "Select all files",
+   "statusTip": "Select all files",
+   "image": 21,
+   "shortcut": "Ctrl+A",
+   "category": "Selection"
+  },
+  "SelectOneAction": {
+   "caption": "&Select/Unselect",
+   "hint": "Select",
+   "statusTip": "Select/unselect focused file",
+   "category": "Selection"
+  },
+  "SelectSameExtAction": {
+   "caption": "Select Files with Same &Extension",
+   "hint": "Select all files with the same extension as currently focused file",
+   "statusTip": "Select all files with the same extension as currently focused file",
+   "shortcut": "Alt++",
+   "category": "Selection"
+  },
+  "SelectiveToolbarTextAction": {
+   "caption": "&Show Selective Text Labels",
+   "hint": "Show text labels for selected important commands on toolbars",
+   "statusTip": "Show text labels for selected important commands on toolbars",
+   "category": "View"
+  },
+  "SessionGenerateUrlAction2": {
+   "caption": "Generate Session &URL/Code...",
+   "hint": "Generate URL or code for current session",
+   "statusTip": "Generate URL or code for current session",
+   "category": "Session"
+  },
+  "SessionsTabsAction2": {
+   "caption": "T&abs",
+   "hint": "Hide/show tabs",
+   "statusTip": "Hide/show tabs",
+   "category": "View"
+  },
+  "ShowHideLocalAttrColumnAction2": {
+   "caption": "&Attributes",
+   "hint": "Show/hide attributes column",
+   "statusTip": "Show/hide attributes column",
+   "image": 49,
+   "category": "Columns"
+  },
+  "ShowHideLocalChangedColumnAction3": {
+   "caption": "&Date modified",
+   "hint": "Show/hide date modified column",
+   "statusTip": "Show/hide date modified column",
+   "image": 48,
+   "category": "Columns"
+  },
+  "ShowHideLocalNameColumnAction2": {
+   "caption": "&Name",
+   "hint": "Show/hide name column",
+   "statusTip": "Show/hide name column",
+   "image": 44,
+   "category": "Columns"
+  },
+  "ShowHideLocalSizeColumnAction2": {
+   "caption": "&Size",
+   "hint": "Show/hide size column",
+   "statusTip": "Show/hide size column",
+   "image": 47,
+   "category": "Columns"
+  },
+  "ShowHideLocalTypeColumnAction2": {
+   "caption": "&Type",
+   "hint": "Show/hide type column",
+   "statusTip": "Show/hide type column",
+   "image": 46,
+   "category": "Columns"
+  },
+  "ShowHideRemoteChangedColumnAction3": {
+   "caption": "&Date modified",
+   "hint": "Show/hide date modified column",
+   "statusTip": "Show/hide date modified column",
+   "image": 48,
+   "category": "Columns"
+  },
+  "ShowHideRemoteGroupColumnAction2": {
+   "caption": "&Group",
+   "hint": "Show/hide group column",
+   "statusTip": "Show/hide group column",
+   "image": 51,
+   "category": "Columns"
+  },
+  "ShowHideRemoteLinkTargetColumnAction2": {
+   "caption": "&Link Target",
+   "hint": "Show/hide link target column",
+   "statusTip": "Show/hide link target column",
+   "image": 82,
+   "category": "Columns"
+  },
+  "ShowHideRemoteNameColumnAction2": {
+   "caption": "&Name",
+   "hint": "Show/hide name column",
+   "statusTip": "Show/hide name column",
+   "image": 44,
+   "category": "Columns"
+  },
+  "ShowHideRemoteOwnerColumnAction2": {
+   "caption": "&Owner",
+   "hint": "Show/hide owner column",
+   "statusTip": "Show/hide owner column",
+   "image": 50,
+   "category": "Columns"
+  },
+  "ShowHideRemoteRightsColumnAction2": {
+   "caption": "&Permissions",
+   "hint": "Show/hide permissions column",
+   "statusTip": "Show/hide permissions column",
+   "image": 49,
+   "category": "Columns"
+  },
+  "ShowHideRemoteSizeColumnAction2": {
+   "caption": "&Size",
+   "hint": "Show/hide size column",
+   "statusTip": "Show/hide size column",
+   "image": 47,
+   "category": "Columns"
+  },
+  "ShowHideRemoteTypeColumnAction2": {
+   "caption": "&Type",
+   "hint": "Show/hide type column",
+   "statusTip": "Show/hide type column",
+   "image": 46,
+   "category": "Columns"
+  },
+  "StatusBarAction": {
+   "caption": "Status &Bar",
+   "hint": "Hide/show status bar",
+   "statusTip": "Hide/show status bar",
+   "category": "View"
+  },
+  "SynchronizeAction": {
+   "caption": "&Keep Remote Directory up to Date...",
+   "hint": "Keep remote directory up to date",
+   "statusTip": "Keep remote directory up to date",
+   "image": 53,
+   "shortcut": "Ctrl+U",
+   "category": "Command"
+  },
+  "SynchronizeBrowsingAction2": {
+   "caption": "Synchronize &Browsing",
+   "hint": "Synchronize browsing",
+   "statusTip": "Synchronize browsing between both panels",
+   "image": 59,
+   "shortcut": "Ctrl+Alt+B",
+   "category": "Command",
+   "autoCheck": true
+  },
+  "TableOfContentsAction": {
+   "caption": "&Contents",
+   "hint": "Opens web browser and points it to documentation table of contents",
+   "statusTip": "Opens web browser and points it to documentation table of contents",
+   "image": 79,
+   "shortcut": "F1",
+   "category": "Help"
+  },
+  "TipsAction": {
+   "caption": "Show &Tips",
+   "hint": "Displays tips on using WinSCP",
+   "statusTip": "Displays tips on using WinSCP",
+   "image": 110,
+   "category": "Help"
+  },
+  "ToolBar2Action": {
+   "caption": "&Hot Keys Toolbar",
+   "hint": "Hide/show bottom hot keys toolbar",
+   "statusTip": "Hide/show bottom hot keys toolbar",
+   "category": "View"
+  },
+  "ToolbarIconSizeAction": {
+   "caption": "T&oolbar Icons Size",
+   "hint": "Change toolbar icons size",
+   "statusTip": "Change toolbar icons size",
+   "category": "View"
+  },
+  "ToolbarIconSizeLargeAction": {
+   "caption": "&Large",
+   "hint": "Show large toolbar icons",
+   "statusTip": "Show large toolbar icons",
+   "category": "View"
+  },
+  "ToolbarIconSizeNormalAction": {
+   "caption": "&Normal",
+   "hint": "Show normal toolbar icons",
+   "statusTip": "Show normal toolbar icons",
+   "category": "View"
+  },
+  "ToolbarIconSizeVeryLargeAction": {
+   "caption": "&Very Large",
+   "hint": "Show very large toolbar icons",
+   "statusTip": "Show very large toolbar icons",
+   "category": "View"
+  },
+  "UnlockAction": {
+   "caption": "&Unlock",
+   "hint": "Unlock selected file(s)",
+   "statusTip": "Unlock selected file(s)",
+   "category": "Selected Operation"
+  },
+  "UnselectAction": {
+   "caption": "&Unselect Files...",
+   "hint": "Unselect",
+   "statusTip": "Unselect files by mask",
+   "image": 20,
+   "shortcut": "-",
+   "category": "Selection"
+  },
+  "UnselectSameExtAction": {
+   "caption": "Unselect Files with Same E&xtension",
+   "hint": "Unselect all files with the same extension as currently focused file",
+   "statusTip": "Unselect all files with the same extension as currently focused file",
+   "shortcut": "Alt+-",
+   "category": "Selection"
+  },
+  "UpdatesPreferencesAction": {
+   "caption": "Confi&gure...",
+   "hint": "Configure automatic check for application updates",
+   "statusTip": "Configure automatic check for application updates",
+   "image": 28,
+   "category": "Help"
+  },
+  "WorkspacesAction": {
+   "caption": "&Workspaces",
+   "hint": "Open workspace",
+   "statusTip": "Open workspace",
+   "image": 101,
+   "category": "Tab"
+  }
+ },
+ "menubar": [
+  {
+   "name": "LocalMenuButton",
+   "type": "submenu",
+   "caption": "&LocalX",
+   "items": [
+    {
+     "name": "TBXItem1",
+     "type": "item",
+     "action": "LocalChangePathAction2"
+    },
+    {
+     "type": "separator"
+    },
+    {
+     "name": "TBXSubmenuItem2",
+     "type": "submenu",
+     "caption": "&Go To",
+     "hint": "Go to directory",
+     "items": [
+      {
+       "name": "TBXItem2",
+       "type": "item",
+       "action": "LocalOpenDirAction"
+      },
+      {
+       "name": "TBXItem3",
+       "type": "item",
+       "action": "LocalExploreDirectoryAction"
+      },
+      {
+       "type": "separator"
+      },
+      {
+       "name": "TBXItem4",
+       "type": "item",
+       "action": "LocalParentDirAction"
+      },
+      {
+       "name": "TBXItem5",
+       "type": "item",
+       "action": "LocalRootDirAction"
+      },
+      {
+       "name": "TBXItem6",
+       "type": "item",
+       "action": "LocalHomeDirAction"
+      },
+      {
+       "name": "TBXItem262",
+       "type": "item",
+       "action": "LocalOtherDirAction"
+      },
+      {
+       "type": "separator"
+      },
+      {
+       "name": "TBXItem7",
+       "type": "item",
+       "action": "LocalBackAction"
+      },
+      {
+       "name": "TBXItem8",
+       "type": "item",
+       "action": "LocalForwardAction"
+      }
+     ]
+    },
+    {
+     "name": "TBXItem9",
+     "type": "item",
+     "action": "LocalRefreshAction"
+    },
+    {
+     "name": "TBXItem10",
+     "type": "item",
+     "action": "LocalAddBookmarkAction2"
+    },
+    {
+     "name": "TBXItem11",
+     "type": "item",
+     "action": "LocalPathToClipboardAction2"
+    },
+    {
+     "type": "separator"
+    },
+    {
+     "name": "TBXSubmenuItem17",
+     "type": "submenu",
+     "caption": "&View",
+     "hint": "Change directory view style",
+     "items": [
+      {
+       "name": "TBXItem270",
+       "type": "item",
+       "action": "LocalReportAction"
+      },
+      {
+       "type": "separator"
+      },
+      {
+       "name": "TBXItem271",
+       "type": "item",
+       "action": "LocalThumbnailAction"
+      }
+     ]
+    },
+    {
+     "name": "TBXSubmenuItem3",
+     "type": "submenu",
+     "caption": "&Sort",
+     "hint": "Change file order in local panel",
+     "items": [
+      {
+       "name": "TBXItem12",
+       "type": "item",
+       "action": "LocalSortAscendingAction2"
+      },
+      {
+       "type": "separator"
+      },
+      {
+       "name": "TBXItem13",
+       "type": "item",
+       "action": "LocalSortByNameAction2",
+       "radio": true
+      },
+      {
+       "name": "TBXItem14",
+       "type": "item",
+       "action": "LocalSortByExtAction2",
+       "radio": true
+      },
+      {
+       "name": "TBXItem17",
+       "type": "item",
+       "action": "LocalSortBySizeAction2",
+       "radio": true
+      },
+      {
+       "name": "TBXItem15",
+       "type": "item",
+       "action": "LocalSortByTypeAction2",
+       "radio": true
+      },
+      {
+       "name": "TBXItem16",
+       "type": "item",
+       "action": "LocalSortByChangedAction3",
+       "radio": true
+      },
+      {
+       "name": "TBXItem18",
+       "type": "item",
+       "action": "LocalSortByAttrAction2",
+       "radio": true
+      }
+     ]
+    },
+    {
+     "name": "LocalColumnsSubmenuItem",
+     "type": "submenu",
+     "caption": "&Columns",
+     "items": [
+      {
+       "name": "TBXItem19",
+       "type": "item",
+       "action": "ShowHideLocalNameColumnAction2"
+      },
+      {
+       "name": "TBXItem20",
+       "type": "item",
+       "action": "ShowHideLocalSizeColumnAction2"
+      },
+      {
+       "name": "TBXItem21",
+       "type": "item",
+       "action": "ShowHideLocalTypeColumnAction2"
+      },
+      {
+       "name": "TBXItem22",
+       "type": "item",
+       "action": "ShowHideLocalChangedColumnAction3"
+      },
+      {
+       "name": "TBXItem23",
+       "type": "item",
+       "action": "ShowHideLocalAttrColumnAction2"
+      },
+      {
+       "type": "separator"
+      },
+      {
+       "name": "TBXItem263",
+       "type": "item",
+       "action": "AutoSizeLocalColumnsAction"
+      },
+      {
+       "name": "TBXItem265",
+       "type": "item",
+       "action": "ResetLayoutLocalColumnsAction"
+      }
+     ]
+    },
+    {
+     "name": "TBXItem221",
+     "type": "item",
+     "action": "LocalFilterAction"
+    }
+   ]
+  },
+  {
+   "name": "TBXSubmenuItem18",
+   "type": "submenu",
+   "caption": "&Mark",
+   "hint": "Mark commands",
+   "items": [
+    {
+     "name": "TBXItem107",
+     "type": "item",
+     "action": "SelectOneAction"
+    },
+    {
+     "name": "TBXItem108",
+     "type": "item",
+     "action": "SelectAction"
+    },
+    {
+     "name": "TBXItem109",
+     "type": "item",
+     "action": "UnselectAction"
+    },
+    {
+     "name": "TBXItem110",
+     "type": "item",
+     "action": "SelectAllAction"
+    },
+    {
+     "type": "separator"
+    },
+    {
+     "name": "TBXItem111",
+     "type": "item",
+     "action": "InvertSelectionAction"
+    },
+    {
+     "name": "TBXItem112",
+     "type": "item",
+     "action": "ClearSelectionAction"
+    },
+    {
+     "name": "TBXItem27",
+     "type": "item",
+     "action": "RestoreSelectionAction"
+    },
+    {
+     "type": "separator"
+    },
+    {
+     "name": "TBXItem212",
+     "type": "item",
+     "action": "SelectSameExtAction"
+    },
+    {
+     "name": "TBXItem213",
+     "type": "item",
+     "action": "UnselectSameExtAction"
+    }
+   ]
+  },
+  {
+   "name": "TBXSubmenuItem5",
+   "type": "submenu",
+   "caption": "&Files",
+   "hint": "File operation commands",
+   "items": [
+    {
+     "name": "TBXSubmenuItem26",
+     "type": "submenu",
+     "caption": "&New",
+     "hint": "Create object",
+     "items": [
+      {
+       "name": "TBXItem28",
+       "type": "item",
+       "action": "NewFileAction"
+      },
+      {
+       "name": "TBXItem24",
+       "type": "item",
+       "action": "NewDirAction"
+      },
+      {
+       "name": "TBXItem209",
+       "type": "item",
+       "action": "NewLinkAction"
+      }
+     ]
+    },
+    {
+     "type": "separator"
+    },
+    {
+     "name": "TBXItem25",
+     "type": "item",
+     "action": "CurrentOpenAction"
+    },
+    {
+     "name": "TBXItem26",
+     "type": "submenu",
+     "action": "CurrentEditAction",
+     "split": true
+    },
+    {
+     "name": "TBXItem29",
+     "type": "item",
+     "action": "CurrentAddEditLinkAction"
+    },
+    {
+     "type": "separator"
+    },
+    {
+     "name": "CurrentCopyItem",
+     "type": "submenu",
+     "action": "RemoteCopyAction",
+     "split": true,
+     "items": [
+      {
+       "name": "CurrentCopyNonQueueItem",
+       "type": "item",
+       "action": "RemoteCopyNonQueueAction"
+      },
+      {
+       "name": "CurrentCopyQueueItem",
+       "type": "item",
+       "action": "RemoteCopyQueueAction"
+      },
+      {
+       "type": "separator"
+      },
+      {
+       "name": "CurrentMoveItem",
+       "type": "item",
+       "action": "RemoteMoveAction"
+      }
+     ]
+    },
+    {
+     "name": "CurrentCopyToItem",
+     "type": "item",
+     "action": "RemoteCopyToAction"
+    },
+    {
+     "name": "CurrentMoveToItem",
+     "type": "item",
+     "action": "RemoteMoveToAction"
+    },
+    {
+     "name": "TBXItem34",
+     "type": "item",
+     "action": "CurrentDeleteAction"
+    },
+    {
+     "name": "TBXItem35",
+     "type": "item",
+     "action": "CurrentRenameAction"
+    },
+    {
+     "type": "separator"
+    },
+    {
+     "name": "TBXItem163",
+     "type": "item",
+     "action": "CurrentCopyToClipboardAction2"
+    },
+    {
+     "name": "TBXItem36",
+     "type": "item",
+     "action": "PasteAction3"
+    },
+    {
+     "type": "separator"
+    },
+    {
+     "name": "CustomCommandsMenu",
+     "type": "submenu",
+     "action": "CustomCommandsFileAction"
+    },
+    {
+     "name": "TBXSubmenuItem6",
+     "type": "submenu",
+     "caption": "&File Names",
+     "hint": "Operations with name(s) of selected file(s)",
+     "items": [
+      {
+       "name": "TBXItem37",
+       "type": "item",
+       "action": "FileListToCommandLineAction"
+      },
+      {
+       "name": "TBXItem38",
+       "type": "item",
+       "action": "FileListToClipboardAction"
+      },
+      {
+       "name": "TBXItem39",
+       "type": "item",
+       "action": "FullFileListToClipboardAction"
+      },
+      {
+       "name": "TBXItem40",
+       "type": "item",
+       "action": "FileGenerateUrlAction2"
+      }
+     ]
+    },
+    {
+     "name": "TBXSubmenuItem25",
+     "type": "submenu",
+     "caption": "&Locking",
+     "hint": "Manage file locks",
+     "items": [
+      {
+       "name": "TBXItem214",
+       "type": "item",
+       "action": "LockAction"
+      },
+      {
+       "name": "TBXItem216",
+       "type": "item",
+       "action": "UnlockAction"
+      }
+     ]
+    },
+    {
+     "type": "separator"
+    },
+    {
+     "name": "TBXItem41",
+     "type": "item",
+     "action": "CurrentPropertiesAction"
+    },
+    {
+     "name": "TBXItem239",
+     "type": "item",
+     "action": "CalculateDirectorySizesAction"
+    }
+   ]
+  },
+  {
+   "name": "TBXSubmenuItem7",
+   "type": "submenu",
+   "caption": "&Commands",
+   "hint": "Other commands",
+   "items": [
+    {
+     "name": "TBXItem42",
+     "type": "item",
+     "action": "CompareDirectoriesAction2"
+    },
+    {
+     "name": "TBXItem43",
+     "type": "item",
+     "action": "SynchronizeAction"
+    },
+    {
+     "name": "TBXItem44",
+     "type": "item",
+     "action": "FullSynchronizeAction2"
+    },
+    {
+     "name": "TBXItem45",
+     "type": "item",
+     "action": "SynchronizeBrowsingAction2"
+    },
+    {
+     "name": "TBXItem210",
+     "type": "item",
+     "action": "RemoteFindFilesAction2"
+    },
+    {
+     "name": "QueueSubmenuItem",
+     "type": "submenu",
+     "caption": "Q&ueue",
+     "hint": "Queue list commands",
+     "items": [
+      {
+       "name": "QueueEnableItem2",
+       "type": "item",
+       "action": "QueueEnableAction"
+      },
+      {
+       "name": "TBXItem46",
+       "type": "item",
+       "action": "QueueGoToAction"
+      },
+      {
+       "type": "separator"
+      },
+      {
+       "name": "TBXItem47",
+       "type": "item",
+       "action": "QueueItemQueryAction"
+      },
+      {
+       "name": "TBXItem48",
+       "type": "item",
+       "action": "QueueItemErrorAction"
+      },
+      {
+       "name": "TBXItem49",
+       "type": "item",
+       "action": "QueueItemPromptAction"
+      },
+      {
+       "type": "separator"
+      },
+      {
+       "name": "TBXItem50",
+       "type": "item",
+       "action": "QueueItemExecuteAction"
+      },
+      {
+       "name": "TBXItem196",
+       "type": "item",
+       "action": "QueueItemPauseAction"
+      },
+      {
+       "name": "TBXItem197",
+       "type": "item",
+       "action": "QueueItemResumeAction"
+      },
+      {
+       "name": "TBXItem51",
+       "type": "item",
+       "action": "QueueItemDeleteAction"
+      },
+      {
+       "name": "QueueSpeedComboBoxItem",
+       "type": "combo",
+       "action": "QueueItemSpeedAction"
+      },
+      {
+       "type": "separator"
+      },
+      {
+       "name": "TBXItem52",
+       "type": "item",
+       "action": "QueueItemUpAction"
+      },
+      {
+       "name": "TBXItem53",
+       "type": "item",
+       "action": "QueueItemDownAction"
+      },
+      {
+       "type": "separator"
+      },
+      {
+       "name": "TBXSubmenuItem13",
+       "type": "submenu",
+       "caption": "&All",
+       "hint": "Mass queue management commands",
+       "items": [
+        {
+         "name": "TBXItem198",
+         "type": "item",
+         "action": "QueuePauseAllAction"
+        },
+        {
+         "name": "TBXItem199",
+         "type": "item",
+         "action": "QueueResumeAllAction"
+        },
+        {
+         "name": "TBXItem142",
+         "type": "item",
+         "action": "QueueDeleteAllAction"
+        },
+        {
+         "type": "separator"
+        },
+        {
+         "name": "TBXItem134",
+         "type": "item",
+         "action": "QueueDeleteAllDoneAction"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "name": "TBXSubmenuItem28",
+     "type": "submenu",
+     "action": "CustomCommandsNonFileAction"
+    },
+    {
+     "type": "separator"
+    },
+    {
+     "name": "TBXItem54",
+     "type": "item",
+     "action": "ConsoleAction"
+    },
+    {
+     "name": "TBXItem55",
+     "type": "item",
+     "action": "PuttyAction"
+    },
+    {
+     "type": "separator"
+    },
+    {
+     "name": "TBXItem57",
+     "type": "item",
+     "action": "ClearCachesAction"
+    },
+    {
+     "type": "separator"
+    },
+    {
+     "name": "TBXItem58",
+     "type": "item",
+     "action": "CloseApplicationAction2"
+    }
+   ]
+  },
+  {
+   "name": "TBXSubmenuItem29",
+   "type": "submenu",
+   "caption": "&Tabs",
+   "hint": "Tab commands",
+   "items": [
+    {
+     "name": "TBXSubmenuItem30",
+     "type": "submenu",
+     "action": "NewTabAction",
+     "split": true,
+     "items": [
+      {
+       "name": "TBXItem33",
+       "type": "item",
+       "action": "NewRemoteTabAction"
+      },
+      {
+       "name": "TBXItem31",
+       "type": "item",
+       "action": "NewLocalTabAction"
+      },
+      {
+       "type": "separator"
+      },
+      {
+       "name": "TBXItem232",
+       "type": "item",
+       "action": "DefaultToNewRemoteTabAction"
+      }
+     ]
+    },
+    {
+     "name": "TBXItem115",
+     "type": "item",
+     "action": "CloseTabAction"
+    },
+    {
+     "name": "TBXItem218",
+     "type": "item",
+     "action": "DuplicateTabAction"
+    },
+    {
+     "name": "TBXItem127",
+     "type": "item",
+     "action": "RenameTabAction"
+    },
+    {
+     "type": "separator"
+    },
+    {
+     "name": "ColorMenuItem",
+     "type": "color",
+     "action": "ColorMenuAction2"
+    },
+    {
+     "type": "separator"
+    },
+    {
+     "name": "TBXItem252",
+     "type": "item",
+     "action": "DisconnectSessionAction"
+    },
+    {
+     "name": "TBXItem253",
+     "type": "item",
+     "action": "ReconnectSessionAction"
+    },
+    {
+     "name": "TBXItem114",
+     "type": "item",
+     "action": "SaveCurrentSessionAction2"
+    },
+    {
+     "type": "separator"
+    },
+    {
+     "name": "TBXItem56",
+     "type": "item",
+     "action": "FileSystemInfoAction"
+    },
+    {
+     "name": "TBXItem135",
+     "type": "item",
+     "action": "SessionGenerateUrlAction2"
+    },
+    {
+     "name": "TBXItem227",
+     "type": "item",
+     "action": "ChangePasswordAction"
+    },
+    {
+     "name": "TBXItem76",
+     "type": "item",
+     "action": "PrivateKeyUploadAction"
+    },
+    {
+     "type": "separator"
+    },
+    {
+     "name": "TBXSubmenuItem21",
+     "type": "submenu",
+     "action": "OpenedTabsAction"
+    },
+    {
+     "name": "TBXSubmenuItem231",
+     "type": "submenu",
+     "action": "WorkspacesAction"
+    },
+    {
+     "name": "TBXItem230",
+     "type": "item",
+     "action": "SaveWorkspaceAction"
+    },
+    {
+     "type": "separator"
+    },
+    {
+     "name": "TBXSubmenuItem20",
+     "type": "submenu",
+     "action": "SavedSessionsAction2"
+    }
+   ]
+  },
+  {
+   "name": "TBXSubmenuItem9",
+   "type": "submenu",
+   "caption": "&Options",
+   "hint": "Change program layout/preferences",
+   "items": [
+    {
+     "name": "TBXSubmenuItem10",
+     "type": "submenu",
+     "caption": "&Toolbars",
+     "hint": "Show/hide toolbars",
+     "items": [
+      {
+       "name": "TBXItem64",
+       "type": "item",
+       "action": "CommanderCommandsBandAction"
+      },
+      {
+       "name": "TBXItem60",
+       "type": "item",
+       "action": "CommanderSessionBandAction2"
+      },
+      {
+       "name": "TBXItem62",
+       "type": "item",
+       "action": "CommanderPreferencesBandAction"
+      },
+      {
+       "name": "TBXItem63",
+       "type": "item",
+       "action": "CommanderSortBandAction"
+      },
+      {
+       "name": "TBXItem186",
+       "type": "item",
+       "action": "CommanderUpdatesBandAction"
+      },
+      {
+       "name": "TBXItem188",
+       "type": "item",
+       "action": "CommanderTransferBandAction"
+      },
+      {
+       "name": "TBXItem215",
+       "type": "item",
+       "action": "CommanderCustomCommandsBandAction"
+      },
+      {
+       "type": "separator"
+      },
+      {
+       "name": "TBXItem74",
+       "type": "item",
+       "action": "ToolBar2Action"
+      },
+      {
+       "type": "separator"
+      },
+      {
+       "name": "TBXItem191",
+       "type": "item",
+       "action": "LockToolbarsAction"
+      },
+      {
+       "name": "TBXItem133",
+       "type": "item",
+       "action": "SelectiveToolbarTextAction"
+      },
+      {
+       "name": "TBXItem272",
+       "type": "submenu",
+       "action": "ToolbarIconSizeAction",
+       "items": [
+        {
+         "name": "TBXItem273",
+         "type": "item",
+         "action": "ToolbarIconSizeNormalAction",
+         "radio": true
+        },
+        {
+         "name": "TBXItem274",
+         "type": "item",
+         "action": "ToolbarIconSizeLargeAction",
+         "radio": true
+        },
+        {
+         "name": "TBXItem275",
+         "type": "item",
+         "action": "ToolbarIconSizeVeryLargeAction",
+         "radio": true
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "name": "TBXSubmenuItem11",
+     "type": "submenu",
+     "action": "CommanderLocalPanelAction",
+     "items": [
+      {
+       "name": "TBXItem65",
+       "type": "item",
+       "action": "CommanderLocalHistoryBandAction2"
+      },
+      {
+       "name": "TBXItem66",
+       "type": "item",
+       "action": "CommanderLocalNavigationBandAction2"
+      },
+      {
+       "name": "TBXItem59",
+       "type": "item",
+       "action": "CommanderLocalFileBandAction2"
+      },
+      {
+       "name": "TBXItem61",
+       "type": "item",
+       "action": "CommanderLocalSelectionBandAction2"
+      },
+      {
+       "type": "separator"
+      },
+      {
+       "name": "TBXItem67",
+       "type": "item",
+       "action": "LocalTreeAction"
+      },
+      {
+       "type": "separator"
+      },
+      {
+       "name": "TBXItem68",
+       "type": "item",
+       "action": "LocalStatusBarAction2"
+      }
+     ]
+    },
+    {
+     "name": "TBXSubmenuItem12",
+     "type": "submenu",
+     "action": "CommanderRemotePanelAction",
+     "items": [
+      {
+       "name": "TBXItem69",
+       "type": "item",
+       "action": "CommanderRemoteHistoryBandAction2"
+      },
+      {
+       "name": "TBXItem70",
+       "type": "item",
+       "action": "CommanderRemoteNavigationBandAction2"
+      },
+      {
+       "name": "TBXItem136",
+       "type": "item",
+       "action": "CommanderRemoteFileBandAction2"
+      },
+      {
+       "name": "TBXItem131",
+       "type": "item",
+       "action": "CommanderRemoteSelectionBandAction2"
+      },
+      {
+       "type": "separator"
+      },
+      {
+       "name": "TBXItem71",
+       "type": "item",
+       "action": "RemoteTreeAction"
+      },
+      {
+       "type": "separator"
+      },
+      {
+       "name": "TBXItem72",
+       "type": "item",
+       "action": "RemoteStatusBarAction2"
+      }
+     ]
+    },
+    {
+     "type": "separator"
+    },
+    {
+     "name": "SessionsTabs3",
+     "type": "item",
+     "action": "SessionsTabsAction2"
+    },
+    {
+     "name": "TBXItem73",
+     "type": "item",
+     "action": "CommandLinePanelAction"
+    },
+    {
+     "name": "TBXItem75",
+     "type": "item",
+     "action": "StatusBarAction"
+    },
+    {
+     "name": "TBXSubmenuItem14",
+     "type": "submenu",
+     "caption": "&Queue",
+     "hint": "Configure queue list",
+     "items": [
+      {
+       "name": "TBXItem77",
+       "type": "item",
+       "action": "QueueShowAction",
+       "radio": true
+      },
+      {
+       "name": "TBXItem78",
+       "type": "item",
+       "action": "QueueHideWhenEmptyAction",
+       "radio": true
+      },
+      {
+       "name": "TBXItem79",
+       "type": "item",
+       "action": "QueueHideAction",
+       "radio": true
+      },
+      {
+       "type": "separator"
+      },
+      {
+       "name": "TBXItem80",
+       "type": "item",
+       "action": "QueueToolbarAction"
+      },
+      {
+       "name": "TBXItem255",
+       "type": "item",
+       "action": "QueueFileListAction"
+      },
+      {
+       "type": "separator"
+      },
+      {
+       "name": "TBXItem267",
+       "type": "item",
+       "action": "QueueResetLayoutColumnsAction"
+      },
+      {
+       "type": "separator"
+      },
+      {
+       "name": "TBXSubmenuItem8",
+       "type": "submenu",
+       "action": "QueueCycleOnceEmptyAction",
+       "split": true,
+       "items": [
+        {
+         "name": "TBXItem222",
+         "type": "item",
+         "action": "QueueIdleOnceEmptyAction",
+         "radio": true
+        },
+        {
+         "name": "TBXItem223",
+         "type": "item",
+         "action": "QueueDisconnectOnceEmptyAction2",
+         "radio": true
+        },
+        {
+         "name": "TBXItem141",
+         "type": "item",
+         "action": "QueueSuspendOnceEmptyAction2"
+        },
+        {
+         "name": "TBXItem224",
+         "type": "item",
+         "action": "QueueShutDownOnceEmptyAction2",
+         "radio": true
+        }
+       ]
+      },
+      {
+       "name": "TBXItem81",
+       "type": "item",
+       "action": "QueuePreferencesAction"
+      }
+     ]
+    },
+    {
+     "type": "separator"
+    },
+    {
+     "name": "TBXItem82",
+     "type": "item",
+     "action": "PreferencesAction"
+    }
+   ]
+  },
+  {
+   "name": "RemoteMenuButton",
+   "type": "submenu",
+   "caption": "&RemoteX",
+   "items": [
+    {
+     "name": "TBXItem83",
+     "type": "item",
+     "action": "RemoteChangePathAction2"
+    },
+    {
+     "type": "separator"
+    },
+    {
+     "name": "TBXSubmenuItem15",
+     "type": "submenu",
+     "caption": "&Go To",
+     "hint": "Go to directory",
+     "items": [
+      {
+       "name": "TBXItem84",
+       "type": "item",
+       "action": "RemoteOpenDirAction"
+      },
+      {
+       "name": "TBXItem257",
+       "type": "item",
+       "action": "RemoteExploreDirectoryAction"
+      },
+      {
+       "type": "separator"
+      },
+      {
+       "name": "TBXItem85",
+       "type": "item",
+       "action": "RemoteParentDirAction"
+      },
+      {
+       "name": "TBXItem86",
+       "type": "item",
+       "action": "RemoteRootDirAction"
+      },
+      {
+       "name": "TBXItem87",
+       "type": "item",
+       "action": "RemoteHomeDirAction"
+      },
+      {
+       "name": "TBXItem261",
+       "type": "item",
+       "action": "RemoteOtherDirAction"
+      },
+      {
+       "type": "separator"
+      },
+      {
+       "name": "TBXItem88",
+       "type": "item",
+       "action": "RemoteBackAction"
+      },
+      {
+       "name": "TBXItem89",
+       "type": "item",
+       "action": "RemoteForwardAction"
+      }
+     ]
+    },
+    {
+     "name": "TBXItem90",
+     "type": "item",
+     "action": "RemoteRefreshAction"
+    },
+    {
+     "name": "TBXItem91",
+     "type": "item",
+     "action": "RemoteAddBookmarkAction2"
+    },
+    {
+     "name": "TBXItem92",
+     "type": "item",
+     "action": "RemotePathToClipboardAction2"
+    },
+    {
+     "type": "separator"
+    },
+    {
+     "name": "TBXSubmenuItem19",
+     "type": "submenu",
+     "caption": "&View",
+     "hint": "Change directory view style",
+     "items": [
+      {
+       "name": "TBXItem276",
+       "type": "item",
+       "action": "RemoteReportAction"
+      },
+      {
+       "type": "separator"
+      },
+      {
+       "name": "TBXItem277",
+       "type": "item",
+       "action": "RemoteThumbnailAction"
+      }
+     ]
+    },
+    {
+     "name": "TBXSubmenuItem16",
+     "type": "submenu",
+     "caption": "&Sort",
+     "hint": "Change file order in remote panel",
+     "items": [
+      {
+       "name": "TBXItem93",
+       "type": "item",
+       "action": "RemoteSortAscendingAction2"
+      },
+      {
+       "type": "separator"
+      },
+      {
+       "name": "TBXItem94",
+       "type": "item",
+       "action": "RemoteSortByNameAction2",
+       "radio": true
+      },
+      {
+       "name": "TBXItem95",
+       "type": "item",
+       "action": "RemoteSortByExtAction2",
+       "radio": true
+      },
+      {
+       "name": "TBXItem97",
+       "type": "item",
+       "action": "RemoteSortBySizeAction2",
+       "radio": true
+      },
+      {
+       "name": "TBXItem193",
+       "type": "item",
+       "action": "RemoteSortByTypeAction2",
+       "radio": true
+      },
+      {
+       "name": "TBXItem96",
+       "type": "item",
+       "action": "RemoteSortByChangedAction3",
+       "radio": true
+      },
+      {
+       "name": "TBXItem98",
+       "type": "item",
+       "action": "RemoteSortByRightsAction2",
+       "radio": true
+      },
+      {
+       "name": "TBXItem99",
+       "type": "item",
+       "action": "RemoteSortByOwnerAction2",
+       "radio": true
+      },
+      {
+       "name": "TBXItem100",
+       "type": "item",
+       "action": "RemoteSortByGroupAction2",
+       "radio": true
+      }
+     ]
+    },
+    {
+     "name": "RemoteColumnsSubmenuItem",
+     "type": "submenu",
+     "caption": "&Columns",
+     "items": [
+      {
+       "name": "TBXItem101",
+       "type": "item",
+       "action": "ShowHideRemoteNameColumnAction2"
+      },
+      {
+       "name": "TBXItem102",
+       "type": "item",
+       "action": "ShowHideRemoteSizeColumnAction2"
+      },
+      {
+       "name": "TBXItem192",
+       "type": "item",
+       "action": "ShowHideRemoteTypeColumnAction2"
+      },
+      {
+       "name": "TBXItem103",
+       "type": "item",
+       "action": "ShowHideRemoteChangedColumnAction3"
+      },
+      {
+       "name": "TBXItem104",
+       "type": "item",
+       "action": "ShowHideRemoteRightsColumnAction2"
+      },
+      {
+       "name": "TBXItem105",
+       "type": "item",
+       "action": "ShowHideRemoteOwnerColumnAction2"
+      },
+      {
+       "name": "TBXItem106",
+       "type": "item",
+       "action": "ShowHideRemoteGroupColumnAction2"
+      },
+      {
+       "name": "TBXItem179",
+       "type": "item",
+       "action": "ShowHideRemoteLinkTargetColumnAction2"
+      },
+      {
+       "type": "separator"
+      },
+      {
+       "name": "TBXItem264",
+       "type": "item",
+       "action": "AutoSizeRemoteColumnsAction"
+      },
+      {
+       "name": "TBXItem266",
+       "type": "item",
+       "action": "ResetLayoutRemoteColumnsAction"
+      }
+     ]
+    },
+    {
+     "name": "TBXItem220",
+     "type": "item",
+     "action": "RemoteFilterAction"
+    }
+   ]
+  },
+  {
+   "name": "TBXSubmenuItem22",
+   "type": "submenu",
+   "caption": "&Help",
+   "hint": "Help",
+   "items": [
+    {
+     "name": "TBXItem116",
+     "type": "item",
+     "action": "TableOfContentsAction"
+    },
+    {
+     "name": "TBXItem217",
+     "type": "item",
+     "action": "TipsAction"
+    },
+    {
+     "type": "separator"
+    },
+    {
+     "name": "TBXItem117",
+     "type": "item",
+     "action": "HomepageAction"
+    },
+    {
+     "name": "TBXItem118",
+     "type": "item",
+     "action": "ForumPageAction"
+    },
+    {
+     "name": "TBXItem119",
+     "type": "item",
+     "action": "HistoryPageAction"
+    },
+    {
+     "type": "separator"
+    },
+    {
+     "name": "TBXItem120",
+     "type": "item",
+     "action": "CheckForUpdatesAction"
+    },
+    {
+     "type": "separator"
+    },
+    {
+     "name": "TBXItem121",
+     "type": "item",
+     "action": "DonatePageAction"
+    },
+    {
+     "type": "separator"
+    },
+    {
+     "name": "TBXItem122",
+     "type": "item",
+     "action": "AboutAction"
+    }
+   ]
+  }
+ ],
+ "docks": {
+  "QueueDock": [
+   {
+    "name": "QueueToolbar",
+    "caption": "QueueToolbar",
+    "items": [
+     {
+      "name": "QueueEnableItem",
+      "type": "item",
+      "action": "QueueEnableAction"
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "name": "TBXItem201",
+      "type": "item",
+      "action": "QueueItemQueryAction"
+     },
+     {
+      "name": "TBXItem202",
+      "type": "item",
+      "action": "QueueItemErrorAction"
+     },
+     {
+      "name": "TBXItem203",
+      "type": "item",
+      "action": "QueueItemPromptAction"
+     },
+     {
+      "name": "TBXItem204",
+      "type": "item",
+      "action": "QueueItemExecuteAction"
+     },
+     {
+      "name": "TBXItem195",
+      "type": "item",
+      "action": "QueueItemPauseAction"
+     },
+     {
+      "name": "TBXItem194",
+      "type": "item",
+      "action": "QueueItemResumeAction"
+     },
+     {
+      "name": "TBXItem205",
+      "type": "item",
+      "action": "QueueItemDeleteAction"
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "name": "TBXItem206",
+      "type": "item",
+      "action": "QueueItemUpAction"
+     },
+     {
+      "name": "TBXItem207",
+      "type": "item",
+      "action": "QueueItemDownAction"
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "name": "QueueDeleteAllDoneQueueToolbarItem",
+      "type": "item",
+      "action": "QueueDeleteAllDoneAction"
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "name": "TBXSubmenuItem27",
+      "type": "submenu",
+      "action": "QueueCycleOnceEmptyAction",
+      "split": true,
+      "items": [
+       {
+        "name": "TBXItem211",
+        "type": "item",
+        "action": "QueueIdleOnceEmptyAction",
+        "radio": true
+       },
+       {
+        "name": "TBXItem225",
+        "type": "item",
+        "action": "QueueDisconnectOnceEmptyAction2",
+        "radio": true
+       },
+       {
+        "name": "TBXItem173",
+        "type": "item",
+        "action": "QueueSuspendOnceEmptyAction2",
+        "radio": true
+       },
+       {
+        "name": "TBXItem226",
+        "type": "item",
+        "action": "QueueShutDownOnceEmptyAction2",
+        "radio": true
+       }
+      ]
+     },
+     {
+      "name": "TBXItem208",
+      "type": "item",
+      "action": "QueuePreferencesAction"
+     }
+    ],
+    "stretch": false,
+    "visible": true,
+    "dock": "QueueDock",
+    "row": 0,
+    "pos": -1
+   }
+  ],
+  "TopDock": [
+   {
+    "name": "CommandsToolbar",
+    "caption": "Commands",
+    "items": [
+     {
+      "name": "TBXItem154",
+      "type": "item",
+      "action": "CompareDirectoriesAction2"
+     },
+     {
+      "name": "TBXItem155",
+      "type": "item",
+      "action": "SynchronizeAction"
+     },
+     {
+      "name": "TBXItem156",
+      "type": "item",
+      "action": "FullSynchronizeAction2",
+      "showText": true
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "name": "TBXItem157",
+      "type": "item",
+      "action": "ConsoleAction"
+     },
+     {
+      "name": "TBXItem190",
+      "type": "item",
+      "action": "PuttyAction"
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "name": "TBXItem158",
+      "type": "item",
+      "action": "SynchronizeBrowsingAction2"
+     }
+    ],
+    "stretch": false,
+    "visible": true,
+    "dock": "TopDock",
+    "row": 1,
+    "pos": 0
+   },
+   {
+    "name": "PreferencesToolbar",
+    "caption": "Preferences",
+    "items": [
+     {
+      "name": "TBXItem126",
+      "type": "item",
+      "action": "PreferencesAction"
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "name": "TBXSubmenuItem24",
+      "type": "submenu",
+      "action": "QueueToggleShowAction",
+      "showText": true,
+      "split": true,
+      "items": [
+       {
+        "name": "TBXItem128",
+        "type": "item",
+        "action": "QueueShowAction",
+        "radio": true
+       },
+       {
+        "name": "TBXItem129",
+        "type": "item",
+        "action": "QueueHideWhenEmptyAction",
+        "radio": true
+       },
+       {
+        "name": "TBXItem130",
+        "type": "item",
+        "action": "QueueHideAction",
+        "radio": true
+       },
+       {
+        "type": "separator"
+       },
+       {
+        "name": "TBXItem256",
+        "type": "item",
+        "action": "QueueFileListAction"
+       }
+      ]
+     }
+    ],
+    "stretch": false,
+    "visible": true,
+    "dock": "TopDock",
+    "row": 1,
+    "pos": 228
+   },
+   {
+    "name": "TransferToolbar",
+    "caption": "Transfer Settings",
+    "items": [
+     {
+      "name": "TransferSettingsLabelItem",
+      "type": "label",
+      "caption": "Transfer Settings"
+     },
+     {
+      "name": "TransferDropDown",
+      "type": "combo",
+      "hint": "Select transfer settings preset",
+      "width": 150,
+      "items": [
+       {
+        "name": "TransferList",
+        "type": "item"
+       },
+       {
+        "name": "TransferLabel",
+        "type": "label",
+        "caption": ""
+       },
+       {
+        "type": "separator"
+       },
+       {
+        "name": "TBXItem189",
+        "type": "item",
+        "action": "PresetsPreferencesAction",
+        "showText": true
+       }
+      ]
+     }
+    ],
+    "stretch": false,
+    "visible": true,
+    "dock": "TopDock",
+    "row": 1,
+    "pos": 341
+   },
+   {
+    "name": "UpdatesToolbar",
+    "caption": "Updates",
+    "items": [
+     {
+      "name": "TBXSubmenuItem1",
+      "type": "submenu",
+      "action": "CheckForUpdatesAction",
+      "split": true,
+      "items": [
+       {
+        "name": "TBXItem184",
+        "type": "item",
+        "action": "CheckForUpdatesAction"
+       },
+       {
+        "type": "separator"
+       },
+       {
+        "name": "TBXItem180",
+        "type": "item",
+        "action": "HomepageAction"
+       },
+       {
+        "name": "TBXItem187",
+        "type": "item",
+        "action": "DownloadPageAction"
+       },
+       {
+        "name": "TBXItem181",
+        "type": "item",
+        "action": "ForumPageAction"
+       },
+       {
+        "name": "TBXItem182",
+        "type": "item",
+        "action": "HistoryPageAction"
+       },
+       {
+        "name": "TBXItem185",
+        "type": "item",
+        "action": "DonatePageAction"
+       },
+       {
+        "type": "separator"
+       },
+       {
+        "name": "TBXItem183",
+        "type": "item",
+        "action": "UpdatesPreferencesAction"
+       }
+      ]
+     }
+    ],
+    "stretch": false,
+    "visible": true,
+    "dock": "TopDock",
+    "row": 1,
+    "pos": 596
+   },
+   {
+    "name": "SessionToolbar2",
+    "caption": "Sessions and Tabs",
+    "items": [
+     {
+      "name": "TBXSubmenuItem31",
+      "type": "submenu",
+      "action": "NewTabAction",
+      "showText": true,
+      "split": true,
+      "items": [
+       {
+        "name": "TBXItem231",
+        "type": "item",
+        "action": "NewRemoteTabAction"
+       },
+       {
+        "name": "TBXItem123",
+        "type": "item",
+        "action": "NewLocalTabAction"
+       },
+       {
+        "type": "separator"
+       },
+       {
+        "name": "TBXItem238",
+        "type": "item",
+        "action": "DefaultToNewRemoteTabAction"
+       }
+      ]
+     },
+     {
+      "name": "TBXItem125",
+      "type": "item",
+      "action": "SaveCurrentSessionAction2"
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "name": "TBXItem219",
+      "type": "item",
+      "action": "DuplicateTabAction"
+     },
+     {
+      "name": "TBXItem124",
+      "type": "item",
+      "action": "CloseTabAction"
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "name": "TBXSubmenuItem23",
+      "type": "submenu",
+      "action": "SavedSessionsAction2",
+      "showText": true,
+      "dropdownArrow": true
+     }
+    ],
+    "stretch": false,
+    "visible": false,
+    "dock": "TopDock",
+    "row": 1,
+    "pos": 602
+   },
+   {
+    "name": "SortToolbar",
+    "caption": "Sort",
+    "items": [
+     {
+      "name": "TBXItem145",
+      "type": "item",
+      "action": "CurrentSortAscendingAction"
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "name": "TBXItem146",
+      "type": "item",
+      "action": "CurrentSortByNameAction"
+     },
+     {
+      "name": "TBXItem147",
+      "type": "item",
+      "action": "CurrentSortByExtAction"
+     },
+     {
+      "name": "TBXItem150",
+      "type": "item",
+      "action": "CurrentSortBySizeAction"
+     },
+     {
+      "name": "TBXItem148",
+      "type": "item",
+      "action": "CurrentSortByTypeAction2"
+     },
+     {
+      "name": "TBXItem149",
+      "type": "item",
+      "action": "CurrentSortByChangedAction2"
+     },
+     {
+      "name": "TBXItem151",
+      "type": "item",
+      "action": "CurrentSortByRightsAction"
+     },
+     {
+      "name": "TBXItem152",
+      "type": "item",
+      "action": "CurrentSortByOwnerAction"
+     },
+     {
+      "name": "TBXItem153",
+      "type": "item",
+      "action": "CurrentSortByGroupAction"
+     }
+    ],
+    "stretch": false,
+    "visible": false,
+    "dock": "TopDock",
+    "row": 2,
+    "pos": 0
+   }
+  ],
+  "RemoteTopDock": [
+   {
+    "name": "RemotePathToolbar",
+    "caption": "Remote Path",
+    "items": [
+     {
+      "name": "RemotePathComboBox",
+      "type": "combo",
+      "width": 200
+     },
+     {
+      "name": "RemoteOpenDirButton",
+      "type": "submenu",
+      "action": "RemoteOpenDirAction",
+      "split": true
+     },
+     {
+      "name": "TBXItem229",
+      "type": "submenu",
+      "action": "RemoteFilterAction",
+      "split": true,
+      "items": [
+       {
+        "name": "TBXItem169",
+        "type": "item",
+        "action": "RemoteFilterAction"
+       },
+       {
+        "type": "separator"
+       },
+       {
+        "name": "TBXItem237",
+        "type": "item",
+        "action": "FileColorsPreferencesAction"
+       }
+      ]
+     }
+    ],
+    "stretch": true,
+    "visible": true,
+    "dock": "RemoteTopDock",
+    "row": 0,
+    "pos": 0
+   },
+   {
+    "name": "RemoteHistoryToolbar",
+    "caption": "Remote History",
+    "items": [
+     {
+      "name": "RemoteBackButton",
+      "type": "submenu",
+      "action": "RemoteBackAction",
+      "split": true
+     },
+     {
+      "name": "RemoteForwardButton",
+      "type": "submenu",
+      "action": "RemoteForwardAction",
+      "split": true
+     }
+    ],
+    "stretch": false,
+    "visible": true,
+    "dock": "RemoteTopDock",
+    "row": 0,
+    "pos": 172
+   },
+   {
+    "name": "RemoteNavigationToolbar",
+    "caption": "Remote Navigation",
+    "items": [
+     {
+      "name": "TBXItem165",
+      "type": "item",
+      "action": "RemoteParentDirAction"
+     },
+     {
+      "name": "TBXItem166",
+      "type": "item",
+      "action": "RemoteRootDirAction"
+     },
+     {
+      "name": "TBXItem167",
+      "type": "item",
+      "action": "RemoteHomeDirAction"
+     },
+     {
+      "name": "TBXItem168",
+      "type": "item",
+      "action": "RemoteRefreshAction"
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "name": "TBXItem132",
+      "type": "item",
+      "action": "RemoteFindFilesAction2",
+      "showText": true
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "name": "TBXItem170",
+      "type": "item",
+      "action": "RemoteTreeAction"
+     },
+     {
+      "name": "TBXSubmenuItem32",
+      "type": "submenu",
+      "caption": "Change directory view style",
+      "image": 11,
+      "dropdownArrow": true,
+      "items": [
+       {
+        "name": "TBXItem278",
+        "type": "item",
+        "action": "RemoteReportAction"
+       },
+       {
+        "type": "separator"
+       },
+       {
+        "name": "TBXItem279",
+        "type": "item",
+        "action": "RemoteThumbnailAction"
+       }
+      ]
+     }
+    ],
+    "stretch": false,
+    "visible": true,
+    "dock": "RemoteTopDock",
+    "row": 0,
+    "pos": 252
+   },
+   {
+    "name": "RemoteFileToolbar",
+    "caption": "Remote Files",
+    "items": [
+     {
+      "name": "RemoteCopyItem",
+      "type": "submenu",
+      "action": "RemoteCopyAction",
+      "showText": true,
+      "split": true,
+      "items": [
+       {
+        "name": "TBXItem143",
+        "type": "item",
+        "action": "RemoteCopyNonQueueAction"
+       },
+       {
+        "name": "TBXItem200",
+        "type": "item",
+        "action": "RemoteCopyQueueAction"
+       },
+       {
+        "type": "separator"
+       },
+       {
+        "name": "RemoteMoveItem",
+        "type": "item",
+        "action": "RemoteMoveAction"
+       }
+      ]
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "name": "TBXItem242",
+      "type": "submenu",
+      "action": "RemoteEditAction2",
+      "showText": true,
+      "split": true
+     },
+     {
+      "name": "TBXItem241",
+      "type": "item",
+      "action": "RemoteDeleteAction2"
+     },
+     {
+      "name": "TBXItem240",
+      "type": "item",
+      "action": "RemoteRenameAction2"
+     },
+     {
+      "name": "TBXItem243",
+      "type": "submenu",
+      "action": "RemotePropertiesAction2",
+      "showText": true,
+      "split": true,
+      "items": [
+       {
+        "name": "TBXItem259",
+        "type": "item",
+        "action": "RemotePropertiesAction2"
+       },
+       {
+        "type": "separator"
+       },
+       {
+        "name": "TBXItem260",
+        "type": "item",
+        "action": "RemoteCalculateDirectorySizesAction"
+       }
+      ]
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "name": "RemoteNewSubmenuItem",
+      "type": "submenu",
+      "caption": "&New",
+      "hint": "Create object",
+      "image": 5,
+      "showText": true,
+      "dropdownArrow": true,
+      "items": [
+       {
+        "name": "TBXItem247",
+        "type": "item",
+        "action": "RemoteNewFileAction"
+       },
+       {
+        "name": "TBXItem244",
+        "type": "item",
+        "action": "RemoteCreateDirAction3"
+       },
+       {
+        "name": "TBXItem246",
+        "type": "item",
+        "action": "RemoteAddEditLinkAction3"
+       }
+      ]
+     }
+    ],
+    "stretch": false,
+    "visible": true,
+    "dock": "RemoteTopDock",
+    "row": 1,
+    "pos": 0
+   },
+   {
+    "name": "RemoteSelectionToolbar",
+    "caption": "Remote Selection",
+    "items": [
+     {
+      "name": "TBXItem138",
+      "type": "item",
+      "action": "RemoteSelectAction2"
+     },
+     {
+      "name": "TBXItem139",
+      "type": "item",
+      "action": "RemoteUnselectAction2"
+     },
+     {
+      "name": "TBXItem140",
+      "type": "item",
+      "action": "RemoteSelectAllAction2"
+     }
+    ],
+    "stretch": false,
+    "visible": true,
+    "dock": "RemoteTopDock",
+    "row": 1,
+    "pos": 345
+   }
+  ],
+  "LocalTopDock": [
+   {
+    "name": "LocalPathToolbar",
+    "caption": "Local Path",
+    "items": [
+     {
+      "name": "LocalPathComboBox",
+      "type": "combo",
+      "width": 200
+     },
+     {
+      "name": "LocalOpenDirButton",
+      "type": "submenu",
+      "action": "LocalOpenDirAction",
+      "split": true
+     },
+     {
+      "name": "TBXItem228",
+      "type": "submenu",
+      "action": "LocalFilterAction",
+      "split": true,
+      "items": [
+       {
+        "name": "TBXItem245",
+        "type": "item",
+        "action": "LocalFilterAction"
+       },
+       {
+        "type": "separator"
+       },
+       {
+        "name": "TBXItem251",
+        "type": "item",
+        "action": "FileColorsPreferencesAction"
+       }
+      ]
+     }
+    ],
+    "stretch": true,
+    "visible": true,
+    "dock": "LocalTopDock",
+    "row": 0,
+    "pos": 0
+   },
+   {
+    "name": "LocalHistoryToolbar",
+    "caption": "Local History",
+    "items": [
+     {
+      "name": "LocalBackButton",
+      "type": "submenu",
+      "action": "LocalBackAction",
+      "split": true
+     },
+     {
+      "name": "LocalForwardButton",
+      "type": "submenu",
+      "action": "LocalForwardAction",
+      "split": true
+     }
+    ],
+    "stretch": false,
+    "visible": true,
+    "dock": "LocalTopDock",
+    "row": 0,
+    "pos": 207
+   },
+   {
+    "name": "LocalNavigationToolbar",
+    "caption": "Local Navigation",
+    "items": [
+     {
+      "name": "TBXItem159",
+      "type": "item",
+      "action": "LocalParentDirAction"
+     },
+     {
+      "name": "TBXItem160",
+      "type": "item",
+      "action": "LocalRootDirAction"
+     },
+     {
+      "name": "TBXItem161",
+      "type": "item",
+      "action": "LocalHomeDirAction"
+     },
+     {
+      "name": "TBXItem162",
+      "type": "item",
+      "action": "LocalRefreshAction"
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "name": "TBXItem164",
+      "type": "item",
+      "action": "LocalTreeAction"
+     },
+     {
+      "name": "TBXSubmenuItem4",
+      "type": "submenu",
+      "caption": "Change directory view style",
+      "image": 11,
+      "dropdownArrow": true,
+      "items": [
+       {
+        "name": "TBXItem269",
+        "type": "item",
+        "action": "LocalReportAction"
+       },
+       {
+        "type": "separator"
+       },
+       {
+        "name": "TBXItem268",
+        "type": "item",
+        "action": "LocalThumbnailAction"
+       }
+      ]
+     }
+    ],
+    "stretch": false,
+    "visible": true,
+    "dock": "LocalTopDock",
+    "row": 0,
+    "pos": 287
+   },
+   {
+    "name": "LocalFileToolbar",
+    "caption": "Local Files",
+    "items": [
+     {
+      "name": "LocalCopyItem",
+      "type": "submenu",
+      "action": "LocalCopyAction",
+      "showText": true,
+      "split": true,
+      "items": [
+       {
+        "name": "TBXItem144",
+        "type": "item",
+        "action": "LocalCopyNonQueueAction"
+       },
+       {
+        "name": "TBXItem174",
+        "type": "item",
+        "action": "LocalCopyQueueAction"
+       },
+       {
+        "type": "separator"
+       },
+       {
+        "name": "LocalMoveItem",
+        "type": "item",
+        "action": "LocalMoveAction"
+       }
+      ]
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "name": "TBXItem235",
+      "type": "submenu",
+      "action": "LocalEditAction2",
+      "showText": true,
+      "split": true
+     },
+     {
+      "name": "TBXItem234",
+      "type": "item",
+      "action": "LocalDeleteAction2"
+     },
+     {
+      "name": "TBXItem233",
+      "type": "item",
+      "action": "LocalRenameAction2"
+     },
+     {
+      "name": "TBXItem236",
+      "type": "submenu",
+      "action": "LocalPropertiesAction2",
+      "showText": true,
+      "split": true,
+      "items": [
+       {
+        "name": "TBXItem258",
+        "type": "item",
+        "action": "LocalPropertiesAction2"
+       },
+       {
+        "type": "separator"
+       },
+       {
+        "name": "TBXItem113",
+        "type": "item",
+        "action": "LocalCalculateDirectorySizesAction"
+       }
+      ]
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "name": "LocalNewSubmenuItem",
+      "type": "submenu",
+      "caption": "&New",
+      "hint": "Create object",
+      "image": 5,
+      "showText": true,
+      "dropdownArrow": true,
+      "items": [
+       {
+        "name": "TBXItem248",
+        "type": "item",
+        "action": "LocalNewFileAction"
+       },
+       {
+        "name": "TBXItem249",
+        "type": "item",
+        "action": "LocalCreateDirAction3"
+       },
+       {
+        "name": "TBXItem250",
+        "type": "item",
+        "action": "LocalAddEditLinkAction3"
+       }
+      ]
+     }
+    ],
+    "stretch": false,
+    "visible": true,
+    "dock": "LocalTopDock",
+    "row": 1,
+    "pos": 0
+   },
+   {
+    "name": "LocalSelectionToolbar",
+    "caption": "Local Selection",
+    "items": [
+     {
+      "name": "TBXItem137",
+      "type": "item",
+      "action": "LocalSelectAction2"
+     },
+     {
+      "name": "TBXItem32",
+      "type": "item",
+      "action": "LocalUnselectAction2"
+     },
+     {
+      "name": "TBXItem30",
+      "type": "item",
+      "action": "LocalSelectAllAction2"
+     }
+    ],
+    "stretch": false,
+    "visible": true,
+    "dock": "LocalTopDock",
+    "row": 1,
+    "pos": 329
+   }
+  ],
+  "BottomDock": [
+   {
+    "name": "CommandLineToolbar",
+    "caption": "CommandLineToolbar",
+    "items": [
+     {
+      "name": "CommandLinePromptLabel",
+      "type": "label",
+      "caption": "CommandX >"
+     },
+     {
+      "name": "CommandLineCombo",
+      "type": "combo"
+     }
+    ],
+    "stretch": true,
+    "visible": false,
+    "dock": "BottomDock",
+    "row": 0,
+    "pos": 0
+   },
+   {
+    "name": "Toolbar2Toolbar",
+    "caption": "Hot Keys",
+    "items": [
+     {
+      "name": "TBXItem171",
+      "type": "item",
+      "action": "CurrentRenameAction",
+      "showText": true
+     },
+     {
+      "name": "TBXItem172",
+      "type": "item",
+      "action": "CurrentEditAction",
+      "showText": true
+     },
+     {
+      "name": "CurrentCopyToolbar2Item",
+      "type": "item",
+      "action": "RemoteCopyAction",
+      "showText": true
+     },
+     {
+      "name": "CurrentMoveToolbar2Item",
+      "type": "item",
+      "action": "RemoteMoveAction",
+      "showText": true
+     },
+     {
+      "name": "TBXItem175",
+      "type": "item",
+      "action": "CurrentCreateDirAction",
+      "showText": true
+     },
+     {
+      "name": "TBXItem176",
+      "type": "item",
+      "action": "CurrentDeleteAction",
+      "showText": true
+     },
+     {
+      "name": "TBXItem177",
+      "type": "item",
+      "action": "CurrentPropertiesAction",
+      "showText": true
+     },
+     {
+      "name": "TBXItem178",
+      "type": "item",
+      "action": "CloseApplicationAction2",
+      "showText": true
+     }
+    ],
+    "stretch": true,
+    "visible": false,
+    "dock": "BottomDock",
+    "row": 1,
+    "pos": 0
+   }
+  ]
+ }
+}
