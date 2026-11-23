@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "sftpfilesystem.h"
 #include "config.h"
+#include "mainwindow.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -1217,38 +1218,48 @@ void SftpFileSystem::onListed(const QString & path, const QVector<RemoteEntry> &
   emit listed(path, out);
 }
 
-// Odpowiednik okna "Warning – Continue connecting to an unknown server…" z WinSCP.
-// Zwraca 0 = anuluj, 1 = połącz raz, 2 = akceptuj i zapisz w known_hosts.
+// Okno klucza hosta złożone z tych samych napisów co w WinSCP 6 (HOSTKEY_* w TextsCore1.rc),
+// więc tłumaczy się razem z resztą. Zwraca 0 = anuluj, 1 = połącz raz, 2 = akceptuj/aktualizuj.
 int SftpFileSystem::askHostKey(const QString & host, const QString & keyType, const QString & fingerprint,
                                bool changed)
 {
+  const QString hostName = host.section(':', 0, -2);
+  const QString port = host.section(':', -1);
+  auto plain = [](QString b) { return b.remove('&'); };   // nazwa przycisku w zdaniu – bez klawisza skrótu
+  const QString acceptText = changed ? tr("&Update") : tr("&Accept");
+  const QString onceText = tr("Connect &Once");
+  const QString cancelText = tr("Cancel");
+  QString info = (changed ? tr("The host key does not match the one WinSCP has cached for this server:")
+                          : tr("The host key is not cached for this server:")) +
+                 "\n" + tr("%1 (port %2)").arg(hostName, port) + "\n\n" +
+                 tr("The %1 key fingerprint is:").arg(keyType) + "\n" + fingerprint + "\n\n";
+  if (changed)
+    info += tr("This means that either %1, or %2.")
+              .arg(tr("the server administrator has changed the host key"),
+                   tr("you have actually connected to another computer pretending to be the server")) + "\n\n" +
+            tr("If you want to carry on connecting but without updating the cache, select %1.").arg(plain(onceText)) +
+            "\n" +
+            tr("If you want to abandon the connection completely, select %1 to cancel. Selecting %2 is the ONLY "
+               "guaranteed safe choice.").arg(plain(cancelText), plain(cancelText));
+  else
+    info += tr("You have no guarantee that the server is the computer you think it is.") + "\n\n" +
+            tr("If you trust this host, select %1 to add the key to WinSCP's cache and carry on connecting.")
+              .arg(plain(acceptText)) + "\n" +
+            tr("If you want to carry on connecting just once, without adding the key to the cache, select %1.")
+              .arg(plain(onceText)) + "\n" +
+            tr("If you do not trust this host, select %1 to abandon the connection.").arg(plain(cancelText));
+  info.replace("WinSCP", AppName);
+
   QMessageBox box(FDialogParent);
   box.setWindowTitle(tr("Warning"));
   box.setIcon(QMessageBox::Warning);
-  if (changed)
-  {
-    box.setText(tr("<b>WARNING – POTENTIAL SECURITY BREACH!</b>"));
-    box.setInformativeText(
-      tr("The server's host key does not match the one cached for %1. This means that either the server "
-         "administrator has changed the host key, the server presents different key under certain circumstance, "
-         "or you have actually connected to another computer pretending to be the server.\n\n"
-         "The new %2 key details are:\nSHA-256 fingerprint: %3\n\n"
-         "If you were expecting this change, trust the new key and want to continue connecting to the server, "
-         "either press Update to update cache, or press Add to add the new key to the cache while keeping the "
-         "old one(s). Otherwise press Cancel.").arg(host, keyType, fingerprint));
-  }
-  else
-  {
-    box.setText(tr("<b>Continue connecting to an unknown server and add its host key to a cache?</b>"));
-    box.setInformativeText(
-      tr("The server's host key was not found in the cache. You have no guarantee that the server is the "
-         "computer you think it is.\n\nThe server's %1 key details are:\n\nSHA-256 fingerprint: %2\n\n"
-         "If you trust this host, press Accept. To connect without adding host key to the cache, press "
-         "Connect Once. To abandon the connection press Cancel.").arg(keyType, fingerprint));
-  }
-  QPushButton * accept = box.addButton(changed ? tr("&Update") : tr("&Accept"), QMessageBox::AcceptRole);
-  QPushButton * once = box.addButton(tr("Connect &Once"), QMessageBox::ActionRole);
-  QPushButton * cancel = box.addButton(QMessageBox::Cancel);
+  box.setText("<b>" + (changed ? tr("Warning – Potential security breach!")
+                               : tr("Continue connecting to an unknown server and add its host key to a cache?"))
+                        .toHtmlEscaped() + "</b>");
+  box.setInformativeText(info);
+  QPushButton * accept = box.addButton(acceptText, QMessageBox::AcceptRole);
+  QPushButton * once = box.addButton(onceText, QMessageBox::ActionRole);
+  QPushButton * cancel = box.addButton(cancelText, QMessageBox::RejectRole);
   box.setDefaultButton(changed ? cancel : accept);
   box.exec();
   if (box.clickedButton() == accept) return 2;
@@ -1273,14 +1284,19 @@ int SftpFileSystem::askOverwrite(const QString & fileName, bool remoteTarget, qi
   QMessageBox box(FDialogParent);
   box.setWindowTitle(tr("Confirm"));
   box.setIcon(QMessageBox::Question);
-  box.setText(QString("<b>%1</b>").arg((remoteTarget ? tr("Overwrite remote file '%1'?") : tr("Overwrite local file '%1'?"))
-                                         .arg(name.toHtmlEscaped())));
-  box.setInformativeText(
-    tr("Destination directory already contains file '%1'.\nChoose, if you want to overwrite the file or skip this "
-       "transfer and keep existing file.").arg(name) + "\n\n" +
-    tr("New:\t%1 bytes, %2\nExisting:\t%3 bytes, %4")
-      .arg(l.toString(newSize), l.toString(newTime, QLocale::ShortFormat), l.toString(oldSize),
-           l.toString(oldTime, QLocale::ShortFormat)));
+  // REMOTE_FILE_OVERWRITE2 / LOCAL_FILE_OVERWRITE2 ("**Nagłówek**\n\nOpis") + FILE_OVERWRITE_DETAILS
+  const QString full = (remoteTarget ? tr("Overwrite remote file '%1'?\n\nDestination directory already contains file "
+                                          "'%2'.\nChoose, if you want to overwrite the file or skip this transfer and "
+                                          "keep existing file.")
+                                     : tr("Overwrite local file '%1'?\n\nDestination directory already contains file "
+                                          "'%2'.\nChoose, if you want to overwrite the file or skip this transfer and "
+                                          "keep existing file."))
+                         .arg(name, name);
+  box.setText("<b>" + full.section("\n\n", 0, 0).toHtmlEscaped() + "</b>");
+  box.setInformativeText(full.section("\n\n", 1) + "\n\n" +
+                         tr("%1\n \nNew:      \t%2 bytes, %3\nExisting: \t%4 bytes, %5")
+                           .arg(QString(), l.toString(newSize), l.toString(newTime, QLocale::ShortFormat),
+                                l.toString(oldSize), l.toString(oldTime, QLocale::ShortFormat)).trimmed());
   QPushButton * yes = box.addButton(tr("&Yes"), QMessageBox::YesRole);
   QPushButton * yesAll = box.addButton(tr("Yes to &All"), QMessageBox::YesRole);
   QPushButton * no = box.addButton(tr("&No"), QMessageBox::NoRole);
@@ -1304,7 +1320,7 @@ int SftpFileSystem::askError(const QString & message)
   QPushButton * abort = box.addButton(tr("&Abort"), QMessageBox::RejectRole);
   QPushButton * retry = box.addButton(tr("&Retry"), QMessageBox::AcceptRole);
   QPushButton * skip = box.addButton(tr("&Skip"), QMessageBox::AcceptRole);
-  QPushButton * skipAll = box.addButton(tr("Ski&p All"), QMessageBox::AcceptRole);
+  QPushButton * skipAll = box.addButton(tr("Ski&p all"), QMessageBox::AcceptRole);
   box.setDefaultButton(skip);
   box.exec();
   if (box.clickedButton() == retry) return 1;

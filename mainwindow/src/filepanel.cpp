@@ -550,8 +550,8 @@ void FilePanel::deleteSelected()
   // CONFIRM_DELETE_FILE(S) / CONFIRM_RECYCLE_FILE(S)
   QString text;
   if (FFs->usesTrash())
-    text = names.size() == 1 ? tr("Are you sure you want to move file '%1' to trash?").arg(names.first())
-                             : tr("Are you sure you want to move %1 selected files to trash?").arg(names.size());
+    text = names.size() == 1 ? tr("Are you sure you want to move file '%1' to recycle bin?").arg(names.first())
+                             : tr("Are you sure you want to move %1 selected files to recycle bin?").arg(names.size());
   else
     text = names.size() == 1 ? tr("Are you sure you want to delete file '%1'?").arg(names.first())
                              : tr("Are you sure you want to delete %1 selected files?").arg(names.size());

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "dfmform.h"
 #include "anchors.h"
+#include "translator.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -61,14 +62,14 @@ QStringList strings(const QJsonObject & p, const char * key)
 {
   QStringList out;
   for (const auto & v : p[key].toObject()["list"].toArray())
-    out << v.toString();
+    out << trText(v.toString());
   return out;
 }
 
 // Część podpowiedzi przed "|" (krótka) – jak TControl.Hint w VCL
 QString hintOf(const QJsonObject & p)
 {
-  return p["Hint"].toString().section('|', 0, 0);
+  return trText(p["Hint"].toString().section('|', 0, 0));
 }
 
 } // namespace
@@ -78,7 +79,7 @@ QString DfmForm::caption(const QString & c)
   static const QRegularExpression placeholder("([a-z.)])X$");
   QString s = c;
   s.replace(placeholder, "\\1");
-  return s;
+  return trText(s);
 }
 
 bool DfmForm::build(QWidget * root, const QString & jsonPath)

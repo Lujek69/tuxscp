@@ -34,6 +34,12 @@ public:
   using ComboFactory = std::function<QWidget *(const QJsonObject & item, QWidget * parent)>;
   QToolBar * makeToolBar(const QJsonObject & def, QWidget * parent, const ComboFactory & combo) const;
 
+  // Podmenu wypełniane w kodzie (puste w .dfm), po nazwie elementu lub akcji – np. "TBXItem26"
+  QMenu * runtimeMenu(const QString & name) const { return FRuntimeMenus.value(name); }
+  // Pozycja, która jest jednocześnie akcją i podmenu (np. "Pobierz… F5 ▸"): Qt nie pokazuje skrótu
+  // przy podmenu, więc dopisujemy go po tabulatorze – wywołać po ustawieniu skrótów
+  void updateSubmenuShortcuts() const;
+
   static QString cleanCaption(QString caption);
   static QIcon imageIcon(int imageIndex);
 
@@ -44,4 +50,6 @@ private:
   QHash<QString, QAction *> FActions;
   QJsonArray FMenubar;
   QJsonObject FDocks;
+  mutable QHash<QString, QMenu *> FRuntimeMenus;
+  mutable QList<QPair<QMenu *, QAction *>> FActionSubmenus;
 };

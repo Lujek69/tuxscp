@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "uidef.h"
+#include "translator.h"
 
 #include <QAction>
 #include <QActionGroup>
@@ -18,9 +19,9 @@ UiDef::UiDef(QObject * parent) : QObject(parent) {}
 // WinSCP oznacza napisy ustawiane w kodzie końcowym "X" (np. "&LocalX").
 QString UiDef::cleanCaption(QString c)
 {
-  static const QRegularExpression placeholder("([a-z])X$");
+  static const QRegularExpression placeholder("([a-z.)])X$");
   c.replace(placeholder, "\\1");
-  return c;
+  return trText(c);
 }
 
 // ImageIndex z GlyphsModule.ExplorerImages -> ikona z motywu (AdwaitaLegacy/hicolor).
@@ -75,8 +76,8 @@ bool UiDef::load(const QString & path)
     const QJsonObject d = it.value().toObject();
     auto * a = new QAction(cleanCaption(d.value("caption").toString()), this);
     a->setObjectName(it.key());
-    a->setToolTip(d.value("hint").toString());
-    a->setStatusTip(d.value("statusTip").toString());
+    a->setToolTip(trText(d.value("hint").toString()));
+    a->setStatusTip(trText(d.value("statusTip").toString()));
     if (d.contains("image"))
       a->setIcon(imageIcon(d.value("image").toInt()));
     QList<QKeySequence> keys;
@@ -127,8 +128,17 @@ QAction * UiDef::itemAction(const QJsonObject & item) const
   if (item.contains("image"))
     local->setIcon(imageIcon(item.value("image").toInt()));
   if (item.contains("hint"))
-    local->setToolTip(item.value("hint").toString());
+    local->setToolTip(trText(item.value("hint").toString()));
   return local;
+}
+
+void UiDef::updateSubmenuShortcuts() const
+{
+  for (const auto & [sub, a] : FActionSubmenus)
+  {
+    const QString base = sub->title().section('\t', 0, 0);
+    sub->setTitle(a->shortcut().isEmpty() ? base : base + '\t' + a->shortcut().toString(QKeySequence::NativeText));
+  }
 }
 
 void UiDef::fillMenu(QMenu * menu, const QJsonArray & items) const
@@ -155,12 +165,18 @@ void UiDef::fillMenu(QMenu * menu, const QJsonArray & items) const
       QAction * a = action(item.value("action").toString());
       QMenu * sub = menu->addMenu(itemText(item));
       if (a)
+      {
         sub->setIcon(a->icon());
+        FActionSubmenus.append({sub, a});
+      }
       const QJsonArray children = item.value("items").toArray();
       if (children.isEmpty() || (children.size() == 1 && !children[0].toObject().contains("action")
                                  && !children[0].toObject().contains("caption")))
       {
         // Podmenu wypełniane w czasie działania (strony, polecenia własne…)
+        FRuntimeMenus.insert(item.value("name").toString(), sub);
+        if (a)
+          FRuntimeMenus.insert(a->objectName(), sub);
         if (a)
           sub->addAction(a);
         else

@@ -8,6 +8,13 @@
    "image": 65,
    "category": "Help"
   },
+  "AutoReadDirectoryAfterOpAction": {
+   "caption": "Auto&matically Reload Directory",
+   "hint": "Toggle automatic reload of remote directory after operation",
+   "statusTip": "Toggle automatic reload of remote directory after operation",
+   "shortcut": "Ctrl+Alt+R",
+   "category": "View"
+  },
   "AutoSizeLocalColumnsAction": {
    "caption": "Size &Automatically",
    "hint": "Adjust columns width to fit their contents",
@@ -126,6 +133,12 @@
    "statusTip": "Hide/show selection toolbar",
    "category": "View"
   },
+  "CommanderMenuBandAction": {
+   "caption": "&Menu",
+   "hint": "Hide/show menu",
+   "statusTip": "Hide/show menu",
+   "category": "View"
+  },
   "CommanderPreferencesBandAction": {
    "caption": "&Preferences Buttons",
    "hint": "Hide/show preferences toolbar",
@@ -209,6 +222,13 @@
    "image": 60,
    "category": "Selected Operation"
   },
+  "CurrentAddEditLinkContextAction": {
+   "caption": "Edit &Link...",
+   "hint": "Edit link",
+   "statusTip": "Edit selected link/shortcut",
+   "image": 60,
+   "category": "Selected Operation"
+  },
   "CurrentCopyToClipboardAction2": {
    "caption": "&Copy to Clipboard",
    "hint": "Copy the selected files to the clipboard",
@@ -216,6 +236,14 @@
    "image": 111,
    "shortcut": "Ctrl+C",
    "category": "Selected Operation"
+  },
+  "CurrentCopyToClipboardFocusedAction2": {
+   "caption": "&Copy to Clipboard",
+   "hint": "Copy the selected files to the clipboard",
+   "statusTip": "Copy the selected files to the clipboard",
+   "image": 111,
+   "shortcut": "Ctrl+C",
+   "category": "Focused Operation"
   },
   "CurrentCreateDirAction": {
    "caption": "&Create Directory...",
@@ -231,12 +259,57 @@
    "image": 2,
    "category": "Selected Operation"
   },
+  "CurrentDeleteAlternativeAction": {
+   "caption": "&Delete",
+   "hint": "Delete",
+   "statusTip": "Delete selected file(s)",
+   "image": 2,
+   "category": "Selected Operation"
+  },
+  "CurrentDeleteFocusedAction": {
+   "caption": "&Delete",
+   "hint": "Delete",
+   "statusTip": "Delete selected file(s)",
+   "image": 2,
+   "category": "Focused Operation"
+  },
   "CurrentEditAction": {
    "caption": "&Edit",
    "hint": "Edit",
    "statusTip": "Edit selected file(s)",
    "image": 57,
    "category": "Selected Operation"
+  },
+  "CurrentEditFocusedAction": {
+   "caption": "&Edit",
+   "hint": "Edit",
+   "statusTip": "Edit selected file(s)",
+   "image": 57,
+   "category": "Focused Operation"
+  },
+  "CurrentEditInternalAction": {
+   "caption": "&Internal editor",
+   "hint": "Edit (internal)",
+   "statusTip": "Edit selected file(s) using internal editor",
+   "category": "Selected Operation"
+  },
+  "CurrentEditInternalFocusedAction": {
+   "caption": "&Internal editor",
+   "hint": "Edit (internal)",
+   "statusTip": "Edit selected file(s) using internal editor",
+   "category": "Focused Operation"
+  },
+  "CurrentEditWithAction": {
+   "caption": "Edit &With...",
+   "hint": "Edit With",
+   "statusTip": "Edit selected file(s) using editor of your choice",
+   "category": "Selected Operation"
+  },
+  "CurrentEditWithFocusedAction": {
+   "caption": "Edit &With...",
+   "hint": "Edit With",
+   "statusTip": "Edit selected file(s) using editor of your choice",
+   "category": "Focused Operation"
   },
   "CurrentOpenAction": {
    "caption": "&Open",
@@ -251,6 +324,13 @@
    "statusTip": "Display/change properties of selected file(s)",
    "image": 4,
    "category": "Selected Operation"
+  },
+  "CurrentPropertiesFocusedAction": {
+   "caption": "&Properties",
+   "hint": "Properties",
+   "statusTip": "Display/change properties of selected file(s)",
+   "image": 4,
+   "category": "Focused Operation"
   },
   "CurrentRenameAction": {
    "caption": "&Rename",
@@ -329,10 +409,55 @@
    "image": 34,
    "category": "Sort"
   },
+  "CurrentSystemMenuFocusedAction": {
+   "caption": "&System Menu",
+   "hint": "Display system file context menu (in Properties you can opt to display it by default instead of built-in menu)",
+   "statusTip": "Display system file context menu (in Properties you can opt to display it by default instead of built-in menu)",
+   "category": "Focused Operation"
+  },
+  "CustomCommandsBandAction": {
+   "caption": "Custom Co&mmand Buttons",
+   "hint": "Hide/show custom commands toolbar",
+   "statusTip": "Hide/show custom commands toolbar",
+   "category": "View"
+  },
+  "CustomCommandsCustomizeAction": {
+   "caption": "&Customize...",
+   "hint": "Customize custom commands",
+   "statusTip": "Customize custom commands",
+   "image": 28,
+   "category": "Command"
+  },
+  "CustomCommandsEnterAction": {
+   "caption": "&Enter...",
+   "hint": "Enter ad hoc custom command",
+   "statusTip": "Enter ad hoc custom command",
+   "image": 90,
+   "category": "Command"
+  },
+  "CustomCommandsEnterFocusedAction": {
+   "caption": "&Enter...",
+   "hint": "Enter ad hoc custom command",
+   "statusTip": "Enter ad hoc custom command",
+   "image": 90,
+   "category": "Command"
+  },
   "CustomCommandsFileAction": {
    "caption": "File &Custom Commands",
    "hint": "Execute custom commands with selected file(s)",
    "statusTip": "Execute custom commands with selected file(s)",
+   "category": "Command"
+  },
+  "CustomCommandsLastAction": {
+   "caption": "CustomCommandsLastAction",
+   "hint": "",
+   "statusTip": "",
+   "category": "Command"
+  },
+  "CustomCommandsLastFocusedAction": {
+   "caption": "CustomCommandsLastFocusedAction",
+   "hint": "",
+   "statusTip": "",
    "category": "Command"
   },
   "CustomCommandsNonFileAction": {
@@ -340,6 +465,12 @@
    "hint": "Execute custom commands that do not operate with files",
    "statusTip": "Execute custom commands that do not operate with files",
    "category": "Command"
+  },
+  "CustomizeToolbarAction": {
+   "caption": "&Customize Toolbar",
+   "hint": "Show/hide toolbar buttons",
+   "statusTip": "Show/hide toolbar buttons",
+   "category": "View"
   },
   "DefaultToNewRemoteTabAction": {
    "caption": "&Default to Remote Tab",
@@ -373,6 +504,73 @@
    "image": 91,
    "category": "Tab"
   },
+  "EditorListCustomizeAction": {
+   "caption": "&Configure...",
+   "hint": "Customize editors",
+   "statusTip": "Customize editors",
+   "image": 28,
+   "category": "Command"
+  },
+  "ExplorerAddressBandAction": {
+   "caption": "&Address",
+   "hint": "Hide/show address toolbar",
+   "statusTip": "Hide/show address toolbar",
+   "category": "View"
+  },
+  "ExplorerCustomCommandsBandAction": {
+   "caption": "Custom Co&mmand Buttons",
+   "hint": "Hide/show custom commands toolbar",
+   "statusTip": "Hide/show custom commands toolbar",
+   "category": "View"
+  },
+  "ExplorerMenuBandAction": {
+   "caption": "&Menu",
+   "hint": "Hide/show menu",
+   "statusTip": "Hide/show menu",
+   "category": "View"
+  },
+  "ExplorerPreferencesBandAction": {
+   "caption": "&Preferences Buttons",
+   "hint": "Hide/show preferences toolbar",
+   "statusTip": "Hide/show preferences toolbar",
+   "category": "View"
+  },
+  "ExplorerSelectionBandAction": {
+   "caption": "Se&lection Buttons",
+   "hint": "Hide/show selection toolbar",
+   "statusTip": "Hide/show selection toolbar",
+   "category": "View"
+  },
+  "ExplorerSessionBandAction2": {
+   "caption": "Sessio&ns and Tabs Buttons",
+   "hint": "Hide/show sessions and tabs toolbar",
+   "statusTip": "Hide/show sessions and tabs toolbar",
+   "category": "View"
+  },
+  "ExplorerSortBandAction": {
+   "caption": "So&rt Buttons",
+   "hint": "Hide/show sort toolbar",
+   "statusTip": "Hide/show sort toolbar",
+   "category": "View"
+  },
+  "ExplorerToolbarBandAction": {
+   "caption": "&Standard Buttons",
+   "hint": "Hide/show standard toolbar",
+   "statusTip": "Hide/show standard toolbar",
+   "category": "View"
+  },
+  "ExplorerTransferBandAction": {
+   "caption": "&Transfer Settings",
+   "hint": "Hide/show transfer settings toolbar",
+   "statusTip": "Hide/show transfer settings toolbar",
+   "category": "View"
+  },
+  "ExplorerUpdatesBandAction": {
+   "caption": "&Update Button",
+   "hint": "Hide/show updates toolbar",
+   "statusTip": "Hide/show updates toolbar",
+   "category": "View"
+  },
   "FileColorsPreferencesAction": {
    "caption": "File &Colors...",
    "hint": "Configure file color rules",
@@ -383,6 +581,12 @@
    "caption": "Generate File &URL...",
    "hint": "Generate URL's of selected file(s)",
    "statusTip": "Generate URL's of selected file(s)",
+   "category": "Selected Operation"
+  },
+  "FileListFromClipboardAction": {
+   "caption": "&Transfer Files in Clipboard",
+   "hint": "Transfer files whose names are in clipboard",
+   "statusTip": "Transfer files whose names are in clipboard",
    "category": "Selected Operation"
   },
   "FileListToClipboardAction": {
@@ -406,6 +610,24 @@
    "image": 17,
    "category": "Command"
   },
+  "FormatSizeBytesKilobytesAction": {
+   "caption": "&Kilobytes",
+   "hint": "Show files sizes in kilobytes",
+   "statusTip": "Show files sizes in kilobytes",
+   "category": "View"
+  },
+  "FormatSizeBytesNoneAction": {
+   "caption": "&Bytes",
+   "hint": "Show files sizes in bytes",
+   "statusTip": "Show files sizes in bytes",
+   "category": "View"
+  },
+  "FormatSizeBytesShortAction": {
+   "caption": "&Short format",
+   "hint": "Show files sizes in short format",
+   "statusTip": "Show files sizes in short format",
+   "category": "View"
+  },
   "ForumPageAction": {
    "caption": "&Support Forum",
    "hint": "Opens web browser and points it to support forum page",
@@ -427,6 +649,34 @@
    "shortcut": "Ctrl+S",
    "category": "Command"
   },
+  "GoToAddressAction": {
+   "caption": "GoToAddressAction",
+   "hint": "",
+   "statusTip": "",
+   "shortcut": "Ctrl+L",
+   "category": "Command"
+  },
+  "GoToCommandLineAction": {
+   "caption": "Go to Comma&nd Line",
+   "hint": "Go to command line",
+   "statusTip": "Go to command line",
+   "shortcut": "Ctrl+Shift+M",
+   "category": "View"
+  },
+  "GoToTreeAction": {
+   "caption": "Go to Tree",
+   "hint": "Go to tree",
+   "statusTip": "Go to tree",
+   "image": 76,
+   "shortcut": "Ctrl+Alt+T",
+   "category": "View"
+  },
+  "HideColumnAction": {
+   "caption": "&Hide Column",
+   "hint": "Hide column",
+   "statusTip": "Hide selected column",
+   "category": "Columns"
+  },
   "HistoryPageAction": {
    "caption": "&Version History",
    "hint": "Opens web browser and points it to application history page",
@@ -439,6 +689,13 @@
    "statusTip": "Opens web browser and points it to project homepage ",
    "image": 42,
    "category": "Help"
+  },
+  "IncrementalSearchStartAction": {
+   "caption": "IncrementalSearchStartAction",
+   "hint": "",
+   "statusTip": "",
+   "shortcut": "Ctrl+F",
+   "category": "Command"
   },
   "InvertSelectionAction": {
    "caption": "&Invert Selection",
@@ -492,6 +749,27 @@
    "statusTip": "Upload selected local file(s) to remote directory",
    "image": 88,
    "category": "Local Selected Operation"
+  },
+  "LocalCopyFocusedAction": {
+   "caption": "Up&load...",
+   "hint": "Upload",
+   "statusTip": "Upload selected local file(s) to remote directory",
+   "image": 88,
+   "category": "Local Focused Operation"
+  },
+  "LocalCopyFocusedNonQueueAction": {
+   "caption": "Up&load...",
+   "hint": "Upload",
+   "statusTip": "Upload selected local file(s) to remote directory",
+   "image": 88,
+   "category": "Local Focused Operation"
+  },
+  "LocalCopyFocusedQueueAction": {
+   "caption": "Upload in &Background...",
+   "hint": "Upload selected local file(s) to remote directory in background",
+   "statusTip": "Upload selected local file(s) to remote directory in background",
+   "image": 108,
+   "category": "Local Focused Operation"
   },
   "LocalCopyNonQueueAction": {
    "caption": "Up&load...",
@@ -559,12 +837,47 @@
    "image": 15,
    "category": "Local Directory"
   },
+  "LocalLocalCopyAction": {
+   "caption": "&Copy...",
+   "hint": "Copy the selected file(s) to another directory or another name",
+   "statusTip": "Copy the selected file(s) to another directory or another name",
+   "image": 78,
+   "category": "Local Selected Operation"
+  },
+  "LocalLocalCopyFocusedAction": {
+   "caption": "&Copy...",
+   "hint": "Copy the selected file(s) to another directory or another name",
+   "statusTip": "Copy the selected file(s) to another directory or another name",
+   "image": 78,
+   "category": "Local Focused Operation"
+  },
+  "LocalLocalMoveAction": {
+   "caption": "&Move...",
+   "hint": "Move the selected file(s) to another directory or rename them",
+   "statusTip": "Move the selected file(s) to another directory or rename them",
+   "image": 100,
+   "category": "Local Selected Operation"
+  },
+  "LocalLocalMoveFocusedAction": {
+   "caption": "&Move...",
+   "hint": "Move the selected file(s) to another directory or rename them",
+   "statusTip": "Move the selected file(s) to another directory or rename them",
+   "image": 100,
+   "category": "Local Focused Operation"
+  },
   "LocalMoveAction": {
    "caption": "Upload and Dele&te...",
    "hint": "Upload and Delete",
    "statusTip": "Upload selected local file(s) to remote directory and delete original",
    "image": 98,
    "category": "Local Selected Operation"
+  },
+  "LocalMoveFocusedAction": {
+   "caption": "Upload and Dele&te...",
+   "hint": "Upload and Delete",
+   "statusTip": "Upload selected local file(s) to remote directory and delete original",
+   "image": 98,
+   "category": "Local Focused Operation"
   },
   "LocalNewFileAction": {
    "caption": "&File...",
@@ -580,12 +893,26 @@
    "image": 18,
    "category": "Local Directory"
   },
+  "LocalOtherCopyAction": {
+   "caption": "&Copy...",
+   "hint": "Copy the selected file(s) to another directory or another name",
+   "statusTip": "Copy the selected file(s) to another directory or another name",
+   "image": 112,
+   "category": "Local Selected Operation"
+  },
   "LocalOtherDirAction": {
    "caption": "Path fro&m Other Panel",
    "hint": "Open the same directory as in the other panel",
    "statusTip": "Open the same directory as in the other panel",
    "shortcut": "Ctrl+.",
    "category": "Local Directory"
+  },
+  "LocalOtherMoveAction": {
+   "caption": "&Move...",
+   "hint": "Move the selected file(s) to another directory or rename them",
+   "statusTip": "Move the selected file(s) to another directory or rename them",
+   "image": 113,
+   "category": "Local Selected Operation"
   },
   "LocalParentDirAction": {
    "caption": "&Parent Directory",
@@ -1077,6 +1404,27 @@
    "image": 89,
    "category": "Remote Selected Operation"
   },
+  "RemoteCopyFocusedAction": {
+   "caption": "Down&load...",
+   "hint": "Download",
+   "statusTip": "Download selected remote file(s) to local directory",
+   "image": 89,
+   "category": "Remote Focused Operation"
+  },
+  "RemoteCopyFocusedNonQueueAction": {
+   "caption": "Down&load...",
+   "hint": "Download",
+   "statusTip": "Download selected remote file(s) to local directory",
+   "image": 89,
+   "category": "Remote Focused Operation"
+  },
+  "RemoteCopyFocusedQueueAction": {
+   "caption": "Download in &Background...",
+   "hint": "Download selected remote file(s) to local directory in background",
+   "statusTip": "Download selected remote file(s) to local directory in background",
+   "image": 107,
+   "category": "Remote Focused Operation"
+  },
   "RemoteCopyNonQueueAction": {
    "caption": "Down&load...",
    "hint": "Download",
@@ -1098,12 +1446,26 @@
    "image": 78,
    "category": "Remote Selected Operation"
   },
+  "RemoteCopyToFocusedAction": {
+   "caption": "&Duplicate...",
+   "hint": "Duplicate",
+   "statusTip": "Duplicate selected remote file(s) to another remote directory or another name",
+   "image": 78,
+   "category": "Remote Focused Operation"
+  },
   "RemoteCreateDirAction3": {
    "caption": "&Directory...",
    "hint": "Create directory",
    "statusTip": "Create new directory",
    "image": 5,
    "category": "Remote Selected Operation"
+  },
+  "RemoteCycleStyleAction": {
+   "caption": "View",
+   "hint": "View",
+   "statusTip": "Cycle thru directory view styles",
+   "image": 8,
+   "category": "Style"
   },
   "RemoteDeleteAction2": {
    "caption": "&Delete",
@@ -1157,6 +1519,20 @@
    "image": 15,
    "category": "Remote Directory"
   },
+  "RemoteIconAction": {
+   "caption": "&Large Icons",
+   "hint": "Large Icons",
+   "statusTip": "View large icons",
+   "image": 8,
+   "category": "Style"
+  },
+  "RemoteListAction": {
+   "caption": "Lis&t",
+   "hint": "List",
+   "statusTip": "View list",
+   "image": 10,
+   "category": "Style"
+  },
   "RemoteMoveAction": {
    "caption": "Download and Dele&te...",
    "hint": "Download and Delete",
@@ -1164,12 +1540,26 @@
    "image": 97,
    "category": "Remote Selected Operation"
   },
+  "RemoteMoveFocusedAction": {
+   "caption": "Download and Dele&te...",
+   "hint": "Download and Delete",
+   "statusTip": "Download selected remote file(s) to local directory and delete original",
+   "image": 97,
+   "category": "Remote Focused Operation"
+  },
   "RemoteMoveToAction": {
    "caption": "Mo&ve To...",
    "hint": "Move",
    "statusTip": "Move selected remote file(s) to another remote directory or another name",
    "image": 100,
    "category": "Remote Selected Operation"
+  },
+  "RemoteMoveToFocusedAction": {
+   "caption": "Mo&ve To...",
+   "hint": "Move",
+   "statusTip": "Move selected remote file(s) to another remote directory or another name",
+   "image": 100,
+   "category": "Remote Focused Operation"
   },
   "RemoteNewFileAction": {
    "caption": "&File...",
@@ -1255,6 +1645,13 @@
    "statusTip": "Select all files",
    "image": 21,
    "category": "Selection"
+  },
+  "RemoteSmallIconAction": {
+   "caption": "&Small Icons",
+   "hint": "Small Icons",
+   "statusTip": "View small icons",
+   "image": 9,
+   "category": "Style"
   },
   "RemoteSortAscendingAction2": {
    "caption": "&Ascending",
@@ -1447,6 +1844,13 @@
    "statusTip": "Hide/show tabs",
    "category": "View"
   },
+  "ShowHiddenFilesAction": {
+   "caption": "Show/Hide &Hidden Files",
+   "hint": "Toggle showing hidden files in panel(s)",
+   "statusTip": "Toggle showing hidden files in panel(s)",
+   "shortcut": "Ctrl+Alt+H",
+   "category": "View"
+  },
   "ShowHideLocalAttrColumnAction2": {
    "caption": "&Attributes",
    "hint": "Show/hide attributes column",
@@ -1459,6 +1863,13 @@
    "hint": "Show/hide date modified column",
    "statusTip": "Show/hide date modified column",
    "image": 48,
+   "category": "Columns"
+  },
+  "ShowHideLocalExtColumnAction2": {
+   "caption": "&Extension",
+   "hint": "Show/hide extension column",
+   "statusTip": "Show/hide extension column",
+   "image": 45,
    "category": "Columns"
   },
   "ShowHideLocalNameColumnAction2": {
@@ -1487,6 +1898,13 @@
    "hint": "Show/hide date modified column",
    "statusTip": "Show/hide date modified column",
    "image": 48,
+   "category": "Columns"
+  },
+  "ShowHideRemoteExtColumnAction2": {
+   "caption": "&Extension",
+   "hint": "Show/hide extension column",
+   "statusTip": "Show/hide extension column",
+   "image": 45,
    "category": "Columns"
   },
   "ShowHideRemoteGroupColumnAction2": {
@@ -1537,6 +1955,26 @@
    "statusTip": "Show/hide type column",
    "image": 46,
    "category": "Columns"
+  },
+  "SiteManagerAction": {
+   "caption": "Site &Manager...",
+   "hint": "Site Manager",
+   "statusTip": "Opens site manager (hold down Shift to open site manager in new window)",
+   "category": "Session"
+  },
+  "SortColumnAscendingAction": {
+   "caption": "Sort &Ascending",
+   "hint": "Sort files ascending by selected column",
+   "statusTip": "Sort files ascending by selected column",
+   "image": 41,
+   "category": "Sort"
+  },
+  "SortColumnDescendingAction": {
+   "caption": "Sort &Descending",
+   "hint": "Sort files descending by selected column",
+   "statusTip": "Sort files descending by selected column",
+   "image": 40,
+   "category": "Sort"
   },
   "StatusBarAction": {
    "caption": "Status &Bar",

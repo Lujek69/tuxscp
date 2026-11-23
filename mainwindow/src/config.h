@@ -55,6 +55,7 @@ public:
   bool FullRowSelect = false;
   bool ShowLoginWhenNoSession = true;
   bool AutoReadDirectoryAfterOp = true;
+  int LocaleSafe = 0;               // LCID języka; 0 = jak system (1045 polski, 1033 angielski)
   // [Configuration\Interface\Editor]
   QString EditorFontName;           // pusta = systemowa czcionka o stałej szerokości
   int EditorFontSize = 10;

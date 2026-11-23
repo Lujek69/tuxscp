@@ -71,7 +71,7 @@ CopyDialog::CopyDialog(bool toRemote, bool move, const QStringList & names, cons
     ->setAlignment(Qt::AlignLeft | Qt::AlignTop);
 
   // QueueCheck2: COPY_QUEUE z COPY_BACKGROUND
-  FQueueCheck = a->place(new QCheckBox(tr("Transfer in &background (add to transfer queue)")), 10, 120, 317, 17);
+  FQueueCheck = a->place(new QCheckBox(tr("%1 (add to transfer queue)").arg(tr("Transfer in &background"))), 10, 120, 317, 17);
 
   auto * settingsMenu = new QMenu(this);
   settingsMenu->addAction(tr("&Default"))->setEnabled(false);

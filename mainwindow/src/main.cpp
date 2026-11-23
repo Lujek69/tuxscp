@@ -3,6 +3,7 @@
 #include "uidef.h"
 #include "winlook.h"
 #include "config.h"
+#include "translator.h"
 
 #include <QApplication>
 #include <QCommandLineParser>
@@ -40,6 +41,11 @@ int main(int argc, char ** argv)
   cli.process(args);
 
   config().load();
+  // Język: LocaleSafe z WinSCP.ini albo język systemu; LINUXSCP_LANG=en/pl nadpisuje (testy, zrzuty)
+  int lcid = config().LocaleSafe ? config().LocaleSafe : DictTranslator::systemLcid();
+  if (qEnvironmentVariable("LINUXSCP_LANG") == "en") lcid = 1033;
+  if (qEnvironmentVariable("LINUXSCP_LANG") == "pl") lcid = 1045;
+  DictTranslator::install(lcid);
   UiDef ui;
   if (!ui.load(":/mainwindow.json"))
     qFatal("Nie można wczytać :/mainwindow.json");
@@ -77,21 +83,37 @@ int main(int argc, char ** argv)
       QPixmap pm = w.grab();
       if (cli.isSet(menu))
       {
-        // Zrzut otwartego menu doklejony w miejscu, gdzie by się pokazało
+        // Zrzut otwartego menu ("2") albo menu z podmenu ("2:3" – podmenu pozycji nr 3) doklejony obok
         const auto acts = w.menuBar()->actions();
-        const int n = cli.value(menu).toInt();
+        const int n = cli.value(menu).section(':', 0, 0).toInt();
+        const int subIndex = cli.value(menu).contains(':') ? cli.value(menu).section(':', 1).toInt() : -1;
         if (n >= 0 && n < acts.size())
           if (QMenu * m = acts[n]->menu())
           {
-            const QRect r = w.menuBar()->actionGeometry(acts[n]);
+            emit m->aboutToShow();
             m->adjustSize();
-            m->ensurePolished();
+            const QRect r = w.menuBar()->actionGeometry(acts[n]);
             const QPixmap mp = m->grab();
-            QPixmap out(qMax(pm.width(), r.left() + mp.width()), qMax(pm.height(), r.bottom() + mp.height()));
+            QPixmap sp;
+            QRect subRect;
+            const auto items = m->actions();
+            if (subIndex >= 0 && subIndex < items.size())
+              if (QMenu * sm = items[subIndex]->menu())
+              {
+                emit sm->aboutToShow();
+                sm->adjustSize();
+                sp = sm->grab();
+                subRect = m->actionGeometry(items[subIndex]);
+              }
+            const QPoint mpos(r.left(), w.menuBar()->y() + r.bottom() + 1);
+            const QPoint spos(mpos.x() + mp.width() - 3, mpos.y() + subRect.top() - 3);
+            QPixmap out(qMax(pm.width(), spos.x() + sp.width()), qMax(pm.height(), mpos.y() + mp.height()));
             out.fill(Qt::white);
             QPainter p(&out);
             p.drawPixmap(0, 0, pm);
-            p.drawPixmap(r.left(), w.menuBar()->y() + r.bottom() + 1, mp);
+            p.drawPixmap(mpos, mp);
+            if (!sp.isNull())
+              p.drawPixmap(spos, sp);
             p.end();
             pm = out;
           }

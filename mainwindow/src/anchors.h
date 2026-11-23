@@ -7,6 +7,8 @@
 #include <QEvent>
 #include <QObject>
 #include <QRect>
+#include <QAbstractButton>
+#include <QPushButton>
 #include <QWidget>
 #include <algorithm>
 #include <vector>
@@ -30,6 +32,10 @@ public:
   T * place(T * w, int left, int top, int width, int height, int anchors = akDefault)
   {
     w->setParent(FParent);
+    // Tłumaczenia bywają dłuższe niż angielski oryginał: pola wyboru, przyciski opcji i etykiety
+    // niezakotwiczone z prawej rosną do szerokości tekstu (nie zmniejszamy ich)
+    if (!(anchors & akRight) && (qobject_cast<QAbstractButton *>(w) && !qobject_cast<QPushButton *>(w)))
+      width = qMax(width, w->sizeHint().width());
     FItems.push_back({w, QRect(left, top, width, height), anchors, alNone});
     apply(FItems.back());
     return w;

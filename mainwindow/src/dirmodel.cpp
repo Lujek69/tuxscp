@@ -262,7 +262,7 @@ QVariant DirModel::headerData(int section, Qt::Orientation o, int role) const
     case Name: return tr("Name");
     case Size: return tr("Size");
     case Type: return tr("Type");
-    case Changed: return tr("Changed");
+    case Changed: return tr("Date modified");   // SDirViewChangedCol2
     case Attr: return tr("Attr");
     case Ext: return tr("Ext");
     case Rights: return tr("Rights");

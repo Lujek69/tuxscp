@@ -215,7 +215,7 @@ def main(forms, out_path):
     data = {
         "_source": "Wygenerowane z upstream/source/forms/{ScpCommander,CustomScpExplorer,NonVisual}.dfm "
                    "przez tools/gen_mainwindow.py – nie edytować ręcznie.",
-        "actions": {k: v for k, v in sorted(actions.items()) if k in used},
+        "actions": dict(sorted(actions.items())),   # także akcje do menu budowanych w kodzie
         "menubar": menubar,
         "docks": docks,
     }

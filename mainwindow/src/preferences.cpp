@@ -2,6 +2,7 @@
 #include "preferences.h"
 #include "config.h"
 #include "dfmform.h"
+#include "translator.h"
 
 #include <QAbstractButton>
 #include <QCheckBox>
@@ -44,7 +45,7 @@ PreferencesDialog::PreferencesDialog(QWidget * parent, const QString & startShee
     "EditorLargeFileSizeEdit",
     "QueueViewShowButton", "QueueViewHideWhenEmptyButton", "QueueViewHideButton",
     "ResumeOnButton", "ResumeSmartButton", "ResumeOffButton", "ResumeThresholdEdit",
-    "OKButton", "CloseButton",
+    "OKButton", "CloseButton", "LanguagesView",
   };
 
   buildNavigation();
@@ -146,8 +147,16 @@ void PreferencesDialog::loadConfiguration()
   c<QRadioButton>("DDSystemTemporaryDirectoryButton")->setChecked(true);
   auto * editors = c<QTreeWidget>("EditorListView3");
   new QTreeWidgetItem(editors, {tr("Internal editor"), QString()});
+  // Języki: angielski (wbudowany) i tłumaczenia z upstream/translations
   auto * languages = c<QTreeWidget>("LanguagesView");
-  new QTreeWidgetItem(languages, {"English"});
+  const int current = cfg.LocaleSafe ? cfg.LocaleSafe : DictTranslator::systemLcid();
+  for (const auto & [lcid, name] : QList<QPair<int, QString>>{{1033, "English"}, {1045, QString::fromUtf8("Polski - Polish")}})
+  {
+    auto * item = new QTreeWidgetItem(languages, {name});
+    item->setData(0, Qt::UserRole, lcid);
+    if (lcid == current)
+      languages->setCurrentItem(item);
+  }
   c<QComboBox>("ThemeCombo")->addItem(tr("Light"));
 }
 
@@ -176,6 +185,8 @@ void PreferencesDialog::saveConfiguration()
   cfg.ResumeSupport = c<QRadioButton>("ResumeOnButton")->isChecked() ? 0
                     : c<QRadioButton>("ResumeOffButton")->isChecked() ? 2 : 1;
   cfg.ResumeThreshold = qint64(c<QSpinBox>("ResumeThresholdEdit")->value()) * 1024;
+  if (auto * lang = c<QTreeWidget>("LanguagesView")->currentItem())
+    cfg.LocaleSafe = lang->data(0, Qt::UserRole).toInt();   // "Changes will apply on the next start."
   cfg.save();
 }
 

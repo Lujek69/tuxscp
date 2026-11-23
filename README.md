@@ -79,6 +79,15 @@ Skrypt można uruchamiać wielokrotnie – `~/dane` jest odtwarzany od zera.
 - Konfiguracja w `~/.config/LinuxSCP/WinSCP.ini` w sekcjach i kluczach WinSCP.
 - `tools/gen_form.py` + `DfmForm`: dowolne okno `.dfm` → okno Qt
   (pozycje, kotwice, wyrównania, strony, drzewa, listy).
+- Polska wersja językowa z tłumaczenia WinSCP (`upstream/translations/PL.ini`):
+  `tools/gen_translation.py` łączy je z angielskimi tekstami z `.dfm`, `.rc`
+  i `.pas` w słownik (ok. 3500 par) używany jako zwykły `QTranslator`;
+  napisy typowe dla portu są w `mainwindow/res/i18n/pl_extra.json`.
+  Język: jak w systemie, zmiana w Preferences > Languages (klucz `LocaleSafe`).
+  `tools/check_translation.py` wypisuje nieprzetłumaczone `tr("…")`.
+- Skróty trybu Commander z `NonVisual.cpp` (F2–F10, Shift+F5/F6, Alt+F6,
+  Ctrl+Alt+F4, Ctrl+O/R/H…) widoczne w menu jak w WinSCP; podmenu „Edytuj”
+  z edytorami wykrytymi w systemie (pliki `.desktop`).
 - Do zrobienia: SCP/FTP/WebDAV/S3, synchronizacja, pozostałe okna z `.dfm`,
   docelowo przeniesiony rdzeń WinSCP.
 

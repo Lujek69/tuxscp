@@ -50,9 +50,10 @@ RightsFrame::RightsFrame(QWidget * parent) : QWidget(parent)
   for (int r = 0; r < 3; ++r)
   {
     // TSpeedButton: przełącza cały wiersz R/W/X
-    auto * b = a->place(new QToolButton, 3, rowTop[r] - 2, 44, 21);
-    b->setText(tr(rowNames[r]));
+    auto * b = new QToolButton;
+    b->setText(tr(rowNames[r]));   // przed place(): szerokość dopasowuje się do (tłumaczonego) tekstu
     b->setAutoRaise(true);
+    a->place(b, 3, rowTop[r] - 2, 44, 21);
     connect(b, &QToolButton::clicked, this, [this, r] {
       const bool allOn = FChecks[3 + r * 3]->checkState() == Qt::Checked &&
                          FChecks[4 + r * 3]->checkState() == Qt::Checked &&
@@ -254,7 +255,7 @@ PropertiesDialog::PropertiesDialog(FileSystem * fs, const QString & directory, c
   p->place(viewEdit(directory), 90, 55, 293, 17, akLeft | akTop | akRight);
   p->place(new QLabel(tr("Size:")), 5, 78, 80, 15);
   auto sizeText = [](qint64 bytes) {
-    return QString("%1 (%2 bytes)").arg(DirModel::formatBytes(bytes), QLocale().toString(bytes));
+    return tr("%1 (%2 bytes)").arg(DirModel::formatBytes(bytes), QLocale().toString(bytes));
   };
   FSizeLabel = p->place(viewEdit(anyDir ? tr("Unknown") : sizeText(size)), 90, 78, 215, 17, akLeft | akTop | akRight);
   if (anyDir)

@@ -20,6 +20,17 @@ add_custom_command(
           ${FORMS_DIR}/ScpCommander.dfm ${FORMS_DIR}/CustomScpExplorer.dfm ${FORMS_DIR}/NonVisual.dfm
   COMMENT "Generowanie mainwindow.json z plików .dfm")
 
+# Tłumaczenia z upstream/translations (słownik angielski -> polski)
+add_custom_command(
+  OUTPUT ${CMAKE_CURRENT_SOURCE_DIR}/res/i18n/pl.json
+  COMMAND python3 -I ${CMAKE_CURRENT_SOURCE_DIR}/../tools/gen_translation.py
+          ${CMAKE_CURRENT_SOURCE_DIR}/../upstream PL ${CMAKE_CURRENT_SOURCE_DIR}/res/i18n/pl.json
+          ${CMAKE_CURRENT_SOURCE_DIR}/res/i18n/pl_extra.json
+  DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/../tools/gen_translation.py ${CMAKE_CURRENT_SOURCE_DIR}/../tools/dfm.py
+          ${CMAKE_CURRENT_SOURCE_DIR}/../upstream/translations/PL.ini
+          ${CMAKE_CURRENT_SOURCE_DIR}/res/i18n/pl_extra.json
+  COMMENT "Generowanie słownika tłumaczeń")
+
 # Okna budowane w całości z .dfm przez DfmForm (tools/gen_form.py)
 set(DFM_FORMS Preferences)
 set(DFM_FORM_JSON)
@@ -51,20 +62,22 @@ qt_add_executable(linuxscp
   src/config.cpp src/config.h
   src/dfmform.cpp src/dfmform.h
   src/preferences.cpp src/preferences.h
+  src/translator.cpp src/translator.h
+  src/xdgapps.cpp src/xdgapps.h
   src/anchors.h
   src/winlook.h
 )
 qt_add_resources(linuxscp ui_data
   PREFIX "/"
   BASE res
-  FILES res/mainwindow.json ${DFM_FORM_JSON})
+  FILES res/mainwindow.json ${DFM_FORM_JSON} res/i18n/pl.json)
 target_link_libraries(linuxscp PRIVATE Qt6::Widgets PkgConfig::LIBSSH)
 
 # Test integracyjny przesyłania (wymaga serwera testowego, zob. testenv/vm-setup.sh)
 qt_add_executable(transfer_test
   tests/transfer_test.cpp
   src/transferqueue.cpp src/sftpfilesystem.cpp src/filesystem.cpp src/dirmodel.cpp src/sessiondata.cpp
-  src/config.cpp)
+  src/config.cpp src/translator.cpp)
 target_include_directories(transfer_test PRIVATE src)
 target_link_libraries(transfer_test PRIVATE Qt6::Widgets PkgConfig::LIBSSH)
 

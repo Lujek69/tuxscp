@@ -14,6 +14,7 @@ class LocalFileSystem;
 class SftpFileSystem;
 class TransferQueue;
 class QTimer;
+class QMenu;
 class QLabel;
 class QSplitter;
 class QTabBar;
@@ -52,9 +53,13 @@ private:
   void transfer(bool upload, const QStringList & sources, const QString & targetDir, bool move);
   QList<QUrl> downloadForDrag(const QStringList & remotePaths);
   // Edycja (F4): lokalnie od razu, zdalnie przez kopię w ~/.cache/LinuxSCP/edit i odsyłanie po zapisie
-  void editFiles(FilePanel * panel, bool external);
+  // editor: "" = edytor wbudowany, "open" = aplikacja skojarzona, inaczej identyfikator pliku .desktop
+  void editFiles(FilePanel * panel, const QString & editor = QString());
   void newFile(FilePanel * panel);
-  void editRemote(const QString & remotePath, bool external, bool isNew);
+  void editRemote(const QString & remotePath, const QString & editor, bool isNew);
+  bool launchExternal(const QString & editor, const QString & file);
+  void fillEditMenu(QMenu * menu, FilePanel * panel);   // podmenu "Edytuj" jak w WinSCP; panel = nullptr – aktywny
+  void editWith(FilePanel * panel);
   void uploadEdited(const QString & localFile, const QString & remoteDir, class EditorWindow * editor);
   bool runModal(int queueItemId);   // okno postępu do końca elementu kolejki; true = sukces
   void rebuildQueueView();

@@ -168,6 +168,7 @@ void Configuration::load()
   FullRowSelect = b(ini, Interface, "FullRowSelect", false);
   ShowLoginWhenNoSession = b(ini, Interface, "ShowLoginWhenNoSession", true);
   AutoReadDirectoryAfterOp = b(ini, Interface, "AutoReadDirectoryAfterOp", true);
+  LocaleSafe = n(ini, Interface, "LocaleSafe", 0);
   EditorFontName = ini.value(Editor, "FontName2");
   EditorFontSize = n(ini, Editor, "FontSize", 10);
   EditorWordWrap = b(ini, Editor, "WordWrap", false);
@@ -199,6 +200,8 @@ bool Configuration::save()
   sb(Interface, "FullRowSelect", FullRowSelect);
   sb(Interface, "ShowLoginWhenNoSession", ShowLoginWhenNoSession);
   sb(Interface, "AutoReadDirectoryAfterOp", AutoReadDirectoryAfterOp);
+  if (LocaleSafe)
+    sn(Interface, "LocaleSafe", LocaleSafe);
   ini.setValue(Editor, "FontName2", EditorFontName);
   sn(Editor, "FontSize", EditorFontSize);
   sb(Editor, "WordWrap", EditorWordWrap);
