@@ -88,6 +88,21 @@ static bool runItem(TransferQueue & q, bool upload, const QStringList & src, con
 int main(int argc, char ** argv)
 {
   QApplication app(argc, argv);
+  // Certyfikat samopodpisany (FTPS) / nieznany klucz hosta: w teście "Connect Once" (bez zapisu)
+  QTimer hostKeyResponder;
+  QObject::connect(&hostKeyResponder, &QTimer::timeout, [] {
+    for (QWidget * w : QApplication::topLevelWidgets())
+      if (w->isVisible() && w->inherits("QMessageBox"))
+        for (QObject * b : w->findChildren<QObject *>())
+          if (b->inherits("QPushButton") && b->property("text").toString().remove('&') == "Connect Once")
+          {
+            static int count = 0;
+            if (count++ == 0)
+              std::printf("  (certyfikat/klucz hosta zaakceptowany jednorazowo)\n");
+            QMetaObject::invokeMethod(b, "click");
+          }
+  });
+  hostKeyResponder.start(200);
   if (argc < 4)
   {
     std::printf("Użycie: %s sftp://user@host /zdalny/katalog/dane klucz_prywatny\n", argv[0]);

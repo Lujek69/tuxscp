@@ -730,9 +730,14 @@ void RemoteWorker::syncExecute(int id, const QVector<SyncItem> & items, bool tim
                   tr("Cannot set attributes of file '%1'."), it.remotePath());
       else
       {
+        // Czas z listingu bywa niedokładny (LIST na FTP: minuty/dni) – dokładny przez stat (MDTM)
+        qint64 remoteTime = it.RemoteTime;
+        RemoteStat st;
+        if (it.RemotePrecision > 0 && FB->stat(it.remotePath(), st))
+          remoteTime = st.MTime;
         QFile f(it.localPath());
         if (!(f.open(QIODevice::ReadWrite) &&
-              f.setFileTime(QDateTime::fromSecsSinceEpoch(it.RemoteTime), QFileDevice::FileModificationTime)))
+              f.setFileTime(QDateTime::fromSecsSinceEpoch(remoteTime), QFileDevice::FileModificationTime)))
           FSkipped << it.localPath();
       }
       continue;
