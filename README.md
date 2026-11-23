@@ -29,6 +29,23 @@ cmake --build mainwindow/build
 
 Okno logowania buduje się tak samo z katalogu `proto-login`.
 
+## Serwer testowy
+
+`testenv/vm-setup.sh` przygotowuje serwer Debian do testów: konto `test`
+(logowanie tylko kluczem) i katalog `~/dane` z przypadkami brzegowymi:
+rozmiary od 0 B do pliku rzadkiego 3 GB, nazwy z polskimi znakami, spacjami
+i emoji, dowiązania (zerwane, pętle), różne uprawnienia, stare daty,
+2000 plików w jednym katalogu, głębokie zagnieżdżenie.
+
+```bash
+ssh-keygen -t ed25519 -N "" -f ~/.ssh/linuxscp_test_ed25519
+ssh-copy-id -i ~/.ssh/linuxscp_test_ed25519.pub root@SERWER
+ssh -i ~/.ssh/linuxscp_test_ed25519 root@SERWER \
+  "PUBKEY='$(cat ~/.ssh/linuxscp_test_ed25519.pub)' bash -s" < testenv/vm-setup.sh
+```
+
+Skrypt można uruchamiać wielokrotnie – `~/dane` jest odtwarzany od zera.
+
 ## Stan
 
 - Okno logowania i okno główne odwzorowują układ z plików `.dfm` WinSCP.
