@@ -66,7 +66,11 @@ Skrypt można uruchamiać wielokrotnie – `~/dane` jest odtwarzany od zera.
   (przeniesienie do katalogu), z menedżera plików na panel zdalny (upload)
   oraz z panelu zdalnego do menedżera plików (pobranie do
   `~/.cache/LinuxSCP/drag`, jak WinSCP bez rozszerzenia powłoki).
-- Do zrobienia: edycja plików (F4), SCP/FTP/WebDAV/S3,
+- Edycja plików (F4) we wbudowanym edytorze z `Editor.dfm` (szukanie, zamiana,
+  skok do wiersza, kodowanie, zachowane BOM i CRLF) albo w aplikacji
+  skojarzonej (menu „Edit ▾”); pliki z serwera są pobierane do
+  `~/.cache/LinuxSCP/edit` i odsyłane po każdym zapisie. Shift+F4 – nowy plik.
+- Do zrobienia: okno Preferences, SCP/FTP/WebDAV/S3, synchronizacja,
   docelowo przeniesiony rdzeń WinSCP.
 
 Test integracyjny przesyłania (na serwerze z `testenv/vm-setup.sh`):

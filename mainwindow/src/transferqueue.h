@@ -20,6 +20,7 @@ struct QueueItem
   int TransferId = 0;
   bool Upload = true;
   bool Move = false;
+  bool NoConfirm = false;
   QStringList Sources;
   QString Target;
   State St = Pending;
@@ -38,7 +39,8 @@ public:
   TransferQueue(QWidget * dialogParent, const SessionData & session, QObject * parent = nullptr);
   ~TransferQueue() override;
 
-  int add(bool upload, const QStringList & sources, const QString & target, bool move = false);
+  int add(bool upload, const QStringList & sources, const QString & target, bool move = false,
+          bool noConfirm = false);
   void cancel(int id);
   void cancelAll();
   const QList<QueueItem> & items() const { return FItems; }

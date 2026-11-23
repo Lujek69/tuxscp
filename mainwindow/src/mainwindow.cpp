@@ -5,6 +5,7 @@
 #include "logindialog.h"
 #include "sftpfilesystem.h"
 #include "copydialog.h"
+#include "editor.h"
 #include "transferqueue.h"
 #include "uidef.h"
 #include "winlook.h"
@@ -19,9 +20,13 @@
 #include <QLabel>
 #include <QMessageBox>
 #include <QPlainTextEdit>
+#include <QTextCursor>
 #include <QPushButton>
 #include <QTime>
 #include <QTimer>
+#include <QDesktopServices>
+#include <QFileSystemWatcher>
+#include <QInputDialog>
 #include <QDragEnterEvent>
 #include <QMimeData>
 #include <QStandardPaths>
@@ -33,10 +38,12 @@
 #include <QStatusBar>
 #include <QTabBar>
 #include <QToolBar>
+#include <QToolButton>
 #include <QTreeView>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 #include <memory>
+#include <QPointer>
 
 MainWindow::MainWindow(UiDef * ui, QWidget * parent) : QMainWindow(parent), FUi(ui)
 {
@@ -119,6 +126,31 @@ MainWindow::MainWindow(UiDef * ui, QWidget * parent) : QMainWindow(parent), FUi(
   FLocal->view()->setFocus();
   // Pozostałości przeciągania z poprzednich uruchomień
   QDir(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/drag").removeRecursively();
+  QDir(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/edit").removeRecursively();
+
+  // Edytor zewnętrzny: obserwuj kopie i odsyłaj po każdym zapisie
+  FEditWatcher = new QFileSystemWatcher(this);
+  auto * debounce = new QTimer(this);
+  debounce->setSingleShot(true);
+  debounce->setInterval(700);   // edytory zapisują w kilku krokach (plik tymczasowy + zmiana nazwy)
+  auto check = [this] {
+    for (auto it = FWatchedEdits.begin(); it != FWatchedEdits.end(); ++it)
+    {
+      const QFileInfo fi(it.key());
+      if (!fi.exists())
+        continue;
+      if (!FEditWatcher->files().contains(it.key()))
+        FEditWatcher->addPath(it.key());   // plik podmieniony przez edytor – obserwuj ponownie
+      if (fi.lastModified() != FUploadedStamp.value(it.key()))
+      {
+        FUploadedStamp[it.key()] = fi.lastModified();
+        uploadEdited(it.key(), it.value(), nullptr);
+      }
+    }
+  };
+  connect(debounce, &QTimer::timeout, this, check);
+  connect(FEditWatcher, &QFileSystemWatcher::fileChanged, debounce, qOverload<>(&QTimer::start));
+  connect(FEditWatcher, &QFileSystemWatcher::directoryChanged, debounce, qOverload<>(&QTimer::start));
 }
 
 void MainWindow::buildMenu()
@@ -265,6 +297,29 @@ void MainWindow::connectActions()
     on(a, [this] { copyFiles(FLocal); });
   for (const char * a : {"RemoteCopyAction", "RemoteCopyNonQueueAction", "RemoteCopyQueueAction"})
     on(a, [this] { copyFiles(FRemote); });
+  // Edycja: F4 = edytor wbudowany (Editor = edInternal), menu "Edit ▾" – także aplikacja skojarzona
+  on("CurrentEditAction", [this] { editFiles(FActive, false); });
+  on("LocalEditAction2", [this] { editFiles(FLocal, false); });
+  on("RemoteEditAction2", [this] { editFiles(FRemote, false); });
+  on("NewFileAction", [this] { newFile(FActive); });
+  on("LocalNewFileAction", [this] { newFile(FLocal); });
+  on("RemoteNewFileAction", [this] { newFile(FRemote); });
+  for (FilePanel * panel : {FLocal, FRemote})
+  {
+    QAction * edit = FUi->action(panel == FLocal ? "LocalEditAction2" : "RemoteEditAction2");
+    auto * menu = new QMenu(this);
+    connect(menu->addAction(QIcon::fromTheme("accessories-text-editor"), tr("&Internal editor")),
+            &QAction::triggered, this, [this, panel] { editFiles(panel, false); });
+    connect(menu->addAction(QIcon::fromTheme("document-open"), tr("&Associated application")),
+            &QAction::triggered, this, [this, panel] { editFiles(panel, true); });
+    for (QToolButton * b : panel->findChildren<QToolButton *>())
+      if (b->defaultAction() == edit)
+      {
+        b->setMenu(menu);
+        b->setPopupMode(QToolButton::MenuButtonPopup);
+      }
+  }
+
   on("LocalMoveAction", [this] { copyFiles(FLocal, true); });
   on("RemoteMoveAction", [this] { copyFiles(FRemote, true); });
   auto * f6 = new QShortcut(QKeySequence(Qt::Key_F6), this);
@@ -293,6 +348,8 @@ void MainWindow::connectActions()
   keys("CurrentCreateDirAction", {Qt::Key_F7});
   keys("CurrentDeleteAction", {Qt::Key_F8, Qt::Key_Delete});
   keys("CurrentPropertiesAction", {Qt::Key_F9});
+  keys("CurrentEditAction", {Qt::Key_F4});
+  keys("NewFileAction", {QKeySequence(Qt::SHIFT | Qt::Key_F4)});
   keys("CloseApplicationAction2", {Qt::Key_F10});
   keys("NewTabAction", {QKeySequence(Qt::CTRL | Qt::Key_T)});
 
@@ -543,6 +600,22 @@ void MainWindow::debugCopy(const QString & spec)
   else if (op == "mkdir") FRemote->createDirectory();
   else if (op == "rename") FRemote->renameCurrent();
   else if (op == "delete") FRemote->deleteSelected();
+  else if (op == "edit" || op == "editsave")
+  {
+    editRemote(FileSystem::join(FRemote->model()->path(), name), false, false);
+    if (op == "editsave")
+      for (QWidget * w : QApplication::topLevelWidgets())
+        if (auto * ed = qobject_cast<EditorWindow *>(w))
+        {
+          auto * edit = ed->findChild<QPlainTextEdit *>();
+          edit->moveCursor(QTextCursor::End);
+          edit->insertPlainText("dopisane w edytorze LinuxSCP ąę\n");
+          for (QAction * a : ed->actions())
+            if (a->text() == tr("&Save"))
+              a->trigger();
+          qWarning("zapisano, odsyłanie...");
+        }
+  }
   else if (op == "dragout" || op == "drop")
   {
     // Symulacja przeciągania wiersza z panelu zdalnego
@@ -598,4 +671,126 @@ QList<QUrl> MainWindow::downloadForDrag(const QStringList & remotePaths)
     for (const QString & p : remotePaths)
       urls << QUrl::fromLocalFile(dir + "/" + p.mid(p.lastIndexOf('/') + 1));
   return urls;
+}
+
+bool MainWindow::runModal(int id)
+{
+  bool ok = false;
+  QMetaObject::Connection c = connect(FQueue, &TransferQueue::itemFinished, this,
+                                      [&](int i, bool, const QString &, const QString & error, bool canceled, bool) {
+    if (i == id) ok = error.isEmpty() && !canceled;
+  });
+  ProgressDialog progress(FQueue, id, this);
+  if (FQueue->item(id))
+    progress.exec();
+  disconnect(c);
+  return ok;
+}
+
+void MainWindow::editFiles(FilePanel * panel, bool external)
+{
+  if (!panel)
+    return;
+  for (const DirEntry & e : panel->selectedEntries())
+  {
+    if (e.IsDir)
+      continue;   // jak WinSCP: edytuje się tylko pliki
+    const QString path = FileSystem::join(panel->model()->path(), e.Name);
+    if (panel->fileSystem() && panel->fileSystem()->isLocal())
+    {
+      if (external)
+        QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+      else
+        (new EditorWindow(path, path))->show();
+    }
+    else
+      editRemote(path, external, false);
+  }
+}
+
+// Shift+F4: NEW_FILE / EDIT_FILE_CAPTION / EDIT_FILE_PROMPT
+void MainWindow::newFile(FilePanel * panel)
+{
+  if (!panel || !panel->fileSystem())
+    return;
+  bool ok = false;
+  const QString name = QInputDialog::getText(this, tr("Edit file"), tr("&Enter file name:"), QLineEdit::Normal,
+                                             tr("New file"), &ok).trimmed();
+  if (!ok || name.isEmpty() || name.contains('/'))
+    return;
+  const QString path = FileSystem::join(panel->model()->path(), name);
+  if (panel->fileSystem()->isLocal())
+  {
+    QFile f(path);
+    if (!f.exists() && f.open(QIODevice::WriteOnly))
+      f.close();
+    panel->refresh();
+    (new EditorWindow(path, path))->show();
+  }
+  else
+    editRemote(path, false, panel->model()->rowOf(name) < 0);
+}
+
+void MainWindow::editRemote(const QString & remotePath, bool external, bool isNew)
+{
+  if (!FQueue || !FSftp)
+    return;
+  // Jak WinSCP: osobny katalog tymczasowy dla każdego edytowanego pliku
+  const QString dir = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) +
+                      QString("/edit/%1-%2").arg(QCoreApplication::applicationPid()).arg(++FEditCounter);
+  QDir().mkpath(dir);
+  const QString name = remotePath.mid(remotePath.lastIndexOf('/') + 1);
+  const QString remoteDir = FileSystem::parentOf(remotePath);
+  const QString local = dir + "/" + name;
+  if (isNew)
+  {
+    QFile f(local);
+    if (f.open(QIODevice::WriteOnly))
+      f.close();
+  }
+  else if (!runModal(FQueue->add(false, {remotePath}, dir)))
+    return;
+
+  if (external)
+  {
+    FUploadedStamp[local] = QFileInfo(local).lastModified();
+    FWatchedEdits.insert(local, remoteDir);
+    FEditWatcher->addPath(local);
+    FEditWatcher->addPath(dir);
+    if (!QDesktopServices::openUrl(QUrl::fromLocalFile(local)))
+      QMessageBox::critical(this, tr("Error"), tr("Cannot launch editor '%1'.").arg(tr("Associated application")));
+    return;
+  }
+  auto * editor = new EditorWindow(local, QString("%1 - %2").arg(remotePath, FSftp->session().sessionName()));
+  connect(editor, &EditorWindow::saved, this, [this, editor, remoteDir](const QString & file) {
+    uploadEdited(file, remoteDir, editor);
+  });
+  editor->show();
+}
+
+// Odesłanie edytowanego pliku w tle, bez pytania o nadpisanie (jak WinSCP)
+void MainWindow::uploadEdited(const QString & localFile, const QString & remoteDir, EditorWindow * editor)
+{
+  if (!FQueue)
+  {
+    QMessageBox::critical(editor ? static_cast<QWidget *>(editor) : this, tr("Error"),
+                          tr("Cannot upload file '%1': the session was closed.").arg(QFileInfo(localFile).fileName()));
+    return;
+  }
+  const int id = FQueue->add(true, {localFile}, remoteDir, false, true);
+  QPointer<EditorWindow> ed(editor);
+  if (ed)
+    ed->setUploading(true);
+  auto c = std::make_shared<QMetaObject::Connection>();
+  *c = connect(FQueue, &TransferQueue::itemFinished, this,
+               [=, this](int i, bool, const QString &, const QString & error, bool canceled, bool) {
+    if (i != id) return;
+    disconnect(*c);
+    if (ed)
+      ed->setUploading(false);
+    if (!error.isEmpty() && !canceled)
+      QMessageBox::critical(ed ? static_cast<QWidget *>(ed) : this, tr("Error"), error);
+    else if (FRemote->model()->path() == remoteDir)
+      FRemote->refresh();
+  });
 }

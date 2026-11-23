@@ -63,7 +63,8 @@ public:
   QString protocolName() const { return FProtocolName; }
 
   // Przesyłanie (upload = lokalne -> zdalne). Zwraca identyfikator; postęp i wynik sygnałami.
-  int transfer(bool upload, const QStringList & sources, const QString & targetDir, bool move = false);
+  int transfer(bool upload, const QStringList & sources, const QString & targetDir, bool move = false,
+               bool noConfirm = false);
   void cancelTransfer(int id);
 
   // Pytania do użytkownika, wywoływane z wątku roboczego (BlockingQueuedConnection)

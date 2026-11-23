@@ -43,12 +43,13 @@ QueueItem * TransferQueue::byTransferId(int transferId)
   return nullptr;
 }
 
-int TransferQueue::add(bool upload, const QStringList & sources, const QString & target, bool move)
+int TransferQueue::add(bool upload, const QStringList & sources, const QString & target, bool move, bool noConfirm)
 {
   QueueItem i;
   i.Id = FNextId++;
   i.Upload = upload;
   i.Move = move;
+  i.NoConfirm = noConfirm;
   i.Sources = sources;
   i.Target = target;
   FItems.append(i);
@@ -132,7 +133,7 @@ void TransferQueue::startNext()
 
   next->St = QueueItem::Running;
   next->Timer.start();
-  next->TransferId = FFs->transfer(next->Upload, next->Sources, next->Target, next->Move);
+  next->TransferId = FFs->transfer(next->Upload, next->Sources, next->Target, next->Move, next->NoConfirm);
   FRunning = next->Id;
   emit changed();
 }

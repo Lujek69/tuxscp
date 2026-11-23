@@ -5,6 +5,7 @@
 #include "sessiondata.h"
 
 #include <QDateTime>
+#include <QHash>
 #include <QUrl>
 #include <QMainWindow>
 
@@ -48,6 +49,12 @@ private:
   void copyFiles(FilePanel * source, bool move = false);
   void transfer(bool upload, const QStringList & sources, const QString & targetDir, bool move);
   QList<QUrl> downloadForDrag(const QStringList & remotePaths);
+  // Edycja (F4): lokalnie od razu, zdalnie przez kopię w ~/.cache/LinuxSCP/edit i odsyłanie po zapisie
+  void editFiles(FilePanel * panel, bool external);
+  void newFile(FilePanel * panel);
+  void editRemote(const QString & remotePath, bool external, bool isNew);
+  void uploadEdited(const QString & localFile, const QString & remoteDir, class EditorWindow * editor);
+  bool runModal(int queueItemId);   // okno postępu do końca elementu kolejki; true = sukces
   void rebuildQueueView();
   void updateQueueRow(int id);
 
@@ -68,4 +75,8 @@ private:
   QLabel * FTimeLabel = nullptr;
   QTimer * FSessionTimer = nullptr;
   QDateTime FSessionStart;
+  int FEditCounter = 0;
+  class QFileSystemWatcher * FEditWatcher = nullptr;
+  QHash<QString, QString> FWatchedEdits;     // plik lokalny -> katalog zdalny (edytor zewnętrzny)
+  QHash<QString, QDateTime> FUploadedStamp;  // ostatnio odesłana wersja
 };

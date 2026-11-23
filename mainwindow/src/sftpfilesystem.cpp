@@ -38,7 +38,8 @@ public slots:
   void open(const SessionData & data);
   void list(const QString & path);
   void close() { doClose(); }
-  void transfer(int id, bool upload, const QStringList & sources, const QString & targetDir, bool move);
+  void transfer(int id, bool upload, const QStringList & sources, const QString & targetDir, bool move,
+                bool noConfirm);
   void remove(int id, const QStringList & paths);
   void rename(int id, const QString & from, const QString & to);
   void mkdir(int id, const QString & path, int mode);
@@ -774,10 +775,11 @@ SftpWorker::Result SftpWorker::downloadFile(const PlanItem & item, QString & err
   return Ok;
 }
 
-void SftpWorker::transfer(int id, bool upload, const QStringList & sources, const QString & targetDir, bool move)
+void SftpWorker::transfer(int id, bool upload, const QStringList & sources, const QString & targetDir, bool move,
+                          bool noConfirm)
 {
   FTransferId = id;
-  FOverwriteAll = 0;
+  FOverwriteAll = noConfirm ? 1 : 0;   // odsyłanie edytowanego pliku nadpisuje bez pytania
   FSkipAllErrors = false;
   FSkipped.clear();
   FProgress = TransferProgress();
@@ -1131,11 +1133,13 @@ void SftpFileSystem::close()
   QMetaObject::invokeMethod(FWorker, "close", Qt::QueuedConnection);
 }
 
-int SftpFileSystem::transfer(bool upload, const QStringList & sources, const QString & targetDir, bool move)
+int SftpFileSystem::transfer(bool upload, const QStringList & sources, const QString & targetDir, bool move,
+                             bool noConfirm)
 {
   const int id = FNextTransferId++;
   QMetaObject::invokeMethod(FWorker, "transfer", Qt::QueuedConnection, Q_ARG(int, id), Q_ARG(bool, upload),
-                            Q_ARG(QStringList, sources), Q_ARG(QString, targetDir), Q_ARG(bool, move));
+                            Q_ARG(QStringList, sources), Q_ARG(QString, targetDir), Q_ARG(bool, move),
+                            Q_ARG(bool, noConfirm));
   return id;
 }
 

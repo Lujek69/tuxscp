@@ -33,6 +33,7 @@ qt_add_executable(linuxscp
   src/transferqueue.cpp src/transferqueue.h
   src/copydialog.cpp src/copydialog.h
   src/opdialogs.cpp src/opdialogs.h
+  src/editor.cpp src/editor.h
   src/anchors.h
   src/winlook.h
 )
