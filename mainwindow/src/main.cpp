@@ -2,6 +2,7 @@
 #include "mainwindow.h"
 #include "uidef.h"
 #include "winlook.h"
+#include "config.h"
 
 #include <QApplication>
 #include <QCommandLineParser>
@@ -25,8 +26,9 @@ int main(int argc, char ** argv)
   QCommandLineOption size("size", "Rozmiar okna, np. 1200x800.", "WxH");
   QCommandLineOption noLogin("no-login", "Nie pokazuj okna logowania przy starcie.");
   QCommandLineOption login("login", "Pokaż okno logowania także w trybie --screenshot.");
+  QCommandLineOption prefs("preferences", "Otwórz okno Preferences (opcjonalnie na stronie).", "sheet");
   QCommandLineOption copy("copy", "Po połączeniu zaznacz ten plik w panelu zdalnym i otwórz okno Download.", "name");
-  cli.addOptions({shot, queue, menu, size, noLogin, login, copy});
+  cli.addOptions({shot, queue, menu, size, noLogin, login, copy, prefs});
   cli.addPositionalArgument("url", "Sesja do otwarcia, np. sftp://user@host/ścieżka.");
   cli.addPositionalArgument("-privatekey=<plik>", "Klucz prywatny (jak w linii poleceń WinSCP).");
   // WinSCP przyjmuje /privatekey=… – zamień na postać zrozumiałą dla parsera
@@ -37,6 +39,7 @@ int main(int argc, char ** argv)
       privateKey = args.takeAt(i).section('=', 1);
   cli.process(args);
 
+  config().load();
   UiDef ui;
   if (!ui.load(":/mainwindow.json"))
     qFatal("Nie można wczytać :/mainwindow.json");
@@ -62,7 +65,9 @@ int main(int argc, char ** argv)
   startSession.PublicKeyFile = privateKey;
   if (haveUrl)
     QTimer::singleShot(0, &w, [&] { w.openSession(startSession); });
-  else if (!cli.isSet(noLogin) && (!cli.isSet(shot) || cli.isSet(login)))
+  else if (cli.isSet(prefs))
+    QTimer::singleShot(0, &w, [&] { w.showPreferences(cli.value(prefs)); });
+  else if (!cli.isSet(noLogin) && config().ShowLoginWhenNoSession && (!cli.isSet(shot) || cli.isSet(login)))
     QTimer::singleShot(0, &w, [&] { w.showLogin(); });  // "Show Login dialog on startup"
 
   if (cli.isSet(shot))

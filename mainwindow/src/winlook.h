@@ -40,7 +40,9 @@ inline void apply(QApplication & app)
   app.setPalette(p);
 
   QFont f;
-  f.setFamilies({"Segoe UI", "Selawik", "Open Sans", "Noto Sans", "DejaVu Sans"});
+  // Liberation Sans ma szerokości najbliższe Segoe UI (zmierzone na etykietach z .dfm: +1%;
+  // Open Sans +6%), więc napisy mieszczą się w kontrolkach o rozmiarach z oryginału
+  f.setFamilies({"Segoe UI", "Selawik", "Liberation Sans", "Arimo", "Open Sans", "Noto Sans", "DejaVu Sans"});
   f.setPixelSize(12);
   app.setFont(f);
 

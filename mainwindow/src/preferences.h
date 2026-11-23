@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Okno Preferences (TPreferencesDialog) budowane z Preferences.dfm.
+#pragma once
+
+#include <QDialog>
+#include <QSet>
+
+class QTreeWidget;
+class QTreeWidgetItem;
+
+class PreferencesDialog : public QDialog
+{
+  Q_OBJECT
+public:
+  explicit PreferencesDialog(QWidget * parent = nullptr, const QString & startSheet = QString());
+  void accept() override;
+
+private:
+  void buildNavigation();
+  void loadConfiguration();
+  void saveConfiguration();
+  void disableUnsupported();
+  void updateControls();
+  void updateEditorFontLabel();
+
+  template<class T> T * c(const char * name) const;
+
+  QSet<QString> FSupported;   // nazwy kontrolek, które naprawdę coś zmieniają
+  QString FEditorFont;
+  int FEditorFontSize = 10;
+};

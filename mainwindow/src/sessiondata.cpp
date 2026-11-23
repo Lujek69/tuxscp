@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "sessiondata.h"
+#include "config.h"
 
 #include <QDir>
 #include <QFile>
@@ -77,76 +78,57 @@ QString SiteStore::path()
 QList<SessionData> SiteStore::load()
 {
   QList<SessionData> out;
-  QFile f(path());
-  if (!f.open(QIODevice::ReadOnly | QIODevice::Text))
-    return out;
-  QTextStream in(&f);
-  SessionData * cur = nullptr;
-  while (!in.atEnd())
+  IniFile ini;
+  ini.load(path());
+  for (const QString & section : ini.sections())
   {
-    const QString line = in.readLine().trimmed();
-    if (line.startsWith('['))
+    if (!section.startsWith("Sessions\\"))
+      continue;
+    SessionData d;
+    d.Name = decodeName(section.mid(9));
+    for (const auto & [key, value] : ini.keys(section))
     {
-      cur = nullptr;
-      const QString section = line.mid(1, line.size() - 2);
-      if (section.startsWith("Sessions\\"))
-      {
-        out.append(SessionData());
-        cur = &out.last();
-        cur->Name = decodeName(section.mid(9));
-      }
-      continue;
+      if (key == "HostName") d.HostName = value;
+      else if (key == "PortNumber") d.PortNumber = value.toInt();
+      else if (key == "UserName") d.UserName = value;
+      else if (key == "FSProtocol") d.Protocol = value.toInt();
+      else if (key == "PublicKeyFile") d.PublicKeyFile = decodeName(value);
+      else if (key == "RemoteDirectory") d.RemoteDirectory = decodeName(value);
+      else if (key == "LocalDirectory") d.LocalDirectory = decodeName(value);
+      else if (key == "Note") d.Note = decodeName(value);
     }
-    if (!cur)
-      continue;
-    const int eq = line.indexOf('=');
-    if (eq <= 0)
-      continue;
-    const QString key = line.left(eq);
-    const QString value = line.mid(eq + 1);
-    if (key == "HostName") cur->HostName = value;
-    else if (key == "PortNumber") cur->PortNumber = value.toInt();
-    else if (key == "UserName") cur->UserName = value;
-    else if (key == "FSProtocol") cur->Protocol = value.toInt();
-    else if (key == "PublicKeyFile") cur->PublicKeyFile = decodeName(value);
-    else if (key == "RemoteDirectory") cur->RemoteDirectory = decodeName(value);
-    else if (key == "LocalDirectory") cur->LocalDirectory = decodeName(value);
-    else if (key == "Note") cur->Note = decodeName(value);
+    if (!ini.keys(section).isEmpty() && d.PortNumber == 22 && ini.value(section, "PortNumber").isEmpty())
+      d.PortNumber = SessionData::defaultPort(d.Protocol);   // WinSCP nie zapisuje wartości domyślnych
+    out.append(d);
   }
-  // Domyślny port, gdy brak w pliku (WinSCP nie zapisuje wartości domyślnych)
-  for (SessionData & s : out)
-    if (s.PortNumber == 0)
-      s.PortNumber = SessionData::defaultPort(s.Protocol);
   return out;
 }
 
+// Zapisuje tylko sekcje [Sessions\…]; pozostałe (konfiguracja) zostają nietknięte
 bool SiteStore::save(const QList<SessionData> & sites)
 {
-  QDir().mkpath(QFileInfo(path()).path());
-  QFile f(path());
-  if (!f.open(QIODevice::WriteOnly | QIODevice::Text | QIODevice::Truncate))
-    return false;
-  QTextStream out(&f);
+  IniFile ini;
+  ini.load(path());
+  ini.removeSectionsWithPrefix("Sessions\\");
   for (const SessionData & s : sites)
   {
-    out << "[Sessions\\" << encodeName(s.Name) << "]\n";
-    out << "HostName=" << s.HostName << "\n";
+    const QString sec = "Sessions\\" + encodeName(s.Name);
+    ini.setValue(sec, "HostName", s.HostName);
     if (s.PortNumber != SessionData::defaultPort(s.Protocol))
-      out << "PortNumber=" << s.PortNumber << "\n";
-    out << "UserName=" << s.UserName << "\n";
+      ini.setValue(sec, "PortNumber", QString::number(s.PortNumber));
+    ini.setValue(sec, "UserName", s.UserName);
     if (s.Protocol != fsSFTP)
-      out << "FSProtocol=" << s.Protocol << "\n";
+      ini.setValue(sec, "FSProtocol", QString::number(s.Protocol));
     if (!s.PublicKeyFile.isEmpty())
-      out << "PublicKeyFile=" << encodeName(s.PublicKeyFile) << "\n";
+      ini.setValue(sec, "PublicKeyFile", encodeName(s.PublicKeyFile));
     if (!s.RemoteDirectory.isEmpty())
-      out << "RemoteDirectory=" << encodeName(s.RemoteDirectory) << "\n";
+      ini.setValue(sec, "RemoteDirectory", encodeName(s.RemoteDirectory));
     if (!s.LocalDirectory.isEmpty())
-      out << "LocalDirectory=" << encodeName(s.LocalDirectory) << "\n";
+      ini.setValue(sec, "LocalDirectory", encodeName(s.LocalDirectory));
     if (!s.Note.isEmpty())
-      out << "Note=" << encodeName(s.Note) << "\n";
-    out << "\n";
+      ini.setValue(sec, "Note", encodeName(s.Note));
   }
-  return true;
+  return ini.save(path());
 }
 
 bool SiteStore::saveSite(const SessionData & site)

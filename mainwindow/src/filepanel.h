@@ -64,6 +64,7 @@ public:
   void renameCurrent();
   void createDirectory();
   void showProperties();
+  void applyConfiguration();
 
   // Przeciąganie z panelu zdalnego do innych programów: pobranie do katalogu tymczasowego
   void setDragDownloader(std::function<QList<QUrl>(const QStringList & paths)> f) { FDragDownloader = std::move(f); }

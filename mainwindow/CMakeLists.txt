@@ -20,6 +20,20 @@ add_custom_command(
           ${FORMS_DIR}/ScpCommander.dfm ${FORMS_DIR}/CustomScpExplorer.dfm ${FORMS_DIR}/NonVisual.dfm
   COMMENT "Generowanie mainwindow.json z plików .dfm")
 
+# Okna budowane w całości z .dfm przez DfmForm (tools/gen_form.py)
+set(DFM_FORMS Preferences)
+set(DFM_FORM_JSON)
+foreach(form ${DFM_FORMS})
+  list(APPEND DFM_FORM_JSON res/forms/${form}.json)
+endforeach()
+add_custom_command(
+  OUTPUT ${DFM_FORM_JSON}
+  COMMAND python3 -I ${CMAKE_CURRENT_SOURCE_DIR}/../tools/gen_form.py
+          ${FORMS_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/res/forms ${DFM_FORMS}
+  DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/../tools/gen_form.py ${CMAKE_CURRENT_SOURCE_DIR}/../tools/dfm.py
+  WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+  COMMENT "Generowanie okien z plików .dfm")
+
 qt_add_executable(linuxscp
   src/main.cpp
   src/mainwindow.cpp src/mainwindow.h
@@ -34,18 +48,27 @@ qt_add_executable(linuxscp
   src/copydialog.cpp src/copydialog.h
   src/opdialogs.cpp src/opdialogs.h
   src/editor.cpp src/editor.h
+  src/config.cpp src/config.h
+  src/dfmform.cpp src/dfmform.h
+  src/preferences.cpp src/preferences.h
   src/anchors.h
   src/winlook.h
 )
 qt_add_resources(linuxscp ui_data
   PREFIX "/"
   BASE res
-  FILES res/mainwindow.json)
+  FILES res/mainwindow.json ${DFM_FORM_JSON})
 target_link_libraries(linuxscp PRIVATE Qt6::Widgets PkgConfig::LIBSSH)
 
 # Test integracyjny przesyłania (wymaga serwera testowego, zob. testenv/vm-setup.sh)
 qt_add_executable(transfer_test
   tests/transfer_test.cpp
-  src/transferqueue.cpp src/sftpfilesystem.cpp src/filesystem.cpp src/dirmodel.cpp src/sessiondata.cpp)
+  src/transferqueue.cpp src/sftpfilesystem.cpp src/filesystem.cpp src/dirmodel.cpp src/sessiondata.cpp
+  src/config.cpp)
 target_include_directories(transfer_test PRIVATE src)
 target_link_libraries(transfer_test PRIVATE Qt6::Widgets PkgConfig::LIBSSH)
+
+# Test konfiguracji (bez serwera): XDG_CONFIG_HOME=<tmp> ./config_test
+qt_add_executable(config_test tests/config_test.cpp src/config.cpp src/sessiondata.cpp)
+target_include_directories(config_test PRIVATE src)
+target_link_libraries(config_test PRIVATE Qt6::Core)

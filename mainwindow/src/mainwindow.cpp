@@ -6,6 +6,8 @@
 #include "sftpfilesystem.h"
 #include "copydialog.h"
 #include "editor.h"
+#include "config.h"
+#include "preferences.h"
 #include "transferqueue.h"
 #include "uidef.h"
 #include "winlook.h"
@@ -110,7 +112,8 @@ MainWindow::MainWindow(UiDef * ui, QWidget * parent) : QMainWindow(parent), FUi(
 
   FQueuePanel = buildQueue(central);
   v->addWidget(FQueuePanel);
-  setQueueVisible(false);  // QueueView.Show = qvHideWhenEmpty
+  setQueueVisible(config().QueueViewShow == 0);  // QueueView.Show
+  connect(&config(), &Configuration::changed, this, &MainWindow::applyConfiguration);
 
   setCentralWidget(central);
   buildStatusBar();
@@ -288,6 +291,7 @@ void MainWindow::connectActions()
   on("QueueShowAction", [this] { setQueueVisible(true); });
   on("QueueHideAction", [this] { setQueueVisible(false); });
   on("AboutAction", [] {});
+  on("PreferencesAction", [this] { showPreferences(); });
   on("NewTabAction", [this] { showLogin(); });
   on("NewRemoteTabAction", [this] { showLogin(); });
   on("SavedSessionsAction2", [this] { showLogin(); });
@@ -349,6 +353,11 @@ void MainWindow::connectActions()
   keys("CurrentDeleteAction", {Qt::Key_F8, Qt::Key_Delete});
   keys("CurrentPropertiesAction", {Qt::Key_F9});
   keys("CurrentEditAction", {Qt::Key_F4});
+  auto * hidden = new QShortcut(QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_H), this);
+  connect(hidden, &QShortcut::activated, this, [] {
+    config().ShowHiddenFiles = !config().ShowHiddenFiles;
+    config().save();
+  });
   keys("NewFileAction", {QKeySequence(Qt::SHIFT | Qt::Key_F4)});
   keys("CloseApplicationAction2", {Qt::Key_F10});
   keys("NewTabAction", {QKeySequence(Qt::CTRL | Qt::Key_T)});
@@ -526,8 +535,8 @@ void MainWindow::transfer(bool upload, const QStringList & sources, const QStrin
   CopyDialog dlg(upload, move, names, targetDir, this);
   if (dlg.exec() != QDialog::Accepted)
     return;
-  const int id = FQueue->add(upload, sources, dlg.targetDirectory(), move);
-  if (dlg.background())
+  const int id = FQueue->add(upload, sources, dlg.targetDirectory(), move, !config().ConfirmOverwriting);
+  if (dlg.background() && config().QueueViewShow != 2)
     setQueueVisible(true);
   else
   {
@@ -552,9 +561,8 @@ void MainWindow::rebuildQueueView()
     FQueueView->setItemWidget(row, 6, bar);
     updateQueueRow(i.Id);
   }
-  // QueueView.Show = qvHideWhenEmpty
-  if (FQueue->isEmpty())
-    setQueueVisible(false);
+  // QueueView.Show: qvShow / qvHideWhenEmpty / qvHide
+  setQueueVisible(config().QueueViewShow == 0 || (config().QueueViewShow == 1 && !FQueue->isEmpty()));
 }
 
 void MainWindow::updateQueueRow(int id)
@@ -761,6 +769,16 @@ void MainWindow::editRemote(const QString & remotePath, bool external, bool isNe
       QMessageBox::critical(this, tr("Error"), tr("Cannot launch editor '%1'.").arg(tr("Associated application")));
     return;
   }
+  // INTERNAL_EDITOR_LARGE_FILE2
+  const qint64 size = QFileInfo(local).size();
+  if (config().EditorWarnLargeFile && size > qint64(config().EditorLargeFileSize) * 1024 &&
+      QMessageBox::warning(this, tr("Warning"),
+                           tr("<b>Try to open large file?</b><br><br>The file you are trying to open in an internal editor "
+                              "is too large (%1). The internal editor is not designed for editing large files. Consider "
+                              "using an external editor capable of editing large files.<br><br>You may try to open the "
+                              "file anyway, but the editor may fail.").arg(DirModel::formatBytes(size)),
+                           QMessageBox::Open | QMessageBox::Cancel) != QMessageBox::Open)
+    return;
   auto * editor = new EditorWindow(local, QString("%1 - %2").arg(remotePath, FSftp->session().sessionName()));
   connect(editor, &EditorWindow::saved, this, [this, editor, remoteDir](const QString & file) {
     uploadEdited(file, remoteDir, editor);
@@ -793,4 +811,18 @@ void MainWindow::uploadEdited(const QString & localFile, const QString & remoteD
     else if (FRemote->model()->path() == remoteDir)
       FRemote->refresh();
   });
+}
+
+void MainWindow::showPreferences(const QString & sheet)
+{
+  PreferencesDialog dlg(this, sheet);
+  if (dlg.exec() == QDialog::Accepted)
+    applyConfiguration();
+}
+
+void MainWindow::applyConfiguration()
+{
+  FLocal->applyConfiguration();
+  FRemote->applyConfiguration();
+  setQueueVisible(config().QueueViewShow == 0 || (config().QueueViewShow == 1 && FQueue && !FQueue->isEmpty()));
 }

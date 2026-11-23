@@ -4,6 +4,8 @@
 // widoczności z TLoginDialog::UpdateControls() w Login.cpp.
 #include "logindialog.h"
 #include "anchors.h"
+#include "config.h"
+#include "preferences.h"
 
 #include <QApplication>
 #include <QCheckBox>
@@ -103,8 +105,14 @@ LoginDialog::LoginDialog(QWidget * parent) : QDialog(parent)
   ShowAgainPanel->setFixedHeight(24);
   root->addWidget(ShowAgainPanel);
   auto * a = new AnchorHost(ShowAgainPanel, {873, 24});
-  a->place(new QCheckBox(tr("&Show Login dialog on startup and when the last session is closed")),
-           12, 0, 405, 17)->setChecked(true);
+  // ShowLoginWhenNoSession
+  auto * showAgain = a->place(new QCheckBox(tr("&Show Login dialog on startup and when the last session is closed")),
+                              12, 0, 405, 17);
+  showAgain->setChecked(config().ShowLoginWhenNoSession);
+  connect(showAgain, &QCheckBox::toggled, this, [](bool on) {
+    config().ShowLoginWhenNoSession = on;
+    config().save();
+  });
 
   populateTree();
   selectNewSite();
@@ -130,7 +138,10 @@ void LoginDialog::buildSitesPanel(QWidget * p)
   toolsMenu->addAction(tr("&Export/Backup Configuration..."))->setEnabled(false);
   toolsMenu->addAction(tr("&Clean Up..."))->setEnabled(false);
   toolsMenu->addSeparator();
-  toolsMenu->addAction(tr("&Preferences..."))->setEnabled(false);
+  connect(toolsMenu->addAction(tr("&Preferences...")), &QAction::triggered, this, [this] {
+    PreferencesDialog dlg(this);
+    dlg.exec();
+  });
   toolsMenu->addAction(tr("A&bout..."))->setEnabled(false);
   ToolsMenuButton = a->place(new QPushButton(tr("&Tools")), 8, 356, 108, 25, akLeft | akBottom);
   ToolsMenuButton->setMenu(toolsMenu);

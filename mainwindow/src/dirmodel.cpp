@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "dirmodel.h"
+#include "config.h"
 
 #include <QCollator>
 #include <QFileIconProvider>
@@ -186,7 +187,14 @@ QVariant DirModel::data(const QModelIndex & index, int role) const
   switch (col)
   {
     case Name: return e.Name;
-    case Size: return e.IsDir ? QString() : formatKilobytes(e.Size);
+    case Size:
+      if (e.IsDir) return QString();
+      switch (config().FormatSizeBytes)   // TFormatBytesStyle: fbNone, fbKilobytes, fbShort
+      {
+        case 0: return QLocale().toString(e.Size);
+        case 2: return formatBytes(e.Size);
+        default: return formatKilobytes(e.Size);
+      }
     case Type: return e.Type;
     case Changed:
       if (!e.Modified.isValid())
@@ -271,7 +279,8 @@ void DirModel::sort(int column, Qt::SortOrder order)
   FSortOrder = order;
   const Column c = FColumns.value(column);
   QCollator coll;
-  coll.setNumericMode(true);
+  coll.setNumericMode(config().NaturalOrderNumericalSorting);
+  const bool dirsByName = config().AlwaysSortDirectoriesByName;
   coll.setCaseSensitivity(Qt::CaseInsensitive);
 
   emit layoutAboutToBeChanged();
@@ -280,7 +289,7 @@ void DirModel::sort(int column, Qt::SortOrder order)
     if (a.IsParent != b.IsParent) return a.IsParent;
     if (a.IsDir != b.IsDir) return a.IsDir;
     int r = 0;
-    switch (c)
+    switch ((dirsByName && a.IsDir) ? Name : c)
     {
       case Size: r = (a.Size < b.Size) ? -1 : (a.Size > b.Size); break;
       case Changed: r = (a.Modified < b.Modified) ? -1 : (a.Modified > b.Modified); break;

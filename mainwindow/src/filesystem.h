@@ -61,7 +61,7 @@ public:
   int changeMode(const QStringList & paths, quint32 setBits, quint32 clearBits, bool recursive,
                  bool addXToDirectories) override;
   int calculateSize(const QStringList & paths) override;
-  bool usesTrash() const override { return true; }   // DeleteToRecycleBin = true
+  bool usesTrash() const override;   // DeleteToRecycleBin
 
 private:
   int finish(const QString & error);   // emituje operationFinished asynchronicznie

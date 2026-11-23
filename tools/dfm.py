@@ -143,7 +143,8 @@ class Parser:
             self.next()
             return {"collection": items}
         if k == "bin":
-            return {"binary": len(re.sub(r"\s", "", v[1:-1])) // 2}
+            h = re.sub(r"\s", "", v[1:-1])
+            return {"binary": len(h) // 2, "hex": h}
         raise SyntaxError(f"nieoczekiwany token {v!r}")
 
 

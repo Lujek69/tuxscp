@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "filesystem.h"
+#include "config.h"
 
 #include <QDir>
 #include <QFileIconProvider>
@@ -72,6 +73,11 @@ void LocalFileSystem::list(const QString & path)
   emit listed(QDir::cleanPath(dir.absolutePath()), out);
 }
 
+bool LocalFileSystem::usesTrash() const
+{
+  return config().DeleteToRecycleBin;
+}
+
 int LocalFileSystem::finish(const QString & error)
 {
   const int id = nextOperationId();
@@ -85,7 +91,7 @@ int LocalFileSystem::remove(const QStringList & paths)
   QStringList failed;
   for (const QString & p : paths)
   {
-    if (QFile::moveToTrash(p))
+    if (usesTrash() && QFile::moveToTrash(p))
       continue;
     const QFileInfo fi(p);
     const bool ok = (fi.isDir() && !fi.isSymLink()) ? QDir(p).removeRecursively() : QFile::remove(p);

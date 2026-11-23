@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "editor.h"
 #include "mainwindow.h"
+#include "config.h"
+#include "preferences.h"
 
 #include <QAction>
 #include <QActionGroup>
@@ -38,12 +40,14 @@ EditorWindow::EditorWindow(const QString & localFile, const QString & caption, Q
   resize(609, 381 + 26 + 22);   // ClientWidth/Height + TopDock + StatusBar
 
   FEdit = new QPlainTextEdit(this);
-  FEdit->setLineWrapMode(QPlainTextEdit::NoWrap);   // WordWrap = false
+  // Ustawienia z Preferences > Editors > Internal editor
+  FEdit->setLineWrapMode(config().EditorWordWrap ? QPlainTextEdit::WidgetWidth : QPlainTextEdit::NoWrap);
   // DefaultFixedWidthFontName (Consolas 10) – na Linuksie systemowa czcionka o stałej szerokości
-  QFont mono = QFontDatabase::systemFont(QFontDatabase::FixedFont);
-  mono.setPointSize(10);
+  QFont mono = config().EditorFontName.isEmpty() ? QFontDatabase::systemFont(QFontDatabase::FixedFont)
+                                                 : QFont(config().EditorFontName);
+  mono.setPointSize(config().EditorFontSize);
   FEdit->setFont(mono);
-  FEdit->setTabStopDistance(FEdit->fontMetrics().horizontalAdvance(' ') * 8);   // TabSize = 8
+  FEdit->setTabStopDistance(FEdit->fontMetrics().horizontalAdvance(' ') * config().EditorTabSize);
   FEdit->setFrameShape(QFrame::NoFrame);
   setCentralWidget(FEdit);
 
@@ -73,7 +77,6 @@ EditorWindow::EditorWindow(const QString & localFile, const QString & caption, Q
   QAction * prefs = act(tr("&Preferences..."), tr("Preferences"), "preferences-system");
   QAction * help = act(tr("&Help"), tr("Editor help"), "help-browser");
   saveAll->setEnabled(false);   // jedno okno edytora = jeden plik; "wszystkie" – później
-  prefs->setEnabled(false);
   help->setEnabled(false);
 
   connect(saveA, &QAction::triggered, this, [this] { save(); });
@@ -92,6 +95,18 @@ EditorWindow::EditorWindow(const QString & localFile, const QString & caption, Q
     else findNext(FLastFind, FLastCase, FLastWord, FLastDown);
   });
   connect(goTo, &QAction::triggered, this, &EditorWindow::goToLine);
+  connect(prefs, &QAction::triggered, this, [this] {
+    PreferencesDialog dlg(this, "EditorInternalSheet");
+    if (dlg.exec() == QDialog::Accepted)
+    {
+      FEdit->setLineWrapMode(config().EditorWordWrap ? QPlainTextEdit::WidgetWidth : QPlainTextEdit::NoWrap);
+      QFont f = config().EditorFontName.isEmpty() ? QFontDatabase::systemFont(QFontDatabase::FixedFont)
+                                                  : QFont(config().EditorFontName);
+      f.setPointSize(config().EditorFontSize);
+      FEdit->setFont(f);
+      FEdit->setTabStopDistance(FEdit->fontMetrics().horizontalAdvance(' ') * config().EditorTabSize);
+    }
+  });
   connect(FEdit, &QPlainTextEdit::undoAvailable, undo, &QAction::setEnabled);
   connect(FEdit, &QPlainTextEdit::redoAvailable, redo, &QAction::setEnabled);
   undo->setEnabled(false);

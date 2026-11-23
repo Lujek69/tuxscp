@@ -1,0 +1,83 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Konfiguracja programu (TConfiguration / TWinConfiguration / TGUIConfiguration)
+// zapisywana w ~/.config/LinuxSCP/WinSCP.ini w sekcjach i kluczach jak w WinSCP.
+#pragma once
+
+#include <QList>
+#include <QObject>
+#include <QPair>
+#include <QString>
+#include <QStringList>
+#include <atomic>
+
+// Plik INI z zachowaniem kolejności sekcji i kluczy (żeby zapis stron nie kasował ustawień i odwrotnie)
+class IniFile
+{
+public:
+  bool load(const QString & path);
+  bool save(const QString & path) const;
+
+  QString value(const QString & section, const QString & key, const QString & def = QString()) const;
+  void setValue(const QString & section, const QString & key, const QString & value);
+  QStringList sections() const;
+  void removeSection(const QString & section);
+  void removeSectionsWithPrefix(const QString & prefix);
+  QList<QPair<QString, QString>> keys(const QString & section) const;
+
+private:
+  struct Section { QString Name; QList<QPair<QString, QString>> Keys; };
+  Section * find(const QString & name);
+  const Section * find(const QString & name) const;
+  QList<Section> FSections;
+};
+
+class Configuration : public QObject
+{
+  Q_OBJECT
+public:
+  static Configuration & instance();
+  static QString iniPath();
+
+  void load();
+  bool save();
+
+  // [Configuration\Interface]
+  bool ConfirmOverwriting = true;
+  bool ConfirmDeleting = true;
+  bool ConfirmRecycling = true;
+  bool DeleteToRecycleBin = true;
+  bool ShowHiddenFiles = false;
+  int FormatSizeBytes = 1;          // fbNone = 0 (bajty), fbKilobytes = 1, fbShort = 2
+  bool RenameWholeName = false;
+  bool DefaultDirIsHome = true;
+  bool NaturalOrderNumericalSorting = true;
+  bool AlwaysSortDirectoriesByName = false;
+  bool FullRowSelect = false;
+  bool ShowLoginWhenNoSession = true;
+  bool AutoReadDirectoryAfterOp = true;
+  // [Configuration\Interface\Editor]
+  QString EditorFontName;           // pusta = systemowa czcionka o stałej szerokości
+  int EditorFontSize = 10;
+  bool EditorWordWrap = false;
+  int EditorTabSize = 8;
+  bool EditorWarnLargeFile = true;  // WarnOrLargeFileSize
+  int EditorLargeFileSize = 10 * 1024;   // KB
+  // [Configuration\Interface\QueueView]
+  int QueueViewShow = 1;            // qvShow = 0, qvHideWhenEmpty = 1, qvHide = 2
+  // [Configuration\Interface\CopyParam]
+  int ResumeSupport = 1;            // rsOn = 0, rsSmart = 1, rsOff = 2
+  qint64 ResumeThreshold = 100 * 1024;
+
+  qint64 resumeThresholdBytes() const;   // próg .filepart z uwzględnieniem ResumeSupport
+
+signals:
+  void changed();
+
+private:
+  Configuration() = default;
+};
+
+inline Configuration & config() { return Configuration::instance(); }
+
+// Próg plików tymczasowych .filepart czytany przez wątek SFTP (bez dostępu do całej konfiguracji)
+inline std::atomic<qint64> g_ResumeThreshold{100 * 1024};

@@ -33,6 +33,8 @@ public:
   void showLogin();
   void openSession(const SessionData & data);
   void closeSession();
+  void showPreferences(const QString & sheet = QString());
+  void applyConfiguration();
   void debugCopy(const QString & remoteName);   // dla zrzutów ekranu / testów
 
 signals:

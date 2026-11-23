@@ -1,0 +1,225 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "config.h"
+
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QSaveFile>
+#include <QStandardPaths>
+#include <QTextStream>
+#include <limits>
+
+bool IniFile::load(const QString & path)
+{
+  FSections.clear();
+  QFile f(path);
+  if (!f.open(QIODevice::ReadOnly | QIODevice::Text))
+    return false;
+  QTextStream in(&f);
+  Section * cur = nullptr;
+  while (!in.atEnd())
+  {
+    const QString line = in.readLine().trimmed();
+    if (line.isEmpty() || line.startsWith(';'))
+      continue;
+    if (line.startsWith('[') && line.endsWith(']'))
+    {
+      FSections.append({line.mid(1, line.size() - 2), {}});
+      cur = &FSections.last();
+      continue;
+    }
+    const int eq = line.indexOf('=');
+    if (cur && eq > 0)
+      cur->Keys.append({line.left(eq), line.mid(eq + 1)});
+  }
+  return true;
+}
+
+bool IniFile::save(const QString & path) const
+{
+  QDir().mkpath(QFileInfo(path).path());
+  QSaveFile f(path);
+  if (!f.open(QIODevice::WriteOnly | QIODevice::Text))
+    return false;
+  QTextStream out(&f);
+  for (const Section & s : FSections)
+  {
+    out << '[' << s.Name << "]\n";
+    for (const auto & k : s.Keys)
+      out << k.first << '=' << k.second << '\n';
+    out << '\n';
+  }
+  out.flush();
+  return f.commit();
+}
+
+IniFile::Section * IniFile::find(const QString & name)
+{
+  for (Section & s : FSections)
+    if (s.Name == name)
+      return &s;
+  return nullptr;
+}
+
+const IniFile::Section * IniFile::find(const QString & name) const
+{
+  for (const Section & s : FSections)
+    if (s.Name == name)
+      return &s;
+  return nullptr;
+}
+
+QString IniFile::value(const QString & section, const QString & key, const QString & def) const
+{
+  if (const Section * s = find(section))
+    for (const auto & k : s->Keys)
+      if (k.first == key)
+        return k.second;
+  return def;
+}
+
+void IniFile::setValue(const QString & section, const QString & key, const QString & value)
+{
+  Section * s = find(section);
+  if (!s)
+  {
+    FSections.append({section, {}});
+    s = &FSections.last();
+  }
+  for (auto & k : s->Keys)
+    if (k.first == key)
+    {
+      k.second = value;
+      return;
+    }
+  s->Keys.append({key, value});
+}
+
+QStringList IniFile::sections() const
+{
+  QStringList out;
+  for (const Section & s : FSections)
+    out << s.Name;
+  return out;
+}
+
+void IniFile::removeSection(const QString & section)
+{
+  FSections.removeIf([&](const Section & s) { return s.Name == section; });
+}
+
+void IniFile::removeSectionsWithPrefix(const QString & prefix)
+{
+  FSections.removeIf([&](const Section & s) { return s.Name.startsWith(prefix); });
+}
+
+QList<QPair<QString, QString>> IniFile::keys(const QString & section) const
+{
+  if (const Section * s = find(section))
+    return s->Keys;
+  return {};
+}
+
+// ---------------------------------------------------------------------------
+Configuration & Configuration::instance()
+{
+  static Configuration c;
+  return c;
+}
+
+QString Configuration::iniPath()
+{
+  return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/LinuxSCP/WinSCP.ini";
+}
+
+namespace {
+const QString Interface = "Configuration\\Interface";
+const QString Editor = "Configuration\\Interface\\Editor";
+const QString QueueView = "Configuration\\Interface\\QueueView";
+const QString CopyParam = "Configuration\\Interface\\CopyParam";
+
+// WinSCP zapisuje bool jako 0/1
+bool b(const IniFile & ini, const QString & sec, const QString & key, bool def)
+{
+  return ini.value(sec, key, def ? "1" : "0") != "0";
+}
+int n(const IniFile & ini, const QString & sec, const QString & key, int def)
+{
+  bool ok = false;
+  const int v = ini.value(sec, key).toInt(&ok);
+  return ok ? v : def;
+}
+} // namespace
+
+void Configuration::load()
+{
+  IniFile ini;
+  ini.load(iniPath());
+  ConfirmOverwriting = b(ini, Interface, "ConfirmOverwriting", true);
+  ConfirmDeleting = b(ini, Interface, "ConfirmDeleting", true);
+  ConfirmRecycling = b(ini, Interface, "ConfirmRecycling", true);
+  DeleteToRecycleBin = b(ini, Interface, "DeleteToRecycleBin", true);
+  ShowHiddenFiles = b(ini, Interface, "ShowHiddenFiles", false);
+  FormatSizeBytes = n(ini, Interface, "FormatSizeBytes", 1);
+  RenameWholeName = b(ini, Interface, "RenameWholeName", false);
+  DefaultDirIsHome = b(ini, Interface, "DefaultDirIsHome", true);
+  NaturalOrderNumericalSorting = b(ini, Interface, "NaturalOrderNumericalSorting", true);
+  AlwaysSortDirectoriesByName = b(ini, Interface, "AlwaysSortDirectoriesByName", false);
+  FullRowSelect = b(ini, Interface, "FullRowSelect", false);
+  ShowLoginWhenNoSession = b(ini, Interface, "ShowLoginWhenNoSession", true);
+  AutoReadDirectoryAfterOp = b(ini, Interface, "AutoReadDirectoryAfterOp", true);
+  EditorFontName = ini.value(Editor, "FontName2");
+  EditorFontSize = n(ini, Editor, "FontSize", 10);
+  EditorWordWrap = b(ini, Editor, "WordWrap", false);
+  EditorTabSize = n(ini, Editor, "TabSize", 8);
+  EditorWarnLargeFile = b(ini, Editor, "WarnOrLargeFileSize", true);
+  EditorLargeFileSize = n(ini, Editor, "LargeFileSize", 10 * 1024);
+  QueueViewShow = n(ini, QueueView, "Show", 1);
+  ResumeSupport = n(ini, CopyParam, "ResumeSupport", 1);
+  ResumeThreshold = ini.value(CopyParam, "ResumeThreshold", "102400").toLongLong();
+  g_ResumeThreshold = resumeThresholdBytes();
+}
+
+bool Configuration::save()
+{
+  IniFile ini;
+  ini.load(iniPath());   // zachowaj strony i nieznane klucze
+  auto sb = [&](const QString & sec, const char * key, bool v) { ini.setValue(sec, key, v ? "1" : "0"); };
+  auto sn = [&](const QString & sec, const char * key, qint64 v) { ini.setValue(sec, key, QString::number(v)); };
+  sb(Interface, "ConfirmOverwriting", ConfirmOverwriting);
+  sb(Interface, "ConfirmDeleting", ConfirmDeleting);
+  sb(Interface, "ConfirmRecycling", ConfirmRecycling);
+  sb(Interface, "DeleteToRecycleBin", DeleteToRecycleBin);
+  sb(Interface, "ShowHiddenFiles", ShowHiddenFiles);
+  sn(Interface, "FormatSizeBytes", FormatSizeBytes);
+  sb(Interface, "RenameWholeName", RenameWholeName);
+  sb(Interface, "DefaultDirIsHome", DefaultDirIsHome);
+  sb(Interface, "NaturalOrderNumericalSorting", NaturalOrderNumericalSorting);
+  sb(Interface, "AlwaysSortDirectoriesByName", AlwaysSortDirectoriesByName);
+  sb(Interface, "FullRowSelect", FullRowSelect);
+  sb(Interface, "ShowLoginWhenNoSession", ShowLoginWhenNoSession);
+  sb(Interface, "AutoReadDirectoryAfterOp", AutoReadDirectoryAfterOp);
+  ini.setValue(Editor, "FontName2", EditorFontName);
+  sn(Editor, "FontSize", EditorFontSize);
+  sb(Editor, "WordWrap", EditorWordWrap);
+  sn(Editor, "TabSize", EditorTabSize);
+  sb(Editor, "WarnOrLargeFileSize", EditorWarnLargeFile);
+  sn(Editor, "LargeFileSize", EditorLargeFileSize);
+  sn(QueueView, "Show", QueueViewShow);
+  sn(CopyParam, "ResumeSupport", ResumeSupport);
+  sn(CopyParam, "ResumeThreshold", ResumeThreshold);
+  g_ResumeThreshold = resumeThresholdBytes();
+  const bool ok = ini.save(iniPath());
+  emit changed();
+  return ok;
+}
+
+qint64 Configuration::resumeThresholdBytes() const
+{
+  switch (ResumeSupport)
+  {
+    case 0: return -1;                      // rsOn: wszystkie pliki przez .filepart
+    case 2: return std::numeric_limits<qint64>::max();   // rsOff
+    default: return ResumeThreshold;
+  }
+}

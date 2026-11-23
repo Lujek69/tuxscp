@@ -70,8 +70,23 @@ Skrypt można uruchamiać wielokrotnie – `~/dane` jest odtwarzany od zera.
   skok do wiersza, kodowanie, zachowane BOM i CRLF) albo w aplikacji
   skojarzonej (menu „Edit ▾”); pliki z serwera są pobierane do
   `~/.cache/LinuxSCP/edit` i odsyłane po każdym zapisie. Shift+F4 – nowy plik.
-- Do zrobienia: okno Preferences, SCP/FTP/WebDAV/S3, synchronizacja,
+- Okno Preferences zbudowane w całości z `Preferences.dfm` (wszystkie 24 strony,
+  drzewo nawigacji z `Items.NodeData`). Działające opcje: potwierdzenia,
+  ukryte pliki (też Ctrl+Alt+H), format rozmiarów, sortowanie, zaznaczanie
+  całego wiersza, zmiana nazwy, kosz, odświeżanie po operacji, edytor
+  wbudowany (czcionka, tabulator, zawijanie, duże pliki), widok kolejki,
+  pliki tymczasowe `.filepart`. Pozostałe kontrolki są widoczne, ale wyłączone.
+- Konfiguracja w `~/.config/LinuxSCP/WinSCP.ini` w sekcjach i kluczach WinSCP.
+- `tools/gen_form.py` + `DfmForm`: dowolne okno `.dfm` → okno Qt
+  (pozycje, kotwice, wyrównania, strony, drzewa, listy).
+- Do zrobienia: SCP/FTP/WebDAV/S3, synchronizacja, pozostałe okna z `.dfm`,
   docelowo przeniesiony rdzeń WinSCP.
+
+Test konfiguracji (bez serwera; nie rusza prawdziwych ustawień):
+
+```bash
+XDG_CONFIG_HOME=$(mktemp -d) ./mainwindow/build/config_test
+```
 
 Test integracyjny przesyłania (na serwerze z `testenv/vm-setup.sh`):
 

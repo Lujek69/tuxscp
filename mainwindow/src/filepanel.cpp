@@ -2,6 +2,7 @@
 #include "filepanel.h"
 #include "filesystem.h"
 #include "opdialogs.h"
+#include "config.h"
 #include "uidef.h"
 #include "winlook.h"
 
@@ -109,6 +110,14 @@ class RenameDelegate : public QStyledItemDelegate
 {
 public:
   using QStyledItemDelegate::QStyledItemDelegate;
+  // FullRowSelect = false (domyślnie w WinSCP): zaznaczenie podświetla tylko kolumnę nazwy
+  void paint(QPainter * painter, const QStyleOptionViewItem & option, const QModelIndex & index) const override
+  {
+    QStyleOptionViewItem opt(option);
+    if (!config().FullRowSelect && index.column() > 0)
+      opt.state &= ~QStyle::State_Selected;
+    QStyledItemDelegate::paint(painter, opt, index);
+  }
   void setEditorData(QWidget * editor, const QModelIndex & index) const override
   {
     QStyledItemDelegate::setEditorData(editor, index);
@@ -117,7 +126,7 @@ public:
       // Qt zaznacza cały tekst po otwarciu edytora – ustaw zaznaczenie po nim
       QTimer::singleShot(0, e, [e] {
         const QString n = e->text();
-        const int dot = n.lastIndexOf('.');
+        const int dot = config().RenameWholeName ? -1 : int(n.lastIndexOf('.'));   // RenameWholeName
         e->setSelection(0, dot > 0 ? dot : int(n.size()));
       });
     }
@@ -223,6 +232,7 @@ FilePanel::FilePanel(Side side, UiDef * ui, QWidget * parent)
   setCentralWidget(central);
   connectActions();
   applyColumnWidths();
+  FModel->setShowHidden(config().ShowHiddenFiles);
 }
 
 void FilePanel::applyColumnWidths()
@@ -495,8 +505,9 @@ bool FilePanel::eventFilter(QObject * o, QEvent * e)
   }
   if (o == FStatusHidden && e->type() == QEvent::MouseButtonPress)
   {
-    FModel->setShowHidden(true);
-    updateStatus();
+    // Kliknięcie "N hidden" włącza ShowHiddenFiles (jak Ctrl+Alt+H w WinSCP) dla obu paneli
+    config().ShowHiddenFiles = true;
+    config().save();
   }
   return QMainWindow::eventFilter(o, e);
 }
@@ -527,7 +538,8 @@ void FilePanel::onOperationFinished(int id, const QString & error)
   const QString focus = FOperations.take(id);
   if (!error.isEmpty())
     QMessageBox::critical(this, tr("Error"), error);
-  navigate(FModel->path(), false, focus);
+  if (config().AutoReadDirectoryAfterOp || (FFs && FFs->isLocal()))
+    navigate(FModel->path(), false, focus);
 }
 
 void FilePanel::deleteSelected()
@@ -543,10 +555,14 @@ void FilePanel::deleteSelected()
   else
     text = names.size() == 1 ? tr("Are you sure you want to delete file '%1'?").arg(names.first())
                              : tr("Are you sure you want to delete %1 selected files?").arg(names.size());
-  QMessageBox box(QMessageBox::Question, tr("Confirm"), text, QMessageBox::Ok | QMessageBox::Cancel, this);
-  box.setDefaultButton(QMessageBox::Ok);
-  if (box.exec() != QMessageBox::Ok)
-    return;
+  // ConfirmRecycling / ConfirmDeleting
+  if (FFs->usesTrash() ? config().ConfirmRecycling : config().ConfirmDeleting)
+  {
+    QMessageBox box(QMessageBox::Question, tr("Confirm"), text, QMessageBox::Ok | QMessageBox::Cancel, this);
+    box.setDefaultButton(QMessageBox::Ok);
+    if (box.exec() != QMessageBox::Ok)
+      return;
+  }
   // Po usunięciu zaznacz następny element za ostatnim usuniętym
   QString focus;
   const int last = FModel->rowOf(names.last());
@@ -695,4 +711,15 @@ bool FilePanel::handleDrag(QEvent * e)
   // Transfer (okno Copy) uruchamiamy po zakończeniu przeciągania, nie w trakcie obsługi upuszczenia
   QTimer::singleShot(0, this, [=, this] { emit filesDropped(this, side, sources, target, move); });
   return true;
+}
+
+// Po zmianie Preferences: ukryte pliki, formatowanie rozmiarów, sortowanie, zaznaczenie
+void FilePanel::applyConfiguration()
+{
+  if (FModel->showHidden() != config().ShowHiddenFiles)
+    FModel->setShowHidden(config().ShowHiddenFiles);
+  else
+    FModel->setShowHidden(config().ShowHiddenFiles);   // przebuduj (sortowanie/format)
+  FView->viewport()->update();
+  updateStatus();
 }

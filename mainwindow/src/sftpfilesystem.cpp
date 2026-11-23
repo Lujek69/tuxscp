@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "sftpfilesystem.h"
+#include "config.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -435,7 +436,6 @@ void SftpWorker::list(const QString & path)
 // Przesyłanie plików. Zachowanie jak domyślne TCopyParamType w WinSCP:
 // tryb binarny, zachowanie czasu modyfikacji, pliki > 100 KB przez "<nazwa>.filepart"
 // (ResumeSupport = rsSmart, ResumeThreshold = 100 KB), potem zmiana nazwy.
-static constexpr qint64 ResumeThreshold = 100 * 1024;
 static constexpr int PipelineDepth = 16;   // równoległe żądania SFTP (wydajność na łączach z opóźnieniem)
 
 QString SftpWorker::sftpErrorText(const QString & what, const QString & path)
@@ -585,7 +585,7 @@ SftpWorker::Result SftpWorker::uploadFile(const PlanItem & item, QString & error
     error = tr("Cannot open file '%1'.").arg(item.Src) + "\n\n" + in.errorString();
     return Failed;
   }
-  const QString tmpName = item.Size > ResumeThreshold ? item.Dst + ".filepart" : item.Dst;
+  const QString tmpName = item.Size > g_ResumeThreshold.load() ? item.Dst + ".filepart" : item.Dst;
   const QByteArray tmp = tmpName.toUtf8();
   sftp_file f = sftp_open(FSftp, tmp.constData(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
   if (!f)
@@ -682,7 +682,7 @@ SftpWorker::Result SftpWorker::downloadFile(const PlanItem & item, QString & err
     error = sftpErrorText(tr("Cannot open file '%1'."), item.Src);
     return Failed;
   }
-  const QString tmpName = item.Size > ResumeThreshold ? item.Dst + ".filepart" : item.Dst;
+  const QString tmpName = item.Size > g_ResumeThreshold.load() ? item.Dst + ".filepart" : item.Dst;
   QFile out(tmpName);
   if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate))
   {
