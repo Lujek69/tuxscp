@@ -20,12 +20,31 @@ public:
   // Asynchronicznie: wynik przychodzi sygnałem listed() albo failed()
   virtual void list(const QString & path) = 0;
 
+  // Operacje na plikach – asynchronicznie, wynik sygnałem operationFinished(id, błąd)
+  virtual int remove(const QStringList & paths) = 0;
+  virtual int rename(const QString & from, const QString & to) = 0;
+  virtual int createDirectory(const QString & path, int mode) = 0;      // mode < 0 = domyślne
+  // chmod: bity z setBits ustawiane, z clearBits czyszczone (stan "szary" = bez zmian)
+  virtual int changeMode(const QStringList & paths, quint32 setBits, quint32 clearBits, bool recursive,
+                         bool addXToDirectories) = 0;
+  // Rozmiar katalogów (przycisk "Calculate" w Properties) – wynik sygnałem sizeCalculated
+  virtual int calculateSize(const QStringList & paths) = 0;
+  virtual bool usesTrash() const { return false; }
+
   static QString parentOf(const QString & path);
   static QString join(const QString & dir, const QString & name);
 
 signals:
   void listed(const QString & path, const QVector<DirEntry> & entries);
   void failed(const QString & path, const QString & message);
+  void operationFinished(int id, const QString & error);
+  void sizeCalculated(int id, qint64 bytes, int files, int directories);
+
+protected:
+  int nextOperationId() { return FNextOp++; }
+
+private:
+  int FNextOp = 1;
 };
 
 class LocalFileSystem : public FileSystem
@@ -36,4 +55,14 @@ public:
   bool isLocal() const override { return true; }
   QString homeDirectory() const override;
   void list(const QString & path) override;
+  int remove(const QStringList & paths) override;
+  int rename(const QString & from, const QString & to) override;
+  int createDirectory(const QString & path, int mode) override;
+  int changeMode(const QStringList & paths, quint32 setBits, quint32 clearBits, bool recursive,
+                 bool addXToDirectories) override;
+  int calculateSize(const QStringList & paths) override;
+  bool usesTrash() const override { return true; }   // DeleteToRecycleBin = true
+
+private:
+  int finish(const QString & error);   // emituje operationFinished asynchronicznie
 };

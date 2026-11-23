@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "filepanel.h"
 #include "filesystem.h"
+#include "opdialogs.h"
 #include "uidef.h"
 #include "winlook.h"
 
@@ -16,9 +17,11 @@
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
+#include <QStyledItemDelegate>
 #include <QMessageBox>
 #include <QPainter>
 #include <QToolBar>
+#include <QTimer>
 #include <QTreeView>
 #include <QVBoxLayout>
 
@@ -39,6 +42,27 @@ void PathLabel::paintEvent(QPaintEvent *)
   p.drawText(r, Qt::AlignVCenter | Qt::AlignLeft,
              fontMetrics().elidedText(FPath, Qt::ElideMiddle, r.width()));
 }
+
+// ---------------------------------------------------------------------------
+// Edycja nazwy w miejscu: jak w WinSCP/Eksploratorze zaznacza nazwę bez rozszerzenia
+class RenameDelegate : public QStyledItemDelegate
+{
+public:
+  using QStyledItemDelegate::QStyledItemDelegate;
+  void setEditorData(QWidget * editor, const QModelIndex & index) const override
+  {
+    QStyledItemDelegate::setEditorData(editor, index);
+    if (auto * e = qobject_cast<QLineEdit *>(editor))
+    {
+      // Qt zaznacza cały tekst po otwarciu edytora – ustaw zaznaczenie po nim
+      QTimer::singleShot(0, e, [e] {
+        const QString n = e->text();
+        const int dot = n.lastIndexOf('.');
+        e->setSelection(0, dot > 0 ? dot : int(n.size()));
+      });
+    }
+  }
+};
 
 // ---------------------------------------------------------------------------
 FilePanel::FilePanel(Side side, UiDef * ui, QWidget * parent)
@@ -104,6 +128,11 @@ FilePanel::FilePanel(Side side, UiDef * ui, QWidget * parent)
     "  padding: 2px 5px; height: 21px; }"
     "QHeaderView::section:hover { background: #d9ebf9; }");
   FView->installEventFilter(this);
+  FView->setItemDelegate(new RenameDelegate(FView));
+  connect(FModel, &DirModel::renameRequested, this, [this](const QString & from, const QString & to) {
+    if (FFs)
+      runOperation(FFs->rename(FileSystem::join(FModel->path(), from), FileSystem::join(FModel->path(), to)), to);
+  });
   v->addWidget(FView, 1);
   connect(FView, &QTreeView::activated, this, [this] { openCurrent(); });
   connect(FView->selectionModel(), &QItemSelectionModel::selectionChanged, this, &FilePanel::updateStatus);
@@ -173,6 +202,8 @@ void FilePanel::setFileSystem(FileSystem * fs, const QString & startPath)
     return;
   connect(fs, &FileSystem::listed, this, &FilePanel::onListed);
   connect(fs, &FileSystem::failed, this, &FilePanel::onFailed);
+  connect(fs, &FileSystem::operationFinished, this, &FilePanel::onOperationFinished);
+  FOperations.clear();
   navigate(startPath.isEmpty() ? fs->homeDirectory() : startPath, false);
 }
 
@@ -399,4 +430,96 @@ bool FilePanel::eventFilter(QObject * o, QEvent * e)
     updateStatus();
   }
   return QMainWindow::eventFilter(o, e);
+}
+
+QList<DirEntry> FilePanel::selectedEntries() const
+{
+  QList<DirEntry> out;
+  const QStringList names = selectedNames();
+  for (const QString & n : names)
+  {
+    const int r = FModel->rowOf(n);
+    if (r >= 0)
+      out << FModel->entry(r);
+  }
+  return out;
+}
+
+// Po operacji: komunikat błędu (jeśli był) i odświeżenie z zaznaczeniem pliku
+void FilePanel::runOperation(int id, const QString & focusName)
+{
+  FOperations.insert(id, focusName);
+}
+
+void FilePanel::onOperationFinished(int id, const QString & error)
+{
+  if (!FOperations.contains(id))
+    return;
+  const QString focus = FOperations.take(id);
+  if (!error.isEmpty())
+    QMessageBox::critical(this, tr("Error"), error);
+  navigate(FModel->path(), false, focus);
+}
+
+void FilePanel::deleteSelected()
+{
+  const QStringList names = selectedNames();
+  if (!FFs || names.isEmpty())
+    return;
+  // CONFIRM_DELETE_FILE(S) / CONFIRM_RECYCLE_FILE(S)
+  QString text;
+  if (FFs->usesTrash())
+    text = names.size() == 1 ? tr("Are you sure you want to move file '%1' to trash?").arg(names.first())
+                             : tr("Are you sure you want to move %1 selected files to trash?").arg(names.size());
+  else
+    text = names.size() == 1 ? tr("Are you sure you want to delete file '%1'?").arg(names.first())
+                             : tr("Are you sure you want to delete %1 selected files?").arg(names.size());
+  QMessageBox box(QMessageBox::Question, tr("Confirm"), text, QMessageBox::Ok | QMessageBox::Cancel, this);
+  box.setDefaultButton(QMessageBox::Ok);
+  if (box.exec() != QMessageBox::Ok)
+    return;
+  // Po usunięciu zaznacz następny element za ostatnim usuniętym
+  QString focus;
+  const int last = FModel->rowOf(names.last());
+  for (int r = last + 1; r < FModel->rowCount() && focus.isEmpty(); ++r)
+    if (!names.contains(FModel->entry(r).Name))
+      focus = FModel->entry(r).Name;
+  QStringList paths;
+  for (const QString & n : names)
+    paths << FileSystem::join(FModel->path(), n);
+  runOperation(FFs->remove(paths), focus);
+}
+
+void FilePanel::renameCurrent()
+{
+  const QModelIndex i = FView->currentIndex();
+  if (!i.isValid() || FModel->entry(i.row()).IsParent)
+    return;
+  FView->edit(FModel->index(i.row(), 0));
+}
+
+void FilePanel::createDirectory()
+{
+  if (!FFs)
+    return;
+  CreateDirectoryDialog dlg(!FFs->isLocal(), this);
+  if (dlg.exec() != QDialog::Accepted)
+    return;
+  runOperation(FFs->createDirectory(FileSystem::join(FModel->path(), dlg.name()), dlg.mode()), dlg.name());
+}
+
+void FilePanel::showProperties()
+{
+  const QList<DirEntry> entries = selectedEntries();
+  if (!FFs || entries.isEmpty())
+    return;
+  PropertiesDialog dlg(FFs, FModel->path(), entries, this);
+  if (dlg.exec() != QDialog::Accepted || !dlg.isChanged())
+    return;
+  QStringList paths;
+  for (const DirEntry & e : entries)
+    paths << FileSystem::join(FModel->path(), e.Name);
+  const QModelIndex cur = FView->currentIndex();
+  runOperation(FFs->changeMode(paths, dlg.setBits(), dlg.clearBits(), dlg.recursive(), dlg.addXToDirectories()),
+               cur.isValid() ? FModel->entry(cur.row()).Name : QString());
 }

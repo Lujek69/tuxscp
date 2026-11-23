@@ -178,6 +178,8 @@ QVariant DirModel::data(const QModelIndex & index, int role) const
     return QColor(0x6d, 0x6d, 0x6d);  // ukryte pliki wyszarzone jak w WinSCP
   if (role == Qt::ToolTipRole && col == Name && e.IsLink)
     return QString("%1 → %2").arg(e.Name, e.LinkTarget);
+  if (role == Qt::EditRole && col == Name)
+    return e.Name;
   if (role != Qt::DisplayRole)
     return {};
 
@@ -199,6 +201,25 @@ QVariant DirModel::data(const QModelIndex & index, int role) const
     case Attr: return QString();
   }
   return {};
+}
+
+Qt::ItemFlags DirModel::flags(const QModelIndex & index) const
+{
+  Qt::ItemFlags f = QAbstractTableModel::flags(index);
+  if (index.isValid() && FColumns[index.column()] == Name && !FEntries[index.row()].IsParent)
+    f |= Qt::ItemIsEditable;
+  return f;
+}
+
+bool DirModel::setData(const QModelIndex & index, const QVariant & value, int role)
+{
+  if (role != Qt::EditRole || !index.isValid() || FColumns[index.column()] != Name)
+    return false;
+  const QString newName = value.toString().trimmed();
+  const QString oldName = FEntries[index.row()].Name;
+  if (!newName.isEmpty() && newName != oldName && !newName.contains('/'))
+    emit renameRequested(oldName, newName);
+  return false;   // lista odświeży się po udanej zmianie nazwy
 }
 
 QVariant DirModel::headerData(int section, Qt::Orientation o, int role) const

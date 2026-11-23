@@ -6,6 +6,7 @@
 #include "dirmodel.h"
 
 #include <QMainWindow>
+#include <QHash>
 #include <QStringList>
 
 class QComboBox;
@@ -53,6 +54,13 @@ public:
   void refresh();
   // Zaznaczone pliki, a bez zaznaczenia – plik pod kursorem (jak TCustomDirView); bez ".."
   QStringList selectedNames() const;
+  QList<DirEntry> selectedEntries() const;
+
+  // Operacje na plikach (Current*/Local*/Remote* akcje z WinSCP)
+  void deleteSelected();
+  void renameCurrent();
+  void createDirectory();
+  void showProperties();
 
 signals:
   void activated(FilePanel * panel);
@@ -69,6 +77,8 @@ private:
   void onListed(const QString & path, const QVector<DirEntry> & entries);
   void onFailed(const QString & path, const QString & message);
   void updatePathCombo();
+  void runOperation(int id, const QString & focusName);
+  void onOperationFinished(int id, const QString & error);
   void updateStatus();
   void applyColumnWidths();
   QString prefix() const { return FSide == Local ? "Local" : "Remote"; }
@@ -79,6 +89,7 @@ private:
   UiDef * FUi;
   FileSystem * FFs = nullptr;
   Pending FPending;
+  QHash<int, QString> FOperations;   // id operacji -> nazwa do zaznaczenia po odświeżeniu
   bool FActive = false;
   DirModel * FModel;
   QTreeView * FView;

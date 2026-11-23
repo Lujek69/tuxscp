@@ -18,6 +18,7 @@ struct DirEntry
   bool IsHidden = false;
   bool IsLink = false;
   qint64 Size = 0;
+  quint32 Mode = 0;          // bity uprawnień POSIX (07777)
   QDateTime Modified;
   QString Type;
   QString Rights;
@@ -55,8 +56,15 @@ public:
   int columnCount(const QModelIndex & = {}) const override { return FColumns.size(); }
   QVariant data(const QModelIndex & index, int role) const override;
   QVariant headerData(int section, Qt::Orientation o, int role) const override;
+  Qt::ItemFlags flags(const QModelIndex & index) const override;
+  bool setData(const QModelIndex & index, const QVariant & value, int role) override;
   void sort(int column, Qt::SortOrder order) override;
 
+signals:
+  // Zmiana nazwy w miejscu (F2) – model nie zmienia nazwy sam, robi to FileSystem
+  void renameRequested(const QString & oldName, const QString & newName);
+
+public:
   static QString formatBytes(qint64 bytes);       // FormatBytes(fbShort)
   static QString formatKilobytes(qint64 bytes);   // FormatBytes(fbKilobytes)
   static QString rightsFromQt(QFile::Permissions p);

@@ -254,6 +254,33 @@ void MainWindow::connectActions()
     on(a, [this] { copyFiles(FLocal); });
   for (const char * a : {"RemoteCopyAction", "RemoteCopyNonQueueAction", "RemoteCopyQueueAction"})
     on(a, [this] { copyFiles(FRemote); });
+  // Operacje: Local*/Remote* działają na swoim panelu, Current* na aktywnym
+  struct Op { const char * local; const char * remote; const char * current; void (FilePanel::*fn)(); };
+  const Op ops[] = {
+    {"LocalDeleteAction2", "RemoteDeleteAction2", "CurrentDeleteAction", &FilePanel::deleteSelected},
+    {"LocalRenameAction2", "RemoteRenameAction2", "CurrentRenameAction", &FilePanel::renameCurrent},
+    {"LocalCreateDirAction3", "RemoteCreateDirAction3", "CurrentCreateDirAction", &FilePanel::createDirectory},
+    {"LocalPropertiesAction2", "RemotePropertiesAction2", "CurrentPropertiesAction", &FilePanel::showProperties},
+  };
+  for (const Op & o : ops)
+  {
+    on(o.local, [this, fn = o.fn] { (FLocal->*fn)(); });
+    on(o.remote, [this, fn = o.fn] { (FRemote->*fn)(); });
+    on(o.current, [this, fn = o.fn] { if (FActive) (FActive->*fn)(); });
+  }
+  on("NewDirAction", [this] { if (FActive) FActive->createDirectory(); });
+  // Skróty trybu Commander (TNonVisualDataModule::CommanderShortcuts) – na akcjach Current*,
+  // żeby nie dublować ich z Local*/Remote* (dwa takie same skróty Qt uznałby za niejednoznaczne)
+  auto keys = [this](const char * name, std::initializer_list<QKeySequence> k) {
+    if (QAction * a = FUi->action(name)) a->setShortcuts(QList<QKeySequence>(k));
+  };
+  keys("CurrentRenameAction", {Qt::Key_F2});
+  keys("CurrentCreateDirAction", {Qt::Key_F7});
+  keys("CurrentDeleteAction", {Qt::Key_F8, Qt::Key_Delete});
+  keys("CurrentPropertiesAction", {Qt::Key_F9});
+  keys("CloseApplicationAction2", {Qt::Key_F10});
+  keys("NewTabAction", {QKeySequence(Qt::CTRL | Qt::Key_T)});
+
   // Commander: F5 = kopiuj z aktywnego panelu do drugiego
   auto * f5 = new QShortcut(QKeySequence(Qt::Key_F5), this);
   connect(f5, &QShortcut::activated, this, [this] { copyFiles(FActive); });
@@ -478,12 +505,18 @@ void MainWindow::updateQueueRow(int id)
   }
 }
 
-void MainWindow::debugCopy(const QString & remoteName)
+// "nazwa" albo "operacja:nazwa" (copy, properties, mkdir, rename, delete) – dla zrzutów i testów
+void MainWindow::debugCopy(const QString & spec)
 {
-  const int row = FRemote->model()->rowOf(remoteName);
-  if (row < 0)
-    return;
-  FRemote->view()->setCurrentIndex(FRemote->model()->index(row, 0));
+  const QString op = spec.contains(':') ? spec.section(':', 0, 0) : QString("copy");
+  const QString name = spec.contains(':') ? spec.section(':', 1) : spec;
+  const int row = FRemote->model()->rowOf(name);
+  if (row >= 0)
+    FRemote->view()->setCurrentIndex(FRemote->model()->index(row, 0));
   FRemote->view()->setFocus();
-  copyFiles(FRemote);
+  if (op == "copy") copyFiles(FRemote);
+  else if (op == "properties") FRemote->showProperties();
+  else if (op == "mkdir") FRemote->createDirectory();
+  else if (op == "rename") FRemote->renameCurrent();
+  else if (op == "delete") FRemote->deleteSelected();
 }

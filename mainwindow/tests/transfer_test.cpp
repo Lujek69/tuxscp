@@ -169,6 +169,54 @@ int main(int argc, char ** argv)
   const bool r = runItem(q, false, {data + "/brak_dostepu"}, tmp3.path(), &error);
   CHECK(!r && error.contains("skipped"), "błąd zgłoszony i pominięty: " + error.section('\n', 0, 0));
 
+  std::printf("6. Operacje na plikach (SFTP)\n");
+  {
+    SftpFileSystem fs(nullptr);
+    QEventLoop loop;
+    QObject::connect(&fs, &SftpFileSystem::opened, &loop, &QEventLoop::quit);
+    fs.open(s);
+    loop.exec();
+    auto wait = [&](int id) {
+      QString err;
+      QEventLoop l;
+      QObject::connect(&fs, &FileSystem::operationFinished, &l, [&](int i, const QString & e) {
+        if (i == id) { err = e; l.quit(); }
+      });
+      l.exec();
+      return err;
+    };
+    auto remote = [&](const QString & cmd) {
+      QProcess pr;
+      pr.start("ssh", {"-i", s.PublicKeyFile, "-o", "BatchMode=yes", sshHost, cmd});
+      pr.waitForFinished(30000);
+      return QString::fromUtf8(pr.readAllStandardOutput()).trimmed();
+    };
+    const QString base = remoteUpload + "/ops";
+    CHECK(wait(fs.createDirectory(base, -1)).isEmpty(), "Create folder");
+    CHECK(wait(fs.createDirectory(base + "/Nowy katalog ąę", 0750)).isEmpty(), "Create folder z uprawnieniami 0750");
+    CHECK(remote(QString("stat -c %a '%1/Nowy katalog ąę'").arg(base)) == "750", "uprawnienia 750 na serwerze");
+    CHECK(!wait(fs.createDirectory(base + "/Nowy katalog ąę", -1)).isEmpty(), "błąd przy istniejącym katalogu");
+    remote(QString("printf abc > '%1/plik.txt'; mkdir -p '%1/drzewo/a/b'; touch '%1/drzewo/a/b/x'").arg(base));
+    CHECK(wait(fs.rename(base + "/plik.txt", base + "/zmieniony ż.txt")).isEmpty(), "Rename");
+    CHECK(remote(QString("cat '%1/zmieniony ż.txt'").arg(base)) == "abc", "plik po zmianie nazwy");
+    CHECK(!wait(fs.rename(base + "/zmieniony ż.txt", base + "/drzewo")).isEmpty(), "Rename na istniejącą nazwę = błąd");
+    CHECK(wait(fs.changeMode({base + "/drzewo"}, 0600, 0077, true, false)).isEmpty(), "chmod rekurencyjny");
+    CHECK(remote(QString("stat -c %a '%1/drzewo' '%1/drzewo/a/b/x'").arg(base)).split('\n').join(' ') == "700 600",
+          "chmod: katalog 700, plik 600 (bity x pliku bez zmian)");
+    {
+      qint64 bytes = -1; int files = 0, dirs = 0;
+      QEventLoop l;
+      const int id = fs.calculateSize({base});
+      QObject::connect(&fs, &FileSystem::sizeCalculated, &l, [&](int i, qint64 b, int f, int d) {
+        if (i == id) { bytes = b; files = f; dirs = d; l.quit(); }
+      });
+      l.exec();
+      CHECK(bytes == 3 && files == 2 && dirs == 5, QString("Calculate: %1 B, %2 pliki, %3 katalogi").arg(bytes).arg(files).arg(dirs));
+    }
+    CHECK(wait(fs.remove({base})).isEmpty(), "Delete rekurencyjny");
+    CHECK(remote(QString("test -e '%1' && echo jest || echo brak").arg(base)) == "brak", "katalog usunięty z serwera");
+  }
+
   QProcess::execute("ssh", {"-i", s.PublicKeyFile, "-o", "BatchMode=yes", sshHost,
                             QString("rm -rf '%1'").arg(remoteUpload)});
   std::printf("\n%s (%d błędów)\n", failures ? "NIEUDANE" : "WSZYSTKO OK", failures);

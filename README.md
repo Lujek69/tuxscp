@@ -57,8 +57,12 @@ Skrypt można uruchamiać wielokrotnie – `~/dane` jest odtwarzany od zera.
   połączeniu: okno Copy z `Copy.dfm`, transfer w tle lub z oknem postępu,
   pliki tymczasowe `.filepart`, zachowanie czasu modyfikacji, pytanie
   o nadpisanie, przerwanie, Retry/Skip przy błędach.
-- Do zrobienia: operacje na plikach (usuwanie, zmiana nazwy, uprawnienia),
-  przeciąganie myszą, SCP/FTP/WebDAV/S3, docelowo przeniesiony rdzeń WinSCP.
+- Operacje na plikach w obu panelach, ze skrótami trybu Commander:
+  Delete (F8/Del, lokalnie do kosza), Rename w miejscu (F2), Create folder (F7,
+  zdalnie z uprawnieniami), Properties (F9: uprawnienia jak w `Rights.dfm`,
+  rekurencyjnie, wiele plików naraz, liczenie rozmiaru katalogów).
+- Do zrobienia: przeciąganie myszą, Move (F6), edycja plików (F4),
+  SCP/FTP/WebDAV/S3, docelowo przeniesiony rdzeń WinSCP.
 
 Test integracyjny przesyłania (na serwerze z `testenv/vm-setup.sh`):
 

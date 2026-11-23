@@ -52,6 +52,12 @@ public:
   bool isLocal() const override { return false; }
   QString homeDirectory() const override { return FHome; }
   void list(const QString & path) override;
+  int remove(const QStringList & paths) override;
+  int rename(const QString & from, const QString & to) override;
+  int createDirectory(const QString & path, int mode) override;
+  int changeMode(const QStringList & paths, quint32 setBits, quint32 clearBits, bool recursive,
+                 bool addXToDirectories) override;
+  int calculateSize(const QStringList & paths) override;
 
   const SessionData & session() const { return FSession; }
   QString protocolName() const { return FProtocolName; }

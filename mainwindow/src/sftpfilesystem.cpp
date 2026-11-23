@@ -13,6 +13,7 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <atomic>
+#include <functional>
 #include <deque>
 #include <fcntl.h>
 #include <sys/time.h>
@@ -38,6 +39,11 @@ public slots:
   void list(const QString & path);
   void close() { doClose(); }
   void transfer(int id, bool upload, const QStringList & sources, const QString & targetDir);
+  void remove(int id, const QStringList & paths);
+  void rename(int id, const QString & from, const QString & to);
+  void mkdir(int id, const QString & path, int mode);
+  void chmod(int id, const QStringList & paths, quint32 setBits, quint32 clearBits, bool recursive, bool addX);
+  void calcSize(int id, const QStringList & paths);
 
 public:
   std::atomic<int> FCancelId{0};   // ustawiane bezpośrednio z wątku GUI
@@ -51,8 +57,16 @@ signals:
   void connectionLost(const QString & message);
   void transferProgress(const TransferProgress & progress);
   void transferFinished(int id, const QString & error, bool canceled);
+  void operationFinished(int id, const QString & error);
+  void sizeCalculated(int id, qint64 bytes, int files, int directories);
 
 private:
+  enum OpResult { OpOk, OpSkip, OpAbort };
+  OpResult removeRecursive(const QString & path, int depth);
+  OpResult chmodRecursive(const QString & path, quint32 setBits, quint32 clearBits, bool recursive, bool addX, int depth);
+  void sizeRecursive(const QString & path, qint64 & bytes, int & files, int & dirs, int depth);
+  // Wykonuje operację z pytaniem Retry/Skip/Abort przy błędzie
+  OpResult withRetry(const std::function<bool()> & op, const QString & what, const QString & path);
   struct PlanItem { QString Src, Dst; bool Dir = false; qint64 Size = 0; qint64 MTime = 0; };
   enum Result { Ok, Skipped, Canceled, Failed };
 
@@ -879,6 +893,174 @@ void SftpWorker::transfer(int id, bool upload, const QStringList & sources, cons
                         false);
 }
 
+
+// ---------------------------------------------------------------------------
+// Operacje na plikach (TSFTPFileSystem::DeleteFile, RenameFile, CreateDirectory, ChangeFileProperties)
+SftpWorker::OpResult SftpWorker::withRetry(const std::function<bool()> & op, const QString & what, const QString & path)
+{
+  for (;;)
+  {
+    if (op())
+      return OpOk;
+    if (!ssh_is_connected(FSsh))
+      return OpAbort;
+    const int answer = reportError(sftpErrorText(what, path));
+    if (answer == 1) continue;
+    return answer == 0 ? OpAbort : OpSkip;
+  }
+}
+
+SftpWorker::OpResult SftpWorker::removeRecursive(const QString & path, int depth)
+{
+  const QByteArray p = path.toUtf8();
+  sftp_attributes a = sftp_lstat(FSftp, p.constData());   // lstat: dowiązań nie śledzimy
+  const bool dir = a && a->type == SSH_FILEXFER_TYPE_DIRECTORY;
+  if (a) sftp_attributes_free(a);
+  if (dir && depth < 64)
+  {
+    if (sftp_dir d = sftp_opendir(FSftp, p.constData()))
+    {
+      QStringList names;
+      while (sftp_attributes c = sftp_readdir(FSftp, d))
+      {
+        const QString n = QString::fromUtf8(c->name);
+        if (n != "." && n != "..") names << n;
+        sftp_attributes_free(c);
+      }
+      sftp_closedir(d);
+      for (const QString & n : names)
+        if (removeRecursive(FileSystem::join(path, n), depth + 1) == OpAbort)
+          return OpAbort;
+    }
+    return withRetry([&] { return sftp_rmdir(FSftp, p.constData()) == 0; }, tr("Error deleting file '%1'."), path);
+  }
+  return withRetry([&] { return sftp_unlink(FSftp, p.constData()) == 0; }, tr("Error deleting file '%1'."), path);
+}
+
+void SftpWorker::remove(int id, const QStringList & paths)
+{
+  FSkipAllErrors = false;
+  for (const QString & p : paths)
+    if (removeRecursive(p, 0) == OpAbort)
+      break;
+  emit operationFinished(id, ssh_is_connected(FSsh) ? QString() : tr("Connection has been unexpectedly closed."));
+}
+
+void SftpWorker::rename(int id, const QString & from, const QString & to)
+{
+  const QByteArray t = to.toUtf8();
+  if (sftp_attributes a = sftp_lstat(FSftp, t.constData()))
+  {
+    sftp_attributes_free(a);
+    emit operationFinished(id, tr("File or folder '%1' already exists.").arg(to.mid(to.lastIndexOf('/') + 1)));
+    return;
+  }
+  if (sftp_rename(FSftp, from.toUtf8().constData(), t.constData()) < 0)
+    emit operationFinished(id, sftpErrorText(tr("Error renaming file '%1' to '%2'.").arg(from, "%1"), to));
+  else
+    emit operationFinished(id, QString());
+}
+
+void SftpWorker::mkdir(int id, const QString & path, int mode)
+{
+  const QByteArray p = path.toUtf8();
+  if (sftp_mkdir(FSftp, p.constData(), mode < 0 ? 0755 : mode_t(mode)) < 0)
+  {
+    emit operationFinished(id, sftpErrorText(tr("Error creating folder '%1'."), path));
+    return;
+  }
+  if (mode >= 0)
+    sftp_chmod(FSftp, p.constData(), mode_t(mode));   // serwer stosuje umask przy mkdir
+  emit operationFinished(id, QString());
+}
+
+SftpWorker::OpResult SftpWorker::chmodRecursive(const QString & path, quint32 setBits, quint32 clearBits,
+                                                bool recursive, bool addX, int depth)
+{
+  const QByteArray p = path.toUtf8();
+  sftp_attributes a = sftp_lstat(FSftp, p.constData());
+  if (!a)
+    return withRetry([] { return false; }, tr("Cannot get attributes of '%1'."), path);
+  const bool link = a->type == SSH_FILEXFER_TYPE_SYMLINK;
+  const bool dir = a->type == SSH_FILEXFER_TYPE_DIRECTORY;
+  quint32 m = (a->permissions & 07777 & ~clearBits) | setBits;
+  sftp_attributes_free(a);
+  if (link)
+    return OpOk;   // jak WinSCP: uprawnień dowiązań nie zmieniamy
+  if (addX && dir)
+    m |= ((m & 0444) >> 2);
+  const OpResult r = withRetry([&] { return sftp_chmod(FSftp, p.constData(), mode_t(m)) == 0; },
+                               tr("Error changing properties of file '%1'."), path);
+  if (r == OpAbort || !recursive || !dir || depth >= 64)
+    return r;
+  if (sftp_dir d = sftp_opendir(FSftp, p.constData()))
+  {
+    QStringList names;
+    while (sftp_attributes c = sftp_readdir(FSftp, d))
+    {
+      const QString n = QString::fromUtf8(c->name);
+      if (n != "." && n != "..") names << n;
+      sftp_attributes_free(c);
+    }
+    sftp_closedir(d);
+    for (const QString & n : names)
+      if (chmodRecursive(FileSystem::join(path, n), setBits, clearBits, true, addX, depth + 1) == OpAbort)
+        return OpAbort;
+  }
+  return OpOk;
+}
+
+void SftpWorker::chmod(int id, const QStringList & paths, quint32 setBits, quint32 clearBits, bool recursive, bool addX)
+{
+  FSkipAllErrors = false;
+  for (const QString & p : paths)
+    if (chmodRecursive(p, setBits, clearBits, recursive, addX, 0) == OpAbort)
+      break;
+  emit operationFinished(id, QString());
+}
+
+void SftpWorker::sizeRecursive(const QString & path, qint64 & bytes, int & files, int & dirs, int depth)
+{
+  const QByteArray p = path.toUtf8();
+  sftp_attributes a = sftp_lstat(FSftp, p.constData());
+  if (!a)
+    return;
+  const bool dir = a->type == SSH_FILEXFER_TYPE_DIRECTORY;
+  if (!dir)
+  {
+    bytes += qint64(a->size);
+    ++files;
+    sftp_attributes_free(a);
+    return;
+  }
+  sftp_attributes_free(a);
+  ++dirs;
+  if (depth >= 64)
+    return;
+  if (sftp_dir d = sftp_opendir(FSftp, p.constData()))
+  {
+    QStringList names;
+    while (sftp_attributes c = sftp_readdir(FSftp, d))
+    {
+      const QString n = QString::fromUtf8(c->name);
+      if (n != "." && n != "..") names << n;
+      sftp_attributes_free(c);
+    }
+    sftp_closedir(d);
+    for (const QString & n : names)
+      sizeRecursive(FileSystem::join(path, n), bytes, files, dirs, depth + 1);
+  }
+}
+
+void SftpWorker::calcSize(int id, const QStringList & paths)
+{
+  qint64 bytes = 0;
+  int files = 0, dirs = 0;
+  for (const QString & p : paths)
+    sizeRecursive(p, bytes, files, dirs, 0);
+  emit sizeCalculated(id, bytes, files, dirs);
+}
+
 // ---------------------------------------------------------------------------
 SftpFileSystem::SftpFileSystem(QWidget * dialogParent, QObject * parent)
   : FileSystem(parent), FDialogParent(dialogParent), FThread(new QThread(this)), FWorker(new SftpWorker(this))
@@ -900,6 +1082,8 @@ SftpFileSystem::SftpFileSystem(QWidget * dialogParent, QObject * parent)
   connect(FWorker, &SftpWorker::connectionLost, this, &SftpFileSystem::connectionLost);
   connect(FWorker, &SftpWorker::transferProgress, this, &SftpFileSystem::transferProgress);
   connect(FWorker, &SftpWorker::transferFinished, this, &SftpFileSystem::transferFinished);
+  connect(FWorker, &SftpWorker::operationFinished, this, &FileSystem::operationFinished);
+  connect(FWorker, &SftpWorker::sizeCalculated, this, &FileSystem::sizeCalculated);
   FThread->start();
 }
 
@@ -929,6 +1113,45 @@ int SftpFileSystem::transfer(bool upload, const QStringList & sources, const QSt
   return id;
 }
 
+int SftpFileSystem::remove(const QStringList & paths)
+{
+  const int id = nextOperationId();
+  QMetaObject::invokeMethod(FWorker, "remove", Qt::QueuedConnection, Q_ARG(int, id), Q_ARG(QStringList, paths));
+  return id;
+}
+
+int SftpFileSystem::rename(const QString & from, const QString & to)
+{
+  const int id = nextOperationId();
+  QMetaObject::invokeMethod(FWorker, "rename", Qt::QueuedConnection, Q_ARG(int, id), Q_ARG(QString, from),
+                            Q_ARG(QString, to));
+  return id;
+}
+
+int SftpFileSystem::createDirectory(const QString & path, int mode)
+{
+  const int id = nextOperationId();
+  QMetaObject::invokeMethod(FWorker, "mkdir", Qt::QueuedConnection, Q_ARG(int, id), Q_ARG(QString, path),
+                            Q_ARG(int, mode));
+  return id;
+}
+
+int SftpFileSystem::changeMode(const QStringList & paths, quint32 setBits, quint32 clearBits, bool recursive, bool addX)
+{
+  const int id = nextOperationId();
+  QMetaObject::invokeMethod(FWorker, "chmod", Qt::QueuedConnection, Q_ARG(int, id), Q_ARG(QStringList, paths),
+                            Q_ARG(quint32, setBits), Q_ARG(quint32, clearBits), Q_ARG(bool, recursive),
+                            Q_ARG(bool, addX));
+  return id;
+}
+
+int SftpFileSystem::calculateSize(const QStringList & paths)
+{
+  const int id = nextOperationId();
+  QMetaObject::invokeMethod(FWorker, "calcSize", Qt::QueuedConnection, Q_ARG(int, id), Q_ARG(QStringList, paths));
+  return id;
+}
+
 void SftpFileSystem::cancelTransfer(int id)
 {
   FWorker->FCancelId.store(id);
@@ -952,6 +1175,7 @@ void SftpFileSystem::onListed(const QString & path, const QVector<RemoteEntry> &
     e.IsHidden = r.Name.startsWith('.');
     e.Size = r.IsDir ? 0 : r.Size;
     e.Modified = QDateTime::fromSecsSinceEpoch(r.MTime);
+    e.Mode = r.Mode & 07777;
     e.Rights = DirModel::rightsFromMode(r.Mode);
     e.Owner = r.Owner;
     e.Group = r.Group;

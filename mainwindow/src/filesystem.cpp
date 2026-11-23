@@ -4,7 +4,12 @@
 #include <QDir>
 #include <QFileIconProvider>
 #include <QFileInfo>
+#include <QDirIterator>
 #include <QMimeDatabase>
+#include <QTimer>
+#include <cerrno>
+#include <cstring>
+#include <sys/stat.h>
 
 QString FileSystem::parentOf(const QString & path)
 {
@@ -51,7 +56,11 @@ void LocalFileSystem::list(const QString & path)
     e.IsLink = fi.isSymLink();
     e.Size = e.IsDir ? 0 : fi.size();
     e.Modified = fi.lastModified();
-    e.Rights = DirModel::rightsFromQt(fi.permissions());
+    struct stat st;
+    const QByteArray native = QFile::encodeName(fi.absoluteFilePath());
+    if (::lstat(native.constData(), &st) == 0)
+      e.Mode = st.st_mode & 07777;
+    e.Rights = DirModel::rightsFromMode(e.Mode);
     e.Owner = fi.owner();
     e.Group = fi.group();
     if (fi.isSymLink())
@@ -61,4 +70,105 @@ void LocalFileSystem::list(const QString & path)
     out.append(e);
   }
   emit listed(QDir::cleanPath(dir.absolutePath()), out);
+}
+
+int LocalFileSystem::finish(const QString & error)
+{
+  const int id = nextOperationId();
+  QTimer::singleShot(0, this, [this, id, error] { emit operationFinished(id, error); });
+  return id;
+}
+
+// Lokalnie usuwamy do kosza (jak DeleteToRecycleBin w WinSCP), a gdy kosz niedostępny – trwale
+int LocalFileSystem::remove(const QStringList & paths)
+{
+  QStringList failed;
+  for (const QString & p : paths)
+  {
+    if (QFile::moveToTrash(p))
+      continue;
+    const QFileInfo fi(p);
+    const bool ok = (fi.isDir() && !fi.isSymLink()) ? QDir(p).removeRecursively() : QFile::remove(p);
+    if (!ok)
+      failed << p;
+  }
+  return finish(failed.isEmpty() ? QString() : tr("Cannot delete file '%1'.").arg(failed.join("', '")));
+}
+
+int LocalFileSystem::rename(const QString & from, const QString & to)
+{
+  if (QFileInfo::exists(to))
+    return finish(tr("File or folder '%1' already exists.").arg(QFileInfo(to).fileName()));
+  return finish(QFile::rename(from, to) ? QString()
+                                        : tr("Cannot rename file or directory '%1'.").arg(QFileInfo(from).fileName()));
+}
+
+int LocalFileSystem::createDirectory(const QString & path, int mode)
+{
+  const QByteArray n = QFile::encodeName(path);
+  if (::mkdir(n.constData(), mode < 0 ? 0777 : mode_t(mode)) != 0)
+    return finish(tr("Cannot create folder '%1'.").arg(path) + "\n\n" + QString::fromLocal8Bit(strerror(errno)));
+  if (mode >= 0)
+    ::chmod(n.constData(), mode_t(mode));   // bez wpływu umask, jak przy jawnym ustawieniu w WinSCP
+  return finish(QString());
+}
+
+static bool chmodOne(const QString & path, quint32 setBits, quint32 clearBits, bool addX)
+{
+  struct stat st;
+  const QByteArray n = QFile::encodeName(path);
+  if (::lstat(n.constData(), &st) != 0 || S_ISLNK(st.st_mode))
+    return true;   // dowiązań nie zmieniamy
+  quint32 m = (st.st_mode & 07777 & ~clearBits) | setBits;
+  if (addX && S_ISDIR(st.st_mode))
+    m |= ((m & 0444) >> 2);   // "Add X to directories": x tam, gdzie jest r
+  return ::chmod(n.constData(), mode_t(m)) == 0;
+}
+
+int LocalFileSystem::changeMode(const QStringList & paths, quint32 setBits, quint32 clearBits, bool recursive,
+                                bool addX)
+{
+  QStringList failed;
+  for (const QString & p : paths)
+  {
+    if (!chmodOne(p, setBits, clearBits, addX))
+      failed << p;
+    if (recursive && QFileInfo(p).isDir() && !QFileInfo(p).isSymLink())
+    {
+      QDirIterator it(p, QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System,
+                      QDirIterator::Subdirectories);
+      while (it.hasNext())
+        if (!chmodOne(it.next(), setBits, clearBits, addX))
+          failed << it.filePath();
+    }
+  }
+  return finish(failed.isEmpty() ? QString() : tr("Cannot change properties of file '%1'.").arg(failed.first()));
+}
+
+int LocalFileSystem::calculateSize(const QStringList & paths)
+{
+  qint64 bytes = 0;
+  int files = 0, dirs = 0;
+  for (const QString & p : paths)
+  {
+    const QFileInfo fi(p);
+    if (!fi.isDir())
+    {
+      bytes += fi.size();
+      ++files;
+      continue;
+    }
+    ++dirs;
+    QDirIterator it(p, QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System,
+                    QDirIterator::Subdirectories);
+    while (it.hasNext())
+    {
+      const QFileInfo c(it.next());
+      if (c.isDir() && !c.isSymLink()) ++dirs;
+      else { ++files; bytes += c.size(); }
+    }
+  }
+  const int id = nextOperationId();
+  QTimer::singleShot(0, this, [=] { emit sizeCalculated(id, bytes, files, dirs); });
+  return id;
 }

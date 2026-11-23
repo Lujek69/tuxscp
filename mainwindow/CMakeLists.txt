@@ -32,6 +32,7 @@ qt_add_executable(linuxscp
   src/logindialog.cpp src/logindialog.h
   src/transferqueue.cpp src/transferqueue.h
   src/copydialog.cpp src/copydialog.h
+  src/opdialogs.cpp src/opdialogs.h
   src/anchors.h
   src/winlook.h
 )
