@@ -25,7 +25,8 @@ int main(int argc, char ** argv)
   QCommandLineOption size("size", "Rozmiar okna, np. 1200x800.", "WxH");
   QCommandLineOption noLogin("no-login", "Nie pokazuj okna logowania przy starcie.");
   QCommandLineOption login("login", "Pokaż okno logowania także w trybie --screenshot.");
-  cli.addOptions({shot, queue, menu, size, noLogin, login});
+  QCommandLineOption copy("copy", "Po połączeniu zaznacz ten plik w panelu zdalnym i otwórz okno Download.", "name");
+  cli.addOptions({shot, queue, menu, size, noLogin, login, copy});
   cli.addPositionalArgument("url", "Sesja do otwarcia, np. sftp://user@host/ścieżka.");
   cli.addPositionalArgument("-privatekey=<plik>", "Klucz prywatny (jak w linii poleceń WinSCP).");
   // WinSCP przyjmuje /privatekey=… – zamień na postać zrozumiałą dla parsera
@@ -103,7 +104,11 @@ int main(int argc, char ** argv)
     };
     if (haveUrl)
     {
-      QObject::connect(&w, &MainWindow::sessionOpened, &w, [&] { QTimer::singleShot(1500, &w, takeShot); });
+      QObject::connect(&w, &MainWindow::sessionOpened, &w, [&] {
+        if (cli.isSet(copy))
+          QTimer::singleShot(800, &w, [&] { w.debugCopy(cli.value(copy)); });
+        QTimer::singleShot(1500, &w, takeShot);
+      });
       QTimer::singleShot(30000, &app, [&] { qWarning("Przekroczono czas połączenia"); takeShot(); });
     }
     else

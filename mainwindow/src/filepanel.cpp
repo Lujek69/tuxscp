@@ -229,6 +229,28 @@ void FilePanel::onFailed(const QString & path, const QString & message)
     navigate(FFs->homeDirectory(), false);
 }
 
+void FilePanel::refresh()
+{
+  const QModelIndex i = FView->currentIndex();
+  navigate(FModel->path(), false, i.isValid() ? FModel->entry(i.row()).Name : QString());
+}
+
+QStringList FilePanel::selectedNames() const
+{
+  QStringList out;
+  const auto rows = FView->selectionModel()->selectedRows();
+  for (const QModelIndex & i : rows)
+    if (!FModel->entry(i.row()).IsParent)
+      out << FModel->entry(i.row()).Name;
+  if (out.isEmpty() && FView->currentIndex().isValid())
+  {
+    const DirEntry & e = FModel->entry(FView->currentIndex().row());
+    if (!e.IsParent)
+      out << e.Name;
+  }
+  return out;
+}
+
 void FilePanel::updatePathCombo()
 {
   if (!FPathCombo)
@@ -298,10 +320,7 @@ void FilePanel::connectActions()
   });
   on("RootDirAction", [this] { navigate("/"); });
   on("HomeDirAction", [this] { if (FFs) navigate(FFs->homeDirectory()); });
-  on("RefreshAction", [this] {
-    const QModelIndex i = FView->currentIndex();
-    navigate(FModel->path(), false, i.isValid() ? FModel->entry(i.row()).Name : QString());
-  });
+  on("RefreshAction", [this] { refresh(); });
   on("SelectAllAction2", [this] { FView->selectAll(); });
 
   // Pozostałe akcje tego panelu też rejestrujemy jako lokalne dla panelu

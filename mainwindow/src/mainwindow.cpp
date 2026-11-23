@@ -4,6 +4,8 @@
 #include "filesystem.h"
 #include "logindialog.h"
 #include "sftpfilesystem.h"
+#include "copydialog.h"
+#include "transferqueue.h"
 #include "uidef.h"
 #include "winlook.h"
 
@@ -248,6 +250,13 @@ void MainWindow::connectActions()
   on("SavedSessionsAction2", [this] { showLogin(); });
   on("DisconnectSessionAction", [this] { closeSession(); });
   on("CloseTabAction", [this] { closeSession(); });
+  for (const char * a : {"LocalCopyAction", "LocalCopyNonQueueAction", "LocalCopyQueueAction"})
+    on(a, [this] { copyFiles(FLocal); });
+  for (const char * a : {"RemoteCopyAction", "RemoteCopyNonQueueAction", "RemoteCopyQueueAction"})
+    on(a, [this] { copyFiles(FRemote); });
+  // Commander: F5 = kopiuj z aktywnego panelu do drugiego
+  auto * f5 = new QShortcut(QKeySequence(Qt::Key_F5), this);
+  connect(f5, &QShortcut::activated, this, [this] { copyFiles(FActive); });
   // Akcje globalne (nie Local*/Remote*) dodajemy do okna, by działały ich skróty
   for (auto it = FUi->actions().begin(); it != FUi->actions().end(); ++it)
     if (!it.key().startsWith("Local") && !it.key().startsWith("Remote"))
@@ -333,6 +342,17 @@ void MainWindow::openSession(const SessionData & data)
       closeSession();
     });
     FRemote->setFileSystem(fs, data.RemoteDirectory.isEmpty() ? home : data.RemoteDirectory);
+    FQueue = new TransferQueue(this, data, this);
+    connect(FQueue, &TransferQueue::changed, this, &MainWindow::rebuildQueueView);
+    connect(FQueue, &TransferQueue::itemProgress, this, &MainWindow::updateQueueRow);
+    connect(FQueue, &TransferQueue::itemFinished, this,
+            [this](int, bool upload, const QString & target, const QString & error, bool canceled) {
+      FilePanel * targetPanel = upload ? FRemote : FLocal;
+      if (targetPanel->model()->path() == target || target.startsWith(targetPanel->model()->path() + '/'))
+        targetPanel->refresh();
+      if (!error.isEmpty() && !canceled)
+        QMessageBox::critical(this, tr("Error"), error);
+    });
     if (!data.LocalDirectory.isEmpty())
       FLocal->navigate(data.LocalDirectory);
     FTabs->setTabText(0, data.sessionName());
@@ -362,6 +382,9 @@ void MainWindow::closeSession()
   if (!FSftp)
     return;
   FSessionTimer->stop();
+  delete FQueue;
+  FQueue = nullptr;
+  rebuildQueueView();
   FRemote->setFileSystem(FOtherLocalFs, QDir::homePath());
   FSftp->deleteLater();
   FSftp = nullptr;
@@ -371,4 +394,96 @@ void MainWindow::closeSession()
   FLockLabel->clear();
   FTimeLabel->clear();
   updateTitle();
+}
+
+// Upload / Download: okno Copy, potem kolejka (w tle) albo okno postępu (na pierwszym planie)
+void MainWindow::copyFiles(FilePanel * source)
+{
+  if (!source)
+    return;
+  if (!FSftp || !FQueue)
+  {
+    QMessageBox::information(this, AppName, tr("Copying between two local panels is not supported yet. "
+                                               "Connect to a server first."));
+    return;
+  }
+  const QStringList names = source->selectedNames();
+  if (names.isEmpty())
+    return;
+  const bool upload = (source == FLocal);
+  FilePanel * target = upload ? FRemote : FLocal;
+  CopyDialog dlg(upload, names, target->model()->path(), this);
+  if (dlg.exec() != QDialog::Accepted)
+    return;
+  QStringList sources;
+  for (const QString & n : names)
+    sources << FileSystem::join(source->model()->path(), n);
+  const int id = FQueue->add(upload, sources, dlg.targetDirectory());
+  if (dlg.background())
+    setQueueVisible(true);
+  else
+  {
+    ProgressDialog progress(FQueue, id, this);
+    progress.exec();
+  }
+}
+
+void MainWindow::rebuildQueueView()
+{
+  FQueueView->clear();
+  if (!FQueue)
+    return;
+  for (const QueueItem & i : FQueue->items())
+  {
+    auto * row = new QTreeWidgetItem(FQueueView);
+    row->setData(0, Qt::UserRole, i.Id);
+    row->setIcon(0, QIcon::fromTheme(i.Upload ? "document-send" : "emblem-downloads"));
+    auto * bar = new QProgressBar;
+    bar->setRange(0, 100);
+    bar->setFixedHeight(15);
+    FQueueView->setItemWidget(row, 6, bar);
+    updateQueueRow(i.Id);
+  }
+  // QueueView.Show = qvHideWhenEmpty
+  if (FQueue->isEmpty())
+    setQueueVisible(false);
+}
+
+void MainWindow::updateQueueRow(int id)
+{
+  const QueueItem * i = FQueue ? FQueue->item(id) : nullptr;
+  if (!i)
+    return;
+  for (int r = 0; r < FQueueView->topLevelItemCount(); ++r)
+  {
+    QTreeWidgetItem * row = FQueueView->topLevelItem(r);
+    if (row->data(0, Qt::UserRole).toInt() != id)
+      continue;
+    const TransferProgress & p = i->Progress;
+    row->setText(0, i->operationName());
+    row->setText(1, p.File.isEmpty() ? i->Sources.join(", ") : p.File);
+    row->setText(2, i->Target);
+    switch (i->St)
+    {
+      case QueueItem::Pending: row->setText(3, tr("Waiting...")); break;
+      case QueueItem::Connecting: row->setText(3, tr("Connecting...")); break;
+      default: row->setText(3, DirModel::formatBytes(p.Done)); break;
+    }
+    const qint64 s = i->Timer.isValid() ? i->Timer.elapsed() / 1000 : 0;
+    row->setText(4, i->Timer.isValid() ? QString("%1:%2:%3").arg(s / 3600).arg(s / 60 % 60, 2, 10, QChar('0'))
+                                           .arg(s % 60, 2, 10, QChar('0')) : QString());
+    row->setText(5, i->speed() > 0 ? DirModel::formatBytes(i->speed()) + "/s" : QString());
+    if (auto * bar = qobject_cast<QProgressBar *>(FQueueView->itemWidget(row, 6)))
+      bar->setValue(p.Total > 0 ? int(p.Done * 100 / p.Total) : 0);
+  }
+}
+
+void MainWindow::debugCopy(const QString & remoteName)
+{
+  const int row = FRemote->model()->rowOf(remoteName);
+  if (row < 0)
+    return;
+  FRemote->view()->setCurrentIndex(FRemote->model()->index(row, 0));
+  FRemote->view()->setFocus();
+  copyFiles(FRemote);
 }

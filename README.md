@@ -53,8 +53,19 @@ Skrypt można uruchamiać wielokrotnie – `~/dane` jest odtwarzany od zera.
   weryfikacja klucza hosta w `~/.ssh/known_hosts`, przeglądanie katalogów.
 - Strony zapisywane w `~/.config/LinuxSCP/WinSCP.ini` (format WinSCP).
 - Bez sesji oba panele są lokalne.
-- Do zrobienia: przesyłanie plików, operacje na plikach, SCP/FTP/WebDAV/S3,
-  docelowo przeniesiony rdzeń WinSCP.
+- Przesyłanie plików i katalogów (Upload/Download, F5) przez kolejkę na osobnym
+  połączeniu: okno Copy z `Copy.dfm`, transfer w tle lub z oknem postępu,
+  pliki tymczasowe `.filepart`, zachowanie czasu modyfikacji, pytanie
+  o nadpisanie, przerwanie, Retry/Skip przy błędach.
+- Do zrobienia: operacje na plikach (usuwanie, zmiana nazwy, uprawnienia),
+  przeciąganie myszą, SCP/FTP/WebDAV/S3, docelowo przeniesiony rdzeń WinSCP.
+
+Test integracyjny przesyłania (na serwerze z `testenv/vm-setup.sh`):
+
+```bash
+cmake --build mainwindow/build --target transfer_test
+QT_QPA_PLATFORM=offscreen ./mainwindow/build/transfer_test sftp://test@SERWER /home/test/dane ~/.ssh/linuxscp_test_ed25519
+```
 
 Uruchomienie z adresem sesji (jak w WinSCP):
 

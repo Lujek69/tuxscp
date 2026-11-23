@@ -9,6 +9,13 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QThread>
+#include <QDirIterator>
+#include <QElapsedTimer>
+#include <QFile>
+#include <atomic>
+#include <deque>
+#include <fcntl.h>
+#include <sys/time.h>
 
 #include <cerrno>
 #include <cstring>
@@ -30,6 +37,10 @@ public slots:
   void open(const SessionData & data);
   void list(const QString & path);
   void close() { doClose(); }
+  void transfer(int id, bool upload, const QStringList & sources, const QString & targetDir);
+
+public:
+  std::atomic<int> FCancelId{0};   // ustawiane bezpośrednio z wątku GUI
 
 signals:
   void progress(const QString & message);
@@ -38,8 +49,23 @@ signals:
   void listed(const QString & path, const QVector<RemoteEntry> & entries);
   void failed(const QString & path, const QString & message);
   void connectionLost(const QString & message);
+  void transferProgress(const TransferProgress & progress);
+  void transferFinished(int id, const QString & error, bool canceled);
 
 private:
+  struct PlanItem { QString Src, Dst; bool Dir = false; qint64 Size = 0; qint64 MTime = 0; };
+  enum Result { Ok, Skipped, Canceled, Failed };
+
+  bool planUpload(const QString & src, const QString & dstDir, QVector<PlanItem> & plan, int depth);
+  bool planDownload(const QString & src, const QString & dstDir, QVector<PlanItem> & plan, int depth);
+  Result uploadFile(const PlanItem & item, QString & error);
+  Result downloadFile(const PlanItem & item, QString & error);
+  bool confirmOverwrite(const PlanItem & item, bool remoteTarget, qint64 oldSize, qint64 oldMTime, bool & cancel);
+  int reportError(const QString & message);  // jak askError
+  void reportProgress(bool force = false);
+  bool canceled() const { return FCancelId.load() == FTransferId; }
+  QString sftpErrorText(const QString & what, const QString & path);
+
   bool verifyHostKey(const SessionData & d, QString & error);
   bool authenticate(const SessionData & d, QString & error);
   bool authPublicKeyFile(const QString & file, QString & error);
@@ -52,6 +78,14 @@ private:
   SftpFileSystem * FUi;
   ssh_session FSsh = nullptr;
   sftp_session FSftp = nullptr;
+
+  // stan bieżącego transferu
+  int FTransferId = 0;
+  int FOverwriteAll = 0;   // 0 pytaj, 1 nadpisuj wszystko, 2 pomijaj wszystko
+  bool FSkipAllErrors = false;
+  QStringList FSkipped;
+  TransferProgress FProgress;
+  QElapsedTimer FProgressTimer;
 };
 
 QString SftpWorker::ask(const QString & title, const QString & prompt, bool echo)
@@ -383,11 +417,475 @@ void SftpWorker::list(const QString & path)
 }
 
 // ---------------------------------------------------------------------------
+// Przesyłanie plików. Zachowanie jak domyślne TCopyParamType w WinSCP:
+// tryb binarny, zachowanie czasu modyfikacji, pliki > 100 KB przez "<nazwa>.filepart"
+// (ResumeSupport = rsSmart, ResumeThreshold = 100 KB), potem zmiana nazwy.
+static constexpr qint64 ResumeThreshold = 100 * 1024;
+static constexpr int PipelineDepth = 16;   // równoległe żądania SFTP (wydajność na łączach z opóźnieniem)
+
+QString SftpWorker::sftpErrorText(const QString & what, const QString & path)
+{
+  const int code = sftp_get_error(FSftp);
+  return what.arg(path) + "\n\n" + sftpStatus(code) + "\n" + tr("Error code: %1").arg(code);
+}
+
+int SftpWorker::reportError(const QString & message)
+{
+  if (FSkipAllErrors)
+    return 2;
+  int answer = 0;
+  QMetaObject::invokeMethod(FUi, "askError", Qt::BlockingQueuedConnection, qReturnArg(answer), message);
+  if (answer == 3)
+  {
+    FSkipAllErrors = true;
+    answer = 2;
+  }
+  return answer;
+}
+
+void SftpWorker::reportProgress(bool force)
+{
+  if (!force && FProgressTimer.isValid() && FProgressTimer.elapsed() < 150)
+    return;
+  FProgressTimer.restart();
+  emit transferProgress(FProgress);
+}
+
+bool SftpWorker::confirmOverwrite(const PlanItem & item, bool remoteTarget, qint64 oldSize, qint64 oldMTime,
+                                  bool & cancel)
+{
+  if (FOverwriteAll == 1) return true;
+  if (FOverwriteAll == 2) return false;
+  int answer = 4;
+  QMetaObject::invokeMethod(FUi, "askOverwrite", Qt::BlockingQueuedConnection, qReturnArg(answer),
+                            item.Dst, remoteTarget, item.Size, QDateTime::fromSecsSinceEpoch(item.MTime),
+                            oldSize, QDateTime::fromSecsSinceEpoch(oldMTime));
+  switch (answer)
+  {
+    case 0: return true;
+    case 1: FOverwriteAll = 1; return true;
+    case 2: return false;
+    case 3: FOverwriteAll = 2; return false;
+    default: cancel = true; return false;
+  }
+}
+
+bool SftpWorker::planUpload(const QString & src, const QString & dstDir, QVector<PlanItem> & plan, int depth)
+{
+  const QFileInfo fi(src);
+  if (!fi.exists())
+    return true;  // np. zerwane dowiązanie – pomijamy jak WinSCP
+  PlanItem item;
+  item.Src = src;
+  item.Dst = FileSystem::join(dstDir, fi.fileName());
+  item.MTime = fi.lastModified().toSecsSinceEpoch();
+  if (fi.isDir())
+  {
+    item.Dir = true;
+    plan.append(item);
+    if (depth > 64)
+      return true;
+    const auto children = QDir(src).entryInfoList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System,
+                                                  QDir::Name);
+    for (const QFileInfo & c : children)
+      planUpload(c.absoluteFilePath(), item.Dst, plan, depth + 1);
+    return true;
+  }
+  item.Size = fi.size();
+  plan.append(item);
+  return true;
+}
+
+bool SftpWorker::planDownload(const QString & src, const QString & dstDir, QVector<PlanItem> & plan, int depth)
+{
+  const QByteArray s = src.toUtf8();
+  sftp_attributes a = sftp_stat(FSftp, s.constData());   // stat = podąża za dowiązaniami
+  const QString name = src.mid(src.lastIndexOf('/') + 1);
+  if (!a)
+  {
+    // zerwane dowiązanie / pętla / brak dostępu – zapytaj jak WinSCP
+    const int answer = reportError(sftpErrorText(tr("Cannot get attributes of '%1'."), src));
+    if (answer == 0) return false;
+    if (answer == 1) return planDownload(src, dstDir, plan, depth);
+    FSkipped << src;
+    return true;
+  }
+  PlanItem item;
+  item.Src = src;
+  item.Dst = QDir(dstDir).filePath(name);
+  item.MTime = qint64(a->mtime64 ? a->mtime64 : a->mtime);
+  const bool dir = a->type == SSH_FILEXFER_TYPE_DIRECTORY;
+  item.Size = dir ? 0 : qint64(a->size);
+  sftp_attributes_free(a);
+  plan.append(item);
+  if (!dir)
+    return true;
+  plan.last().Dir = true;
+  if (depth > 64)
+    return true;
+
+  sftp_dir d = sftp_opendir(FSftp, s.constData());
+  if (!d)
+  {
+    const int answer = reportError(sftpErrorText(tr("Error listing directory '%1'."), src));
+    if (answer == 1)
+    {
+      plan.removeLast();
+      return planDownload(src, dstDir, plan, depth);
+    }
+    FSkipped << src;
+    return answer != 0;
+  }
+  QStringList names;
+  while (sftp_attributes c = sftp_readdir(FSftp, d))
+  {
+    const QString n = QString::fromUtf8(c->name);
+    if (n != "." && n != "..")
+      names.append(n);
+    sftp_attributes_free(c);
+  }
+  sftp_closedir(d);
+  names.sort();
+  for (const QString & n : names)
+    if (!planDownload(FileSystem::join(src, n), item.Dst, plan, depth + 1))
+      return false;
+  return true;
+}
+
+SftpWorker::Result SftpWorker::uploadFile(const PlanItem & item, QString & error)
+{
+  const QByteArray dst = item.Dst.toUtf8();
+  if (sftp_attributes old = sftp_stat(FSftp, dst.constData()))
+  {
+    bool cancel = false;
+    const bool ok = confirmOverwrite(item, true, qint64(old->size), qint64(old->mtime64 ? old->mtime64 : old->mtime), cancel);
+    sftp_attributes_free(old);
+    if (cancel) return Canceled;
+    if (!ok) return Skipped;
+  }
+
+  QFile in(item.Src);
+  if (!in.open(QIODevice::ReadOnly))
+  {
+    error = tr("Cannot open file '%1'.").arg(item.Src) + "\n\n" + in.errorString();
+    return Failed;
+  }
+  const QString tmpName = item.Size > ResumeThreshold ? item.Dst + ".filepart" : item.Dst;
+  const QByteArray tmp = tmpName.toUtf8();
+  sftp_file f = sftp_open(FSftp, tmp.constData(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+  if (!f)
+  {
+    error = sftpErrorText(tr("Cannot create remote file '%1'."), tmpName);
+    return Failed;
+  }
+
+  sftp_limits_t lim = sftp_limits(FSftp);
+  const size_t chunk = lim ? size_t(qMin<quint64>(lim->max_write_length, 256 * 1024)) : 32768;
+  sftp_limits_free(lim);
+  std::deque<sftp_aio> inflight;
+  QByteArray buf(int(chunk), Qt::Uninitialized);
+  Result result = Ok;
+  bool eof = false;
+  while (!eof || !inflight.empty())
+  {
+    while (!eof && inflight.size() < PipelineDepth)
+    {
+      const qint64 n = in.read(buf.data(), qint64(chunk));
+      if (n <= 0) { eof = true; break; }
+      sftp_aio aio = nullptr;
+      if (sftp_aio_begin_write(f, buf.constData(), size_t(n), &aio) < 0)
+      {
+        error = sftpErrorText(tr("Error writing to file '%1'."), tmpName);
+        result = Failed;
+        eof = true;
+        break;
+      }
+      inflight.push_back(aio);
+    }
+    if (inflight.empty())
+      break;
+    sftp_aio aio = inflight.front();
+    inflight.pop_front();
+    const ssize_t written = sftp_aio_wait_write(&aio);
+    if (written < 0)
+    {
+      if (result == Ok)
+      {
+        error = sftpErrorText(tr("Error writing to file '%1'."), tmpName);
+        result = Failed;
+      }
+      eof = true;
+      continue;
+    }
+    FProgress.FileDone += written;
+    FProgress.Done += written;
+    reportProgress();
+    if (result == Ok && canceled())
+    {
+      result = Canceled;
+      eof = true;  // dokończ oczekujące żądania, potem posprzątaj
+    }
+  }
+  sftp_close(f);
+  if (result != Ok)
+  {
+    sftp_unlink(FSftp, tmp.constData());
+    return result;
+  }
+  if (tmpName != item.Dst && sftp_rename(FSftp, tmp.constData(), dst.constData()) < 0)
+  {
+    // SFTP v3 nie nadpisuje przy rename – usuń stary plik i spróbuj ponownie
+    sftp_unlink(FSftp, dst.constData());
+    if (sftp_rename(FSftp, tmp.constData(), dst.constData()) < 0)
+    {
+      error = sftpErrorText(tr("Cannot rename file '%1'."), tmpName);
+      return Failed;
+    }
+  }
+  // PreserveTime = true
+  struct timeval times[2];
+  times[0].tv_sec = times[1].tv_sec = time_t(item.MTime);
+  times[0].tv_usec = times[1].tv_usec = 0;
+  sftp_utimes(FSftp, dst.constData(), times);
+  return Ok;
+}
+
+SftpWorker::Result SftpWorker::downloadFile(const PlanItem & item, QString & error)
+{
+  QFileInfo existing(item.Dst);
+  if (existing.exists())
+  {
+    bool cancel = false;
+    const bool ok = confirmOverwrite(item, false, existing.size(), existing.lastModified().toSecsSinceEpoch(), cancel);
+    if (cancel) return Canceled;
+    if (!ok) return Skipped;
+  }
+  const QByteArray src = item.Src.toUtf8();
+  sftp_file f = sftp_open(FSftp, src.constData(), O_RDONLY, 0);
+  if (!f)
+  {
+    error = sftpErrorText(tr("Cannot open file '%1'."), item.Src);
+    return Failed;
+  }
+  const QString tmpName = item.Size > ResumeThreshold ? item.Dst + ".filepart" : item.Dst;
+  QFile out(tmpName);
+  if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate))
+  {
+    sftp_close(f);
+    error = tr("Cannot create file '%1'.").arg(tmpName) + "\n\n" + out.errorString();
+    return Failed;
+  }
+
+  sftp_limits_t lim = sftp_limits(FSftp);
+  const size_t chunk = lim ? size_t(qMin<quint64>(lim->max_read_length, 256 * 1024)) : 32768;
+  sftp_limits_free(lim);
+  std::deque<sftp_aio> inflight;
+  QByteArray buf(int(chunk), Qt::Uninitialized);
+  qint64 requested = 0;
+  Result result = Ok;
+  bool eof = false;
+  while (!eof || !inflight.empty())
+  {
+    // Rozmiar znany z planu – nie prosimy dalej niż koniec pliku (+1 żądanie, gdy plik urósł)
+    while (!eof && inflight.size() < PipelineDepth && requested <= item.Size)
+    {
+      sftp_aio aio = nullptr;
+      if (sftp_aio_begin_read(f, chunk, &aio) < 0)
+      {
+        error = sftpErrorText(tr("Error reading file '%1'."), item.Src);
+        result = Failed;
+        eof = true;
+        break;
+      }
+      inflight.push_back(aio);
+      requested += qint64(chunk);
+    }
+    if (inflight.empty())
+      break;
+    sftp_aio aio = inflight.front();
+    inflight.pop_front();
+    const ssize_t n = sftp_aio_wait_read(&aio, buf.data(), size_t(buf.size()));
+    if (n < 0)
+    {
+      if (result == Ok)
+      {
+        error = sftpErrorText(tr("Error reading file '%1'."), item.Src);
+        result = Failed;
+      }
+      eof = true;
+      continue;
+    }
+    if (n == 0)
+    {
+      eof = true;
+      continue;
+    }
+    if (result == Ok && out.write(buf.constData(), n) != n)
+    {
+      error = tr("Cannot write to file '%1'.").arg(tmpName) + "\n\n" + out.errorString();
+      result = Failed;
+      eof = true;
+      continue;
+    }
+    FProgress.FileDone += n;
+    FProgress.Done += n;
+    reportProgress();
+    if (n < ssize_t(chunk) && requested > item.Size)
+      eof = true;  // krótka odpowiedź na ostatnie żądanie = koniec pliku
+    if (result == Ok && canceled())
+    {
+      result = Canceled;
+      eof = true;
+    }
+  }
+  sftp_close(f);
+  out.close();
+  if (result != Ok)
+  {
+    QFile::remove(tmpName);
+    return result;
+  }
+  if (tmpName != item.Dst)
+  {
+    QFile::remove(item.Dst);
+    if (!QFile::rename(tmpName, item.Dst))
+    {
+      error = tr("Cannot rename file '%1'.").arg(tmpName);
+      return Failed;
+    }
+  }
+  QFile done(item.Dst);
+  if (done.open(QIODevice::ReadWrite))
+    done.setFileTime(QDateTime::fromSecsSinceEpoch(item.MTime), QFileDevice::FileModificationTime);
+  return Ok;
+}
+
+void SftpWorker::transfer(int id, bool upload, const QStringList & sources, const QString & targetDir)
+{
+  FTransferId = id;
+  FOverwriteAll = 0;
+  FSkipAllErrors = false;
+  FSkipped.clear();
+  FProgress = TransferProgress();
+  FProgress.Id = id;
+  FProgressTimer.invalidate();
+  if (!FSftp)
+  {
+    emit transferFinished(id, tr("Not connected."), false);
+    return;
+  }
+
+  // 1. Plan (rozwinięcie katalogów) – jak "Calculating file sizes" w WinSCP
+  QVector<PlanItem> plan;
+  for (const QString & src : sources)
+  {
+    const bool ok = upload ? planUpload(src, targetDir, plan, 0) : planDownload(src, targetDir, plan, 0);
+    if (!ok || canceled())
+    {
+      emit transferFinished(id, QString(), true);
+      return;
+    }
+  }
+  for (const PlanItem & p : std::as_const(plan))
+    if (!p.Dir)
+    {
+      FProgress.Total += p.Size;
+      ++FProgress.FilesTotal;
+    }
+  reportProgress(true);
+
+  // 2. Przesyłanie
+  QStringList & skipped = FSkipped;
+  for (const PlanItem & item : std::as_const(plan))
+  {
+    if (canceled())
+    {
+      emit transferFinished(id, QString(), true);
+      return;
+    }
+    FProgress.File = item.Src;
+    FProgress.FileDone = 0;
+    FProgress.FileSize = item.Size;
+    reportProgress(true);
+
+    for (;;)
+    {
+      QString error;
+      Result r = Ok;
+      if (item.Dir)
+      {
+        if (upload)
+        {
+          const QByteArray d = item.Dst.toUtf8();
+          if (sftp_mkdir(FSftp, d.constData(), 0755) < 0)
+          {
+            sftp_attributes a = sftp_stat(FSftp, d.constData());
+            const bool isDir = a && a->type == SSH_FILEXFER_TYPE_DIRECTORY;
+            if (a) sftp_attributes_free(a);
+            if (!isDir)
+            {
+              error = sftpErrorText(tr("Cannot create remote directory '%1'."), item.Dst);
+              r = Failed;
+            }
+          }
+        }
+        else if (!QDir().mkpath(item.Dst))
+        {
+          error = tr("Cannot create directory '%1'.").arg(item.Dst);
+          r = Failed;
+        }
+      }
+      else
+      {
+        const qint64 before = FProgress.Done;
+        r = upload ? uploadFile(item, error) : downloadFile(item, error);
+        if (r != Ok)
+          FProgress.Done = before;  // nieudany/pominięty plik nie liczy się do przesłanych
+      }
+
+      if (r == Canceled)
+      {
+        emit transferFinished(id, QString(), true);
+        return;
+      }
+      if (r == Failed)
+      {
+        if (!ssh_is_connected(FSsh))
+        {
+          emit transferFinished(id, tr("Connection has been unexpectedly closed."), false);
+          return;
+        }
+        const int answer = reportError(error);
+        if (answer == 1) continue;           // Retry
+        if (answer == 0)                     // Abort
+        {
+          emit transferFinished(id, QString(), true);
+          return;
+        }
+        skipped << item.Src;                 // Skip
+      }
+      break;
+    }
+    if (!item.Dir)
+    {
+      ++FProgress.FilesDone;
+      FProgress.Done = qMax(FProgress.Done, qint64(0));
+    }
+  }
+  reportProgress(true);
+  emit transferFinished(id, skipped.isEmpty() ? QString()
+                                              : tr("%n file(s) skipped:", nullptr, int(skipped.size())) + "\n" +
+                                                  skipped.mid(0, 10).join('\n'),
+                        false);
+}
+
+// ---------------------------------------------------------------------------
 SftpFileSystem::SftpFileSystem(QWidget * dialogParent, QObject * parent)
   : FileSystem(parent), FDialogParent(dialogParent), FThread(new QThread(this)), FWorker(new SftpWorker(this))
 {
   qRegisterMetaType<SessionData>();
   qRegisterMetaType<QVector<RemoteEntry>>();
+  qRegisterMetaType<TransferProgress>();
   FWorker->moveToThread(FThread);
   connect(FThread, &QThread::finished, FWorker, &QObject::deleteLater);
   connect(FWorker, &SftpWorker::progress, this, &SftpFileSystem::progress);
@@ -400,6 +898,8 @@ SftpFileSystem::SftpFileSystem(QWidget * dialogParent, QObject * parent)
   connect(FWorker, &SftpWorker::listed, this, &SftpFileSystem::onListed);
   connect(FWorker, &SftpWorker::failed, this, &SftpFileSystem::failed);
   connect(FWorker, &SftpWorker::connectionLost, this, &SftpFileSystem::connectionLost);
+  connect(FWorker, &SftpWorker::transferProgress, this, &SftpFileSystem::transferProgress);
+  connect(FWorker, &SftpWorker::transferFinished, this, &SftpFileSystem::transferFinished);
   FThread->start();
 }
 
@@ -419,6 +919,19 @@ void SftpFileSystem::open(const SessionData & data)
 void SftpFileSystem::close()
 {
   QMetaObject::invokeMethod(FWorker, "close", Qt::QueuedConnection);
+}
+
+int SftpFileSystem::transfer(bool upload, const QStringList & sources, const QString & targetDir)
+{
+  const int id = FNextTransferId++;
+  QMetaObject::invokeMethod(FWorker, "transfer", Qt::QueuedConnection, Q_ARG(int, id), Q_ARG(bool, upload),
+                            Q_ARG(QStringList, sources), Q_ARG(QString, targetDir));
+  return id;
+}
+
+void SftpFileSystem::cancelTransfer(int id)
+{
+  FWorker->FCancelId.store(id);
 }
 
 void SftpFileSystem::list(const QString & path)
@@ -495,6 +1008,56 @@ QString SftpFileSystem::askPassword(const QString & title, const QString & promp
   const QString s = QInputDialog::getText(FDialogParent, title, prompt,
                                           echo ? QLineEdit::Normal : QLineEdit::Password, QString(), &ok);
   return ok ? s : QString();
+}
+
+// Okno "Confirm" z FILE_OVERWRITE / LOCAL_FILE_OVERWRITE2 / REMOTE_FILE_OVERWRITE2 w WinSCP
+int SftpFileSystem::askOverwrite(const QString & fileName, bool remoteTarget, qint64 newSize, const QDateTime & newTime,
+                                 qint64 oldSize, const QDateTime & oldTime)
+{
+  const QLocale l;
+  const QString name = fileName.mid(fileName.lastIndexOf('/') + 1);
+  QMessageBox box(FDialogParent);
+  box.setWindowTitle(tr("Confirm"));
+  box.setIcon(QMessageBox::Question);
+  box.setText(QString("<b>%1</b>").arg((remoteTarget ? tr("Overwrite remote file '%1'?") : tr("Overwrite local file '%1'?"))
+                                         .arg(name.toHtmlEscaped())));
+  box.setInformativeText(
+    tr("Destination directory already contains file '%1'.\nChoose, if you want to overwrite the file or skip this "
+       "transfer and keep existing file.").arg(name) + "\n\n" +
+    tr("New:\t%1 bytes, %2\nExisting:\t%3 bytes, %4")
+      .arg(l.toString(newSize), l.toString(newTime, QLocale::ShortFormat), l.toString(oldSize),
+           l.toString(oldTime, QLocale::ShortFormat)));
+  QPushButton * yes = box.addButton(tr("&Yes"), QMessageBox::YesRole);
+  QPushButton * yesAll = box.addButton(tr("Yes to &All"), QMessageBox::YesRole);
+  QPushButton * no = box.addButton(tr("&No"), QMessageBox::NoRole);
+  QPushButton * noAll = box.addButton(tr("N&o to All"), QMessageBox::NoRole);
+  box.addButton(QMessageBox::Cancel);
+  box.setDefaultButton(yes);
+  box.exec();
+  if (box.clickedButton() == yes) return 0;
+  if (box.clickedButton() == yesAll) return 1;
+  if (box.clickedButton() == no) return 2;
+  if (box.clickedButton() == noAll) return 3;
+  return 4;
+}
+
+int SftpFileSystem::askError(const QString & message)
+{
+  QMessageBox box(FDialogParent);
+  box.setWindowTitle(tr("Error"));
+  box.setIcon(QMessageBox::Critical);
+  box.setText(message);
+  QPushButton * abort = box.addButton(tr("&Abort"), QMessageBox::RejectRole);
+  QPushButton * retry = box.addButton(tr("&Retry"), QMessageBox::AcceptRole);
+  QPushButton * skip = box.addButton(tr("&Skip"), QMessageBox::AcceptRole);
+  QPushButton * skipAll = box.addButton(tr("Ski&p All"), QMessageBox::AcceptRole);
+  box.setDefaultButton(skip);
+  box.exec();
+  if (box.clickedButton() == retry) return 1;
+  if (box.clickedButton() == skip) return 2;
+  if (box.clickedButton() == skipAll) return 3;
+  Q_UNUSED(abort);
+  return 0;
 }
 
 #include "sftpfilesystem.moc"

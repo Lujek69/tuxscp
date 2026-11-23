@@ -50,6 +50,9 @@ public:
   QTreeView * view() const { return FView; }
   DirModel * model() const { return FModel; }
   void navigate(const QString & path, bool addToHistory = true, const QString & focusName = QString());
+  void refresh();
+  // Zaznaczone pliki, a bez zaznaczenia – plik pod kursorem (jak TCustomDirView); bez ".."
+  QStringList selectedNames() const;
 
 signals:
   void activated(FilePanel * panel);

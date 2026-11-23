@@ -30,6 +30,8 @@ qt_add_executable(linuxscp
   src/sftpfilesystem.cpp src/sftpfilesystem.h
   src/sessiondata.cpp src/sessiondata.h
   src/logindialog.cpp src/logindialog.h
+  src/transferqueue.cpp src/transferqueue.h
+  src/copydialog.cpp src/copydialog.h
   src/anchors.h
   src/winlook.h
 )
@@ -38,3 +40,10 @@ qt_add_resources(linuxscp ui_data
   BASE res
   FILES res/mainwindow.json)
 target_link_libraries(linuxscp PRIVATE Qt6::Widgets PkgConfig::LIBSSH)
+
+# Test integracyjny przesyłania (wymaga serwera testowego, zob. testenv/vm-setup.sh)
+qt_add_executable(transfer_test
+  tests/transfer_test.cpp
+  src/transferqueue.cpp src/sftpfilesystem.cpp src/filesystem.cpp src/dirmodel.cpp src/sessiondata.cpp)
+target_include_directories(transfer_test PRIVATE src)
+target_link_libraries(transfer_test PRIVATE Qt6::Widgets PkgConfig::LIBSSH)

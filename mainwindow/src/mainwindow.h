@@ -10,6 +10,7 @@
 class FilePanel;
 class LocalFileSystem;
 class SftpFileSystem;
+class TransferQueue;
 class QTimer;
 class QLabel;
 class QSplitter;
@@ -30,6 +31,7 @@ public:
   void showLogin();
   void openSession(const SessionData & data);
   void closeSession();
+  void debugCopy(const QString & remoteName);   // dla zrzutów ekranu / testów
 
 signals:
   void sessionOpened();
@@ -42,6 +44,9 @@ private:
   void connectActions();
   void setActivePanel(FilePanel * panel);
   void updateTitle();
+  void copyFiles(FilePanel * source);
+  void rebuildQueueView();
+  void updateQueueRow(int id);
 
   UiDef * FUi;
   FilePanel * FLocal = nullptr;
@@ -54,6 +59,7 @@ private:
   LocalFileSystem * FLocalFs = nullptr;
   LocalFileSystem * FOtherLocalFs = nullptr;
   SftpFileSystem * FSftp = nullptr;
+  TransferQueue * FQueue = nullptr;
   QLabel * FProtocolLabel = nullptr;
   QLabel * FLockLabel = nullptr;
   QLabel * FTimeLabel = nullptr;

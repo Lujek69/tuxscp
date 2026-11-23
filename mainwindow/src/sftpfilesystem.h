@@ -25,6 +25,20 @@ struct RemoteEntry  // bez QIcon – ikony tworzy wątek GUI
 
 Q_DECLARE_METATYPE(RemoteEntry)
 
+// Stan przesyłania jednego elementu kolejki (TFileOperationProgressType w WinSCP)
+struct TransferProgress
+{
+  int Id = 0;
+  qint64 Done = 0;        // bajty przesłane w całym elemencie
+  qint64 Total = 0;
+  int FilesDone = 0;
+  int FilesTotal = 0;
+  QString File;           // aktualny plik (ścieżka źródłowa)
+  qint64 FileDone = 0;
+  qint64 FileSize = 0;
+};
+Q_DECLARE_METATYPE(TransferProgress)
+
 class SftpFileSystem : public FileSystem
 {
   Q_OBJECT
@@ -42,16 +56,28 @@ public:
   const SessionData & session() const { return FSession; }
   QString protocolName() const { return FProtocolName; }
 
+  // Przesyłanie (upload = lokalne -> zdalne). Zwraca identyfikator; postęp i wynik sygnałami.
+  int transfer(bool upload, const QStringList & sources, const QString & targetDir);
+  void cancelTransfer(int id);
+
   // Pytania do użytkownika, wywoływane z wątku roboczego (BlockingQueuedConnection)
   Q_INVOKABLE int askHostKey(const QString & host, const QString & keyType, const QString & fingerprint,
                              bool changed);
   Q_INVOKABLE QString askPassword(const QString & title, const QString & prompt, bool echo);
+  // 0 = Yes, 1 = Yes to All, 2 = No, 3 = No to All, 4 = Cancel
+  Q_INVOKABLE int askOverwrite(const QString & fileName, bool remoteTarget, qint64 newSize,
+                               const QDateTime & newTime, qint64 oldSize, const QDateTime & oldTime);
+  // 0 = Abort, 1 = Retry, 2 = Skip, 3 = Skip All
+  Q_INVOKABLE int askError(const QString & message);
 
 signals:
   void progress(const QString & message);
   void opened(const QString & home);
   void openFailed(const QString & message);
   void connectionLost(const QString & message);
+  void transferProgress(const TransferProgress & progress);
+  // error pusty = sukces; canceled = przerwane przez użytkownika
+  void transferFinished(int id, const QString & error, bool canceled);
 
 private:
   void onListed(const QString & path, const QVector<RemoteEntry> & entries);
@@ -62,4 +88,5 @@ private:
   SessionData FSession;
   QString FHome;
   QString FProtocolName;
+  int FNextTransferId = 1;
 };
