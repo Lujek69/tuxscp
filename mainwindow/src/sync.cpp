@@ -137,7 +137,19 @@ struct Collector
     bool modified = false, leftModified = false;
     int timeCompare = 0;
     if (P.ByTime && (!P.Timestamp || !P.BySize || base.LocalSize == base.RemoteSize))
-      timeCompare = (base.LocalTime < base.RemoteTime) ? -1 : (base.LocalTime > base.RemoteTime);
+    {
+      // ReduceDateTimePrecision: obie strony do mniejszej dokładności (np. minuty z LIST na FTP)
+      auto reduce = [&](qint64 t) {
+        switch (base.RemotePrecision)
+        {
+          case 1: return t - (t % 60);
+          case 2: return t - (t % 86400);
+          default: return t;
+        }
+      };
+      const qint64 l = reduce(base.LocalTime), r = reduce(base.RemoteTime);
+      timeCompare = (l < r) ? -1 : (l > r);
+    }
     if (timeCompare < 0)
     {
       if ((!P.Timestamp && !P.Mirror) || P.Mode == SyncParams::Both || P.Mode == SyncParams::Local)
@@ -210,6 +222,7 @@ struct Collector
         item.HasRemote = true;
         item.RemoteSize = r.Size;
         item.RemoteTime = r.MTime;
+        item.RemotePrecision = r.Precision;
         checkModified(item);
       }
       else
@@ -227,6 +240,7 @@ struct Collector
       item.HasRemote = true;
       item.RemoteSize = right[i].Size;
       item.RemoteTime = right[i].MTime;
+      item.RemotePrecision = right[i].Precision;
       rightNewOrModified(item, true);
     }
     return true;

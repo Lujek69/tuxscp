@@ -8,6 +8,8 @@ set(CMAKE_AUTOMOC ON)
 find_package(Qt6 REQUIRED COMPONENTS Widgets)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(LIBSSH REQUIRED IMPORTED_TARGET libssh>=0.10)
+# FTP/FTPS przez libcurl (pakiet libcurl-devel); bez niego FTP jest niedostępne
+pkg_check_modules(LIBCURL IMPORTED_TARGET libcurl)
 
 # res/mainwindow.json generujemy z plików .dfm WinSCP
 set(FORMS_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../upstream/source/forms)
@@ -52,7 +54,9 @@ qt_add_executable(linuxscp
   src/dirmodel.cpp src/dirmodel.h
   src/uidef.cpp src/uidef.h
   src/filesystem.cpp src/filesystem.h
-  src/sftpfilesystem.cpp src/sftpfilesystem.h
+  src/remotefilesystem.cpp src/remotefilesystem.h src/backend.h
+  src/sshconnection.cpp src/sshconnection.h
+  src/sftpbackend.cpp src/scpbackend.cpp src/ftpbackend.cpp
   src/sessiondata.cpp src/sessiondata.h
   src/logindialog.cpp src/logindialog.h
   src/transferqueue.cpp src/transferqueue.h
@@ -75,14 +79,22 @@ qt_add_resources(linuxscp ui_data
   BASE res
   FILES res/mainwindow.json ${DFM_FORM_JSON} res/i18n/pl.json)
 target_link_libraries(linuxscp PRIVATE Qt6::Widgets PkgConfig::LIBSSH)
+if(LIBCURL_FOUND)
+  target_link_libraries(linuxscp PRIVATE PkgConfig::LIBCURL)
+  target_compile_definitions(linuxscp PRIVATE HAVE_LIBCURL)
+endif()
 
 # Test integracyjny przesyłania (wymaga serwera testowego, zob. testenv/vm-setup.sh)
 qt_add_executable(transfer_test
   tests/transfer_test.cpp
-  src/transferqueue.cpp src/sftpfilesystem.cpp src/filesystem.cpp src/dirmodel.cpp src/sessiondata.cpp
+  src/transferqueue.cpp src/remotefilesystem.cpp src/sshconnection.cpp src/sftpbackend.cpp src/scpbackend.cpp src/ftpbackend.cpp src/filesystem.cpp src/dirmodel.cpp src/sessiondata.cpp
   src/config.cpp src/translator.cpp src/sync.cpp)
 target_include_directories(transfer_test PRIVATE src)
 target_link_libraries(transfer_test PRIVATE Qt6::Widgets PkgConfig::LIBSSH)
+if(LIBCURL_FOUND)
+  target_link_libraries(transfer_test PRIVATE PkgConfig::LIBCURL)
+  target_compile_definitions(transfer_test PRIVATE HAVE_LIBCURL)
+endif()
 
 # Test konfiguracji (bez serwera): XDG_CONFIG_HOME=<tmp> ./config_test
 qt_add_executable(config_test tests/config_test.cpp src/config.cpp src/sessiondata.cpp)

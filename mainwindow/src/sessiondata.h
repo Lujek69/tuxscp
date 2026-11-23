@@ -15,6 +15,7 @@ struct SessionData
   int Protocol = fsSFTP;
   QString HostName;
   int PortNumber = 22;
+  int Ftps = 0;               // TFtps: 0 brak, 1 TLS/SSL niejawne, 3 TLS/SSL jawne (AUTH TLS)
   QString UserName;
   QString Password;           // nigdy nie zapisywane na dysk
   QString PublicKeyFile;

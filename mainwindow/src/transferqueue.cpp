@@ -123,10 +123,10 @@ void TransferQueue::startNext()
     FConnecting = true;
     next->St = QueueItem::Connecting;
     emit changed();
-    FFs = new SftpFileSystem(FDialogParent, nullptr);
-    connect(FFs, &SftpFileSystem::transferProgress, this, &TransferQueue::onProgress);
-    connect(FFs, &SftpFileSystem::transferFinished, this, &TransferQueue::onFinished);
-    connect(FFs, &SftpFileSystem::opened, this, [this] {
+    FFs = new RemoteFileSystem(FDialogParent, nullptr);
+    connect(FFs, &RemoteFileSystem::transferProgress, this, &TransferQueue::onProgress);
+    connect(FFs, &RemoteFileSystem::transferFinished, this, &TransferQueue::onFinished);
+    connect(FFs, &RemoteFileSystem::opened, this, [this] {
       FConnecting = false;
       FConnected = true;
       for (QueueItem & i : FItems)
@@ -134,7 +134,7 @@ void TransferQueue::startNext()
           i.St = QueueItem::Pending;
       startNext();
     });
-    connect(FFs, &SftpFileSystem::openFailed, this, [this](const QString & msg) {
+    connect(FFs, &RemoteFileSystem::openFailed, this, [this](const QString & msg) {
       FConnecting = false;
       FFs->deleteLater();
       FFs = nullptr;

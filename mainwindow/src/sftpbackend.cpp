@@ -1,0 +1,343 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SFTP przez libssh (odpowiednik TSFTPFileSystem). Przesyłanie z potokiem
+// asynchronicznych żądań (sftp_aio), żeby nie czekać na każdą odpowiedź serwera.
+#include "backend.h"
+#include "filesystem.h"
+#include "sshconnection.h"
+
+#include <QCoreApplication>
+#include <QFile>
+#include <deque>
+#include <fcntl.h>
+#include <sys/time.h>
+
+#include <libssh/sftp.h>
+
+namespace {
+
+QString tr(const char * s) { return QCoreApplication::translate("RemoteWorker", s); }
+constexpr int PipelineDepth = 16;
+
+class SftpBackend : public RemoteBackend
+{
+public:
+  ~SftpBackend() override { close(); }
+
+  bool open(const SessionData & d, const Callbacks & cb, QString & error) override
+  {
+    if (!FSsh.open(d, cb, error))
+      return false;
+    cb.Progress(tr("Starting the session..."));
+    FSftp = sftp_new(FSsh.session());
+    if (!FSftp || sftp_init(FSftp) != SSH_OK)
+    {
+      error = tr("Cannot initialize SFTP protocol. Is the host running an SFTP server?") + "\n\n" + FSsh.sshError();
+      close();
+      return false;
+    }
+    cb.Progress(tr("Reading remote directory..."));
+    return true;
+  }
+
+  void close() override
+  {
+    if (FSftp) { sftp_free(FSftp); FSftp = nullptr; }
+    FSsh.close();
+  }
+
+  bool isConnected() const override { return FSftp && FSsh.isConnected(); }
+
+  QString homeDirectory() override
+  {
+    QString home = "/";
+    if (char * p = sftp_canonicalize_path(FSftp, "."))
+    {
+      home = QString::fromUtf8(p);
+      ssh_string_free_char(p);
+    }
+    return home;
+  }
+
+  QString protocolName() const override { return QString("SFTP-%1").arg(sftp_server_version(FSftp)); }
+
+  // Komunikaty jak SFTP_STATUS_* w TextsCore WinSCP + "Error code: N"
+  QString lastError() const override
+  {
+    if (!FLocalError.isEmpty())
+      return FLocalError;
+    const int code = FSftp ? sftp_get_error(FSftp) : -1;
+    QString status;
+    switch (code)
+    {
+      case SSH_FX_EOF: status = tr("Unexpected end of file."); break;
+      case SSH_FX_NO_SUCH_FILE: status = tr("No such file or directory."); break;
+      case SSH_FX_PERMISSION_DENIED: status = tr("Permission denied."); break;
+      case SSH_FX_FAILURE: status = tr("General failure (server should provide error description)."); break;
+      case SSH_FX_BAD_MESSAGE: status = tr("Bad message (badly formatted packet or protocol incompatibility)."); break;
+      case SSH_FX_NO_CONNECTION: status = tr("No connection."); break;
+      case SSH_FX_CONNECTION_LOST: status = tr("Connection lost."); break;
+      case SSH_FX_OP_UNSUPPORTED: status = tr("The server does not support the operation."); break;
+      default: status = tr("Unknown error."); break;
+    }
+    return status + "\n" + tr("Error code: %1").arg(code);
+  }
+
+  bool list(const QString & path, QVector<RemoteEntry> & out) override
+  {
+    FLocalError.clear();
+    const QByteArray p = path.toUtf8();
+    sftp_dir dir = sftp_opendir(FSftp, p.constData());
+    if (!dir)
+      return false;
+    while (sftp_attributes a = sftp_readdir(FSftp, dir))
+    {
+      const QString name = QString::fromUtf8(a->name);
+      if (name != "." && name != "..")
+      {
+        RemoteEntry e;
+        e.Name = name;
+        e.IsDir = a->type == SSH_FILEXFER_TYPE_DIRECTORY;
+        e.IsLink = a->type == SSH_FILEXFER_TYPE_SYMLINK;
+        e.Size = qint64(a->size);
+        e.MTime = qint64(a->mtime64 ? a->mtime64 : a->mtime);
+        e.Mode = a->permissions;
+        e.Owner = a->owner ? QString::fromUtf8(a->owner) : QString::number(a->uid);
+        e.Group = a->group ? QString::fromUtf8(a->group) : QString::number(a->gid);
+        out.append(e);
+      }
+      sftp_attributes_free(a);
+    }
+    sftp_closedir(dir);
+    // Dowiązania: cel i to, czy wskazuje na katalog (jak TSFTPFileSystem::ReadSymlink)
+    for (RemoteEntry & e : out)
+      if (e.IsLink)
+      {
+        const QString full = FileSystem::join(path, e.Name);
+        e.LinkTarget = readLink(full);
+        RemoteStat st;
+        if (stat(full, st))
+        {
+          e.IsDir = st.IsDir;
+          if (!e.IsDir)
+          {
+            e.Size = st.Size;
+            e.MTime = st.MTime;
+          }
+        }
+        else
+          e.LinkTarget += QString();   // zerwane dowiązanie – zostaje jako plik
+      }
+    return true;
+  }
+
+  static void fill(sftp_attributes a, RemoteStat & st)
+  {
+    st.IsDir = a->type == SSH_FILEXFER_TYPE_DIRECTORY;
+    st.IsLink = a->type == SSH_FILEXFER_TYPE_SYMLINK;
+    st.Size = qint64(a->size);
+    st.MTime = qint64(a->mtime64 ? a->mtime64 : a->mtime);
+    st.Mode = a->permissions & 07777;
+  }
+
+  bool stat(const QString & path, RemoteStat & st) override
+  {
+    FLocalError.clear();
+    sftp_attributes a = sftp_stat(FSftp, path.toUtf8().constData());
+    if (!a) return false;
+    fill(a, st);
+    sftp_attributes_free(a);
+    return true;
+  }
+
+  bool lstat(const QString & path, RemoteStat & st) override
+  {
+    FLocalError.clear();
+    sftp_attributes a = sftp_lstat(FSftp, path.toUtf8().constData());
+    if (!a) return false;
+    fill(a, st);
+    sftp_attributes_free(a);
+    return true;
+  }
+
+  QString readLink(const QString & path) override
+  {
+    QString r;
+    if (char * t = sftp_readlink(FSftp, path.toUtf8().constData()))
+    {
+      r = QString::fromUtf8(t);
+      ssh_string_free_char(t);
+    }
+    return r;
+  }
+
+  bool mkdir(const QString & path, int mode) override
+  {
+    FLocalError.clear();
+    const QByteArray p = path.toUtf8();
+    if (sftp_mkdir(FSftp, p.constData(), mode < 0 ? 0755 : mode_t(mode)) < 0)
+      return false;
+    if (mode >= 0)
+      sftp_chmod(FSftp, p.constData(), mode_t(mode));   // serwer stosuje umask przy mkdir
+    return true;
+  }
+  bool rmdir(const QString & path) override { FLocalError.clear(); return sftp_rmdir(FSftp, path.toUtf8().constData()) == 0; }
+  bool unlink(const QString & path) override { FLocalError.clear(); return sftp_unlink(FSftp, path.toUtf8().constData()) == 0; }
+  bool rename(const QString & from, const QString & to) override
+  {
+    FLocalError.clear();
+    return sftp_rename(FSftp, from.toUtf8().constData(), to.toUtf8().constData()) == 0;
+  }
+  bool chmod(const QString & path, quint32 mode) override
+  {
+    FLocalError.clear();
+    return sftp_chmod(FSftp, path.toUtf8().constData(), mode_t(mode)) == 0;
+  }
+  bool setModificationTime(const QString & path, qint64 mtime) override
+  {
+    FLocalError.clear();
+    struct timeval times[2];
+    times[0].tv_sec = times[1].tv_sec = time_t(mtime);
+    times[0].tv_usec = times[1].tv_usec = 0;
+    return sftp_utimes(FSftp, path.toUtf8().constData(), times) == 0;
+  }
+
+  IoResult upload(const QString & localFile, const QString & remoteFile, qint64, quint32 mode,
+                  const Progress & progress) override
+  {
+    FLocalError.clear();
+    QFile in(localFile);
+    if (!in.open(QIODevice::ReadOnly))
+    {
+      FLocalError = in.errorString();
+      return IoFailed;
+    }
+    sftp_file f = sftp_open(FSftp, remoteFile.toUtf8().constData(), O_WRONLY | O_CREAT | O_TRUNC, mode_t(mode));
+    if (!f)
+      return IoFailed;
+    sftp_limits_t lim = sftp_limits(FSftp);
+    const size_t chunk = lim ? size_t(qMin<quint64>(lim->max_write_length, 256 * 1024)) : 32768;
+    sftp_limits_free(lim);
+    std::deque<sftp_aio> inflight;
+    QByteArray buf(int(chunk), Qt::Uninitialized);
+    IoResult result = IoOk;
+    bool eof = false;
+    while (!eof || !inflight.empty())
+    {
+      while (!eof && inflight.size() < PipelineDepth)
+      {
+        const qint64 n = in.read(buf.data(), qint64(chunk));
+        if (n <= 0) { eof = true; break; }
+        sftp_aio aio = nullptr;
+        if (sftp_aio_begin_write(f, buf.constData(), size_t(n), &aio) < 0)
+        {
+          result = IoFailed;
+          eof = true;
+          break;
+        }
+        inflight.push_back(aio);
+      }
+      if (inflight.empty())
+        break;
+      sftp_aio aio = inflight.front();
+      inflight.pop_front();
+      const ssize_t written = sftp_aio_wait_write(&aio);
+      if (written < 0)
+      {
+        if (result == IoOk) result = IoFailed;
+        eof = true;
+        continue;
+      }
+      if (result == IoOk && !progress(written))
+      {
+        result = IoCanceled;
+        eof = true;   // dokończ oczekujące żądania, potem posprzątaj
+      }
+    }
+    sftp_close(f);
+    return result;
+  }
+
+  IoResult download(const QString & remoteFile, const QString & localFile, qint64 size,
+                    const Progress & progress) override
+  {
+    FLocalError.clear();
+    sftp_file f = sftp_open(FSftp, remoteFile.toUtf8().constData(), O_RDONLY, 0);
+    if (!f)
+      return IoFailed;
+    QFile out(localFile);
+    if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate))
+    {
+      sftp_close(f);
+      FLocalError = out.errorString();
+      return IoFailed;
+    }
+    sftp_limits_t lim = sftp_limits(FSftp);
+    const size_t chunk = lim ? size_t(qMin<quint64>(lim->max_read_length, 256 * 1024)) : 32768;
+    sftp_limits_free(lim);
+    std::deque<sftp_aio> inflight;
+    QByteArray buf(int(chunk), Qt::Uninitialized);
+    qint64 requested = 0;
+    IoResult result = IoOk;
+    bool eof = false;
+    while (!eof || !inflight.empty())
+    {
+      // Rozmiar znany z planu – nie prosimy dalej niż koniec pliku (+1 żądanie, gdy plik urósł)
+      while (!eof && inflight.size() < PipelineDepth && requested <= size)
+      {
+        sftp_aio aio = nullptr;
+        if (sftp_aio_begin_read(f, chunk, &aio) < 0)
+        {
+          result = IoFailed;
+          eof = true;
+          break;
+        }
+        inflight.push_back(aio);
+        requested += qint64(chunk);
+      }
+      if (inflight.empty())
+        break;
+      sftp_aio aio = inflight.front();
+      inflight.pop_front();
+      const ssize_t n = sftp_aio_wait_read(&aio, buf.data(), size_t(buf.size()));
+      if (n < 0)
+      {
+        if (result == IoOk) result = IoFailed;
+        eof = true;
+        continue;
+      }
+      if (n == 0)
+      {
+        eof = true;
+        continue;
+      }
+      if (result == IoOk && out.write(buf.constData(), n) != n)
+      {
+        FLocalError = out.errorString();
+        result = IoFailed;
+        eof = true;
+        continue;
+      }
+      if (result == IoOk && !progress(n))
+      {
+        result = IoCanceled;
+        eof = true;
+      }
+      if (n < ssize_t(chunk) && requested > size)
+        eof = true;   // krótka odpowiedź na ostatnie żądanie = koniec pliku
+    }
+    sftp_close(f);
+    return result;
+  }
+
+private:
+  SshConnection FSsh;
+  sftp_session FSftp = nullptr;
+  QString FLocalError;
+};
+
+} // namespace
+
+std::unique_ptr<RemoteBackend> createSftpBackend()
+{
+  return std::make_unique<SftpBackend>();
+}

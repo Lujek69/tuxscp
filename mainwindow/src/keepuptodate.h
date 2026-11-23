@@ -12,14 +12,14 @@
 class QFileSystemWatcher;
 class QTimer;
 class QTreeWidget;
-class SftpFileSystem;
+class RemoteFileSystem;
 class TransferQueue;
 
 class KeepUpToDateDialog : public QDialog
 {
   Q_OBJECT
 public:
-  KeepUpToDateDialog(SftpFileSystem * fs, TransferQueue * queue, const QString & localDir, const QString & remoteDir,
+  KeepUpToDateDialog(RemoteFileSystem * fs, TransferQueue * queue, const QString & localDir, const QString & remoteDir,
                      const QStringList & selected, QWidget * parent = nullptr);
   ~KeepUpToDateDialog() override;
 
@@ -44,7 +44,7 @@ private:
   QString remoteFor(const QString & localDir) const;
   template<class T> T * c(const char * name) const;
 
-  QPointer<SftpFileSystem> FFs;
+  QPointer<RemoteFileSystem> FFs;
   QPointer<TransferQueue> FQueue;
   QStringList FSelected;
   QString FLocalRoot, FRemoteRoot;

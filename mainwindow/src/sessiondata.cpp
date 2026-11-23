@@ -34,12 +34,14 @@ bool SessionData::parseUrl(const QString & url, SessionData & out)
   if (scheme == "sftp") out.Protocol = fsSFTPonly;
   else if (scheme == "scp") out.Protocol = fsSCPonly;
   else if (scheme == "ftp") out.Protocol = fsFTP;
+  else if (scheme == "ftps") { out.Protocol = fsFTP; out.Ftps = 1; }    // niejawne TLS, port 990
+  else if (scheme == "ftpes") { out.Protocol = fsFTP; out.Ftps = 3; }   // jawne TLS (jak w WinSCP)
   else if (scheme == "dav" || scheme == "http") out.Protocol = fsWebDAV;
   else return false;
   if (u.host().isEmpty())
     return false;
   out.HostName = u.host();
-  out.PortNumber = u.port(defaultPort(out.Protocol));
+  out.PortNumber = u.port(out.Ftps == 1 ? 990 : defaultPort(out.Protocol));
   out.UserName = u.userName();
   out.Password = u.password();
   if (!u.path().isEmpty() && u.path() != "/")
@@ -92,6 +94,7 @@ QList<SessionData> SiteStore::load()
       else if (key == "PortNumber") d.PortNumber = value.toInt();
       else if (key == "UserName") d.UserName = value;
       else if (key == "FSProtocol") d.Protocol = value.toInt();
+      else if (key == "Ftps") d.Ftps = value.toInt();
       else if (key == "PublicKeyFile") d.PublicKeyFile = decodeName(value);
       else if (key == "RemoteDirectory") d.RemoteDirectory = decodeName(value);
       else if (key == "LocalDirectory") d.LocalDirectory = decodeName(value);
@@ -119,6 +122,8 @@ bool SiteStore::save(const QList<SessionData> & sites)
     ini.setValue(sec, "UserName", s.UserName);
     if (s.Protocol != fsSFTP)
       ini.setValue(sec, "FSProtocol", QString::number(s.Protocol));
+    if (s.Ftps)
+      ini.setValue(sec, "Ftps", QString::number(s.Ftps));
     if (!s.PublicKeyFile.isEmpty())
       ini.setValue(sec, "PublicKeyFile", encodeName(s.PublicKeyFile));
     if (!s.RemoteDirectory.isEmpty())

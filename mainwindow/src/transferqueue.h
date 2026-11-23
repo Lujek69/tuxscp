@@ -4,7 +4,7 @@
 #pragma once
 
 #include "sessiondata.h"
-#include "sftpfilesystem.h"
+#include "remotefilesystem.h"
 
 #include <QElapsedTimer>
 #include <QList>
@@ -66,7 +66,7 @@ private:
 
   QWidget * FDialogParent;
   SessionData FSession;
-  SftpFileSystem * FFs = nullptr;
+  RemoteFileSystem * FFs = nullptr;
   bool FConnected = false;
   bool FConnecting = false;
   QList<QueueItem> FItems;

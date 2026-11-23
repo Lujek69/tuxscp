@@ -31,6 +31,10 @@ Okno logowania buduje się tak samo z katalogu `proto-login`.
 
 ## Serwer testowy
 
+FTP/FTPS na tym samym serwerze: `testenv/vm-setup-ftp.sh` (vsftpd, certyfikat
+samopodpisany; konto `test` dostaje hasło tylko do FTP – SSH dalej wyłącznie kluczem).
+
+
 `testenv/vm-setup.sh` przygotowuje serwer Debian do testów: konto `test`
 (logowanie tylko kluczem) i katalog `~/dane` z przypadkami brzegowymi:
 rozmiary od 0 B do pliku rzadkiego 3 GB, nazwy z polskimi znakami, spacjami
@@ -97,7 +101,12 @@ Skrypt można uruchamiać wielokrotnie – `~/dane` jest odtwarzany od zera.
 - Utrzymuj aktualny katalog zdalny (Ctrl+U): okno z `Synchronize.dfm`,
   obserwowanie katalogu lokalnego (także nowych podkatalogów) i wysyłanie
   zmian/usuwanie na serwerze jak `TSynchronizeController`, dziennik zdarzeń.
-- Do zrobienia: suma kontrolna przy porównaniu, SCP/FTP/WebDAV/S3, pozostałe okna z `.dfm`,
+- Protokoły za wspólnym interfejsem `RemoteBackend` (jak `TCustomFileSystem`):
+  SFTP (libssh, potok żądań), SCP (stała sesja powłoki ze znacznikiem końca
+  polecenia jak `TSCPFileSystem`, `ls`/`stat`/`mv`/`chmod`/`touch`, przesyłanie
+  protokołem scp), FTP/FTPS (libcurl: MLSD albo LIST z dokładnością czasu
+  do minuty/dnia, MDTM, MFMT, SITE CHMOD; wymaga `libcurl-devel`).
+- Do zrobienia: suma kontrolna przy porównaniu, WebDAV/S3, pozostałe okna z `.dfm`,
   docelowo przeniesiony rdzeń WinSCP.
 
 Test konfiguracji (bez serwera; nie rusza prawdziwych ustawień):

@@ -33,7 +33,8 @@ struct SyncFileInfo
   QString Name;
   bool IsDir = false;
   qint64 Size = 0;
-  qint64 MTime = 0;   // sekundy (SFTP v3 ma dokładność do sekundy – jak ReduceDateTimePrecision)
+  qint64 MTime = 0;   // sekundy od epoki
+  int Precision = 0;  // 0 sekundy, 1 minuty, 2 dni (LIST na FTP) – TModificationFmt
 };
 
 struct SyncItem
@@ -52,6 +53,7 @@ struct SyncItem
   bool HasRemote = false;
   qint64 RemoteSize = 0;
   qint64 RemoteTime = 0;
+  int RemotePrecision = 0;
 
   QString localPath() const;
   QString remotePath() const;

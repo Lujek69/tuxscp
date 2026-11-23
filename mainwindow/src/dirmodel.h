@@ -23,6 +23,7 @@ struct DirEntry
   qint64 Size = 0;
   quint32 Mode = 0;          // bity uprawnień POSIX (07777)
   QDateTime Modified;
+  int ModifiedPrecision = 0;  // 0 sekundy, 1 minuty, 2 dni – jak WinSCP pokazuje bez sekund/godziny
   QString Type;
   QString Rights;
   QString Owner;

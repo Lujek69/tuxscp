@@ -199,8 +199,10 @@ QVariant DirModel::data(const QModelIndex & index, int role) const
     case Changed:
       if (!e.Modified.isValid())
         return QString();
+      if (e.ModifiedPrecision >= 2)
+        return QLocale().toString(e.Modified.date(), QLocale::ShortFormat);
       return QLocale().toString(e.Modified.date(), QLocale::ShortFormat) + " " +
-             e.Modified.time().toString("HH:mm:ss");
+             e.Modified.time().toString(e.ModifiedPrecision == 1 ? "HH:mm" : "HH:mm:ss");
     case Rights: return e.IsParent ? QString() : e.Rights;
     case Owner: return e.Owner;
     case Group: return e.Group;

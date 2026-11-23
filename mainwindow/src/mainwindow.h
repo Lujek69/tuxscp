@@ -11,7 +11,7 @@
 
 class FilePanel;
 class LocalFileSystem;
-class SftpFileSystem;
+class RemoteFileSystem;
 class TransferQueue;
 class QTimer;
 class QMenu;
@@ -78,7 +78,7 @@ private:
   QTreeWidget * FQueueView = nullptr;
   LocalFileSystem * FLocalFs = nullptr;
   LocalFileSystem * FOtherLocalFs = nullptr;
-  SftpFileSystem * FSftp = nullptr;
+  RemoteFileSystem * FSftp = nullptr;
   TransferQueue * FQueue = nullptr;
   QLabel * FProtocolLabel = nullptr;
   QLabel * FLockLabel = nullptr;

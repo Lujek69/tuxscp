@@ -200,6 +200,16 @@ void LoginDialog::buildSitePanel(QWidget * p)
   BasicFtpPanel = a->place(panel(), 8, 166, 374, 26, akLeft | akTop | akRight);
   auto * fa = new AnchorHost(BasicFtpPanel, {374, 26});
   AnonymousLoginCheck = fa->place(new QCheckBox(tr("A&nonymous login")), 2, 0, 182, 17);
+  // TLoginDialog::AnonymousLoginCheckClick: anonymous / anonymous@example.com, pola zablokowane
+  connect(AnonymousLoginCheck, &QCheckBox::toggled, this, [this](bool on) {
+    if (on)
+    {
+      UserNameEdit->setText("anonymous");
+      PasswordEdit->setText("anonymous@example.com");
+    }
+    UserNameEdit->setEnabled(!on);
+    PasswordEdit->setEnabled(!on);
+  });
 
   BasicS3Panel = a->place(panel(), 8, 166, 374, 31, akLeft | akTop | akRight);  // Login.cpp: Top = BasicFtpPanel->Top
   auto * sa = new AnchorHost(BasicS3Panel, {374, 31});
@@ -365,6 +375,7 @@ void LoginDialog::loadSite(const SessionData & d)
   FCurrent = d;
   const QSignalBlocker b1(TransferProtocolCombo), b2(FtpsCombo), b3(WebDavsCombo);
   TransferProtocolCombo->setCurrentIndex(protocolToCombo(d.Protocol));
+  FtpsCombo->setCurrentIndex(d.Ftps == 1 ? 1 : d.Ftps >= 2 ? 2 : 0);
   HostNameEdit->setText(d.HostName);
   PortNumberEdit->setValue(d.PortNumber);
   UserNameEdit->setText(d.UserName);
@@ -377,6 +388,8 @@ SessionData LoginDialog::fieldsToSession() const
 {
   SessionData d = FCurrent;
   d.Protocol = comboToProtocol();
+  // FtpsCombo: brak / TLS/SSL niejawne (ftpsImplicit = 1) / TLS/SSL jawne (ftpsExplicitTls = 3)
+  d.Ftps = d.Protocol == fsFTP ? QList<int>{0, 1, 3}.value(FtpsCombo->currentIndex()) : 0;
   d.HostName = HostNameEdit->text().trimmed();
   d.PortNumber = PortNumberEdit->value();
   d.UserName = UserNameEdit->text().trimmed();

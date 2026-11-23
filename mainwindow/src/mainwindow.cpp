@@ -3,7 +3,7 @@
 #include "filepanel.h"
 #include "filesystem.h"
 #include "logindialog.h"
-#include "sftpfilesystem.h"
+#include "remotefilesystem.h"
 #include "copydialog.h"
 #include "editor.h"
 #include "xdgapps.h"
@@ -433,16 +433,16 @@ void MainWindow::openSession(const SessionData & data)
     showLogin();
     return;
   }
-  if (data.Protocol != fsSFTP && data.Protocol != fsSFTPonly)
+  if (data.Protocol == fsWebDAV || data.Protocol == fsS3)
   {
     QMessageBox::information(this, AppName,
-                             tr("This protocol is not supported yet. For now, only SFTP is available."));
+                             tr("This protocol is not supported yet. For now, SFTP, SCP and FTP are available."));
     showLogin();
     return;
   }
   closeSession();
 
-  auto * fs = new SftpFileSystem(this, this);
+  auto * fs = new RemoteFileSystem(this, this);
   auto * dlg = new QDialog(this);
   dlg->setWindowTitle(QString("%1 - %2").arg(data.sessionName(), AppName));
   dlg->setModal(true);
@@ -456,7 +456,7 @@ void MainWindow::openSession(const SessionData & data)
   h->addStretch();
   h->addWidget(abort);
   v->addLayout(h);
-  connect(fs, &SftpFileSystem::progress, log, &QPlainTextEdit::appendPlainText);
+  connect(fs, &RemoteFileSystem::progress, log, &QPlainTextEdit::appendPlainText);
 
   auto done = std::make_shared<bool>(false);  // abort / sukces / błąd – tylko jedno z nich
   connect(abort, &QPushButton::clicked, dlg, [=] {
@@ -465,12 +465,12 @@ void MainWindow::openSession(const SessionData & data)
     dlg->deleteLater();
     fs->deleteLater();
   });
-  connect(fs, &SftpFileSystem::opened, this, [=](const QString & home) {
+  connect(fs, &RemoteFileSystem::opened, this, [=](const QString & home) {
     if (*done) return;
     *done = true;
     dlg->deleteLater();
     FSftp = fs;
-    connect(fs, &SftpFileSystem::connectionLost, this, [this](const QString & msg) {
+    connect(fs, &RemoteFileSystem::connectionLost, this, [this](const QString & msg) {
       QMessageBox::critical(this, tr("Error"), msg);
       closeSession();
     });
@@ -493,14 +493,23 @@ void MainWindow::openSession(const SessionData & data)
     FTabs->setTabText(0, data.sessionName());
     FTabs->setTabIcon(0, QIcon::fromTheme("network-server"));
     FProtocolLabel->setText(fs->protocolName());
-    FLockLabel->setPixmap(QIcon::fromTheme("dialog-password").pixmap(16, 16));
-    FLockLabel->setToolTip(tr("Encryption: SSH"));
+    // Kłódka tylko przy połączeniu szyfrowanym (SSH, FTPS) – jak w pasku stanu WinSCP
+    if (fs->isEncrypted())
+    {
+      FLockLabel->setPixmap(QIcon::fromTheme("dialog-password").pixmap(16, 16));
+      FLockLabel->setToolTip(fs->protocolName().startsWith("FTP") ? tr("Encryption: TLS") : tr("Encryption: SSH"));
+    }
+    else
+    {
+      FLockLabel->clear();
+      FLockLabel->setToolTip(tr("Not encrypted"));
+    }
     FSessionStart = QDateTime::currentDateTime();
     FTimeLabel->setText("0:00:00");
     FSessionTimer->start();
     emit sessionOpened();
   });
-  connect(fs, &SftpFileSystem::openFailed, this, [=](const QString & msg) {
+  connect(fs, &RemoteFileSystem::openFailed, this, [=](const QString & msg) {
     if (*done) return;
     *done = true;
     dlg->deleteLater();
@@ -676,7 +685,7 @@ void MainWindow::debugCopy(const QString & spec)
     params.Delete = true;
     const QString localDir = name, remoteDir = FRemote->model()->path();
     const int id = FSftp->synchronizeCollect(params, localDir, remoteDir);
-    connect(FSftp, &SftpFileSystem::syncCollected, this, [=, this](int i, const QVector<SyncItem> & items) {
+    connect(FSftp, &RemoteFileSystem::syncCollected, this, [=, this](int i, const QVector<SyncItem> & items) {
       if (i != id) return;
       SynchronizeChecklistDialog dlg(items, params, localDir, remoteDir, this);
       dlg.exec();
@@ -977,7 +986,7 @@ void MainWindow::synchronize()
   QString error;
   bool canceled = false, done = false;
   const int id = FSftp->synchronizeCollect(params, localDir, remoteDir);
-  auto c = connect(FSftp, &SftpFileSystem::syncCollected, this,
+  auto c = connect(FSftp, &RemoteFileSystem::syncCollected, this,
                    [&](int i, const QVector<SyncItem> & it, const QString & e, bool cancel) {
     if (i != id) return;
     items = it;

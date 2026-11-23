@@ -1,30 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// System plików SFTP na libssh. Cała praca z libssh odbywa się w osobnym wątku
-// (SftpWorker), a SftpFileSystem żyje w wątku GUI i tylko przekazuje polecenia.
-// Docelowo zastąpi go rdzeń WinSCP (TSFTPFileSystem) za tym samym interfejsem.
+// Zdalny system plików (SFTP, SCP, FTP) widziany przez panele i kolejkę.
+// Cała praca odbywa się w osobnym wątku (RemoteWorker) przez interfejs RemoteBackend;
+// RemoteFileSystem żyje w wątku GUI, przekazuje polecenia i zadaje pytania użytkownikowi.
 #pragma once
 
+#include "backend.h"
 #include "filesystem.h"
 #include "sessiondata.h"
 #include "sync.h"
 
 class QThread;
-class SftpWorker;
-
-struct RemoteEntry  // bez QIcon – ikony tworzy wątek GUI
-{
-  QString Name;
-  bool IsDir = false;
-  bool IsLink = false;
-  qint64 Size = 0;
-  qint64 MTime = 0;
-  quint32 Mode = 0;
-  QString Owner;
-  QString Group;
-  QString LinkTarget;
-};
-
-Q_DECLARE_METATYPE(RemoteEntry)
+class RemoteWorker;
 
 // Stan przesyłania jednego elementu kolejki (TFileOperationProgressType w WinSCP)
 struct TransferProgress
@@ -40,12 +26,12 @@ struct TransferProgress
 };
 Q_DECLARE_METATYPE(TransferProgress)
 
-class SftpFileSystem : public FileSystem
+class RemoteFileSystem : public FileSystem
 {
   Q_OBJECT
 public:
-  explicit SftpFileSystem(QWidget * dialogParent, QObject * parent = nullptr);
-  ~SftpFileSystem() override;
+  explicit RemoteFileSystem(QWidget * dialogParent, QObject * parent = nullptr);
+  ~RemoteFileSystem() override;
 
   void open(const SessionData & data);
   void close();
@@ -62,6 +48,7 @@ public:
 
   const SessionData & session() const { return FSession; }
   QString protocolName() const { return FProtocolName; }
+  bool isEncrypted() const { return FEncrypted; }
 
   // Przesyłanie (upload = lokalne -> zdalne). Zwraca identyfikator; postęp i wynik sygnałami.
   int transfer(bool upload, const QStringList & sources, const QString & targetDir, bool move = false,
@@ -96,9 +83,10 @@ private:
 
   QWidget * FDialogParent;
   QThread * FThread;
-  SftpWorker * FWorker;
+  RemoteWorker * FWorker;
   SessionData FSession;
   QString FHome;
   QString FProtocolName;
+  bool FEncrypted = true;
   int FNextTransferId = 1;
 };

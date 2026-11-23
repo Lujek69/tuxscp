@@ -1,0 +1,1061 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Wspólna logika sesji zdalnej (odpowiednik TTerminal z rdzenia WinSCP): przesyłanie,
+// synchronizacja, operacje na plikach i pytania do użytkownika. Protokół (SFTP, SCP, FTP)
+// jest za interfejsem RemoteBackend. Cała praca w osobnym wątku (RemoteWorker).
+#include "remotefilesystem.h"
+#include "backend.h"
+#include "config.h"
+#include "mainwindow.h"
+#include "sync.h"
+
+#include <QCoreApplication>
+#include <QDir>
+#include <QElapsedTimer>
+#include <QFile>
+#include <QFileInfo>
+#include <QInputDialog>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QThread>
+#include <atomic>
+#include <functional>
+
+std::unique_ptr<RemoteBackend> createSftpBackend();
+std::unique_ptr<RemoteBackend> createScpBackend();
+std::unique_ptr<RemoteBackend> createFtpBackend();
+
+std::unique_ptr<RemoteBackend> RemoteBackend::create(int fsProtocol)
+{
+  switch (fsProtocol)
+  {
+    case fsSCPonly: return createScpBackend();
+    case fsFTP: return createFtpBackend();
+    default: return createSftpBackend();
+  }
+}
+
+// ---------------------------------------------------------------------------
+class RemoteWorker : public QObject
+{
+  Q_OBJECT
+public:
+  explicit RemoteWorker(RemoteFileSystem * ui) : FUi(ui) {}
+  ~RemoteWorker() override { doClose(); }
+
+public slots:
+  void open(const SessionData & data);
+  void list(const QString & path);
+  void close() { doClose(); }
+  void transfer(int id, bool upload, const QStringList & sources, const QString & targetDir, bool move,
+                bool noConfirm);
+  void remove(int id, const QStringList & paths);
+  void rename(int id, const QString & from, const QString & to);
+  void mkdir(int id, const QString & path, int mode);
+  void chmod(int id, const QStringList & paths, quint32 setBits, quint32 clearBits, bool recursive, bool addX);
+  void calcSize(int id, const QStringList & paths);
+  void syncCollect(int id, const SyncParams & params, const QString & localDir, const QString & remoteDir);
+  void syncExecute(int id, const QVector<SyncItem> & items, bool timestamp);
+
+public:
+  std::atomic<int> FCancelId{0};   // ustawiane bezpośrednio z wątku GUI
+
+signals:
+  void progress(const QString & message);
+  void opened(const QString & home, const QString & protocolName, bool encrypted);
+  void openFailed(const QString & message);
+  void listed(const QString & path, const QVector<RemoteEntry> & entries);
+  void failed(const QString & path, const QString & message);
+  void connectionLost(const QString & message);
+  void transferProgress(const TransferProgress & progress);
+  void transferFinished(int id, const QString & error, bool canceled);
+  void operationFinished(int id, const QString & error);
+  void sizeCalculated(int id, qint64 bytes, int files, int directories);
+  void syncCollected(int id, const QVector<SyncItem> & items, const QString & error, bool canceled);
+
+private:
+  struct PlanItem { QString Src, Dst; bool Dir = false; qint64 Size = 0; qint64 MTime = 0; };
+  enum Result { Ok, Skipped, Canceled, Failed };
+  enum OpResult { OpOk, OpSkip, OpAbort };
+
+  bool connected() const { return FB && FB->isConnected(); }
+  QString errorText(const QString & what, const QString & path) const
+  {
+    return what.arg(path) + "\n\n" + (FB ? FB->lastError() : QString());
+  }
+  bool planUpload(const QString & src, const QString & dstDir, QVector<PlanItem> & plan, int depth);
+  bool planDownload(const QString & src, const QString & dstDir, QVector<PlanItem> & plan, int depth);
+  Result uploadFile(const PlanItem & item, QString & error);
+  Result downloadFile(const PlanItem & item, QString & error);
+  Result transferItem(const PlanItem & item, bool upload, QString & error);
+  bool confirmOverwrite(const PlanItem & item, bool remoteTarget, qint64 oldSize, qint64 oldMTime, bool & cancel);
+  int reportError(const QString & message);
+  void reportProgress(bool force = false);
+  bool canceled() const { return FCancelId.load() == FTransferId; }
+  OpResult withRetry(const std::function<bool()> & op, const QString & what, const QString & path);
+  OpResult removeRecursive(const QString & path, int depth);
+  OpResult chmodRecursive(const QString & path, quint32 setBits, quint32 clearBits, bool recursive, bool addX, int depth);
+  void sizeRecursive(const QString & path, qint64 & bytes, int & files, int & dirs, int depth);
+  bool listRemoteForSync(const QString & dir, QVector<SyncFileInfo> & out, QString & error);
+  void startOperation(int id);
+  void doClose() { if (FB) FB->close(); FB.reset(); }
+
+  RemoteFileSystem * FUi;
+  std::unique_ptr<RemoteBackend> FB;
+  int FTransferId = 0;
+  int FOverwriteAll = 0;   // 0 pytaj, 1 nadpisuj wszystko, 2 pomijaj wszystko
+  bool FSkipAllErrors = false;
+  QStringList FSkipped;
+  TransferProgress FProgress;
+  QElapsedTimer FProgressTimer;
+};
+
+void RemoteWorker::open(const SessionData & d)
+{
+  doClose();
+  FB = RemoteBackend::create(d.Protocol);
+  if (!FB)
+  {
+    emit openFailed(tr("This protocol is not supported yet. For now, only SFTP is available."));
+    return;
+  }
+  RemoteBackend::Callbacks cb;
+  cb.Progress = [this](const QString & m) { emit progress(m); };
+  cb.HostKey = [this](const QString & host, const QString & type, const QString & fp, bool changed) {
+    int answer = 0;
+    QMetaObject::invokeMethod(FUi, "askHostKey", Qt::BlockingQueuedConnection, qReturnArg(answer), host, type, fp,
+                              changed);
+    return answer;
+  };
+  cb.Ask = [this](const QString & title, const QString & prompt, bool echo) {
+    QString answer;
+    QMetaObject::invokeMethod(FUi, "askPassword", Qt::BlockingQueuedConnection, qReturnArg(answer), title, prompt,
+                              echo);
+    return answer;
+  };
+  QString error;
+  if (!FB->open(d, cb, error))
+  {
+    doClose();
+    emit openFailed(error);
+    return;
+  }
+  emit opened(FB->homeDirectory(), FB->protocolName(), FB->isEncrypted());
+}
+
+void RemoteWorker::list(const QString & path)
+{
+  if (!FB)
+  {
+    emit failed(path, tr("Not connected."));
+    return;
+  }
+  QVector<RemoteEntry> out;
+  if (!FB->list(path, out))
+  {
+    if (!connected())
+    {
+      emit connectionLost(tr("Connection has been unexpectedly closed."));
+      return;
+    }
+    // Jak WinSCP: "Error listing directory '...'." + przyczyna
+    emit failed(path, errorText(tr("Error listing directory '%1'."), path));
+    return;
+  }
+  emit listed(path, out);
+}
+
+// ---------------------------------------------------------------------------
+// Przesyłanie plików. Zachowanie jak domyślne TCopyParamType w WinSCP:
+// tryb binarny, zachowanie czasu modyfikacji, pliki > ResumeThreshold przez "<nazwa>.filepart"
+// (ResumeSupport = rsSmart), potem zmiana nazwy.
+int RemoteWorker::reportError(const QString & message)
+{
+  if (FSkipAllErrors)
+    return 2;
+  int answer = 0;
+  QMetaObject::invokeMethod(FUi, "askError", Qt::BlockingQueuedConnection, qReturnArg(answer), message);
+  if (answer == 3)
+  {
+    FSkipAllErrors = true;
+    answer = 2;
+  }
+  return answer;
+}
+
+void RemoteWorker::reportProgress(bool force)
+{
+  if (!force && FProgressTimer.isValid() && FProgressTimer.elapsed() < 150)
+    return;
+  FProgressTimer.restart();
+  emit transferProgress(FProgress);
+}
+
+bool RemoteWorker::confirmOverwrite(const PlanItem & item, bool remoteTarget, qint64 oldSize, qint64 oldMTime,
+                                    bool & cancel)
+{
+  if (FOverwriteAll == 1) return true;
+  if (FOverwriteAll == 2) return false;
+  int answer = 4;
+  QMetaObject::invokeMethod(FUi, "askOverwrite", Qt::BlockingQueuedConnection, qReturnArg(answer),
+                            item.Dst, remoteTarget, item.Size, QDateTime::fromSecsSinceEpoch(item.MTime),
+                            oldSize, QDateTime::fromSecsSinceEpoch(oldMTime));
+  switch (answer)
+  {
+    case 0: return true;
+    case 1: FOverwriteAll = 1; return true;
+    case 2: return false;
+    case 3: FOverwriteAll = 2; return false;
+    default: cancel = true; return false;
+  }
+}
+
+bool RemoteWorker::planUpload(const QString & src, const QString & dstDir, QVector<PlanItem> & plan, int depth)
+{
+  const QFileInfo fi(src);
+  if (!fi.exists())
+    return true;  // np. zerwane dowiązanie – pomijamy jak WinSCP
+  PlanItem item;
+  item.Src = src;
+  item.Dst = FileSystem::join(dstDir, fi.fileName());
+  item.MTime = fi.lastModified().toSecsSinceEpoch();
+  if (fi.isDir())
+  {
+    item.Dir = true;
+    plan.append(item);
+    if (depth > 64)
+      return true;
+    const auto children = QDir(src).entryInfoList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System,
+                                                  QDir::Name);
+    for (const QFileInfo & c : children)
+      planUpload(c.absoluteFilePath(), item.Dst, plan, depth + 1);
+    return true;
+  }
+  item.Size = fi.size();
+  plan.append(item);
+  return true;
+}
+
+bool RemoteWorker::planDownload(const QString & src, const QString & dstDir, QVector<PlanItem> & plan, int depth)
+{
+  RemoteStat st;
+  const QString name = src.mid(src.lastIndexOf('/') + 1);
+  if (!FB->stat(src, st))
+  {
+    // zerwane dowiązanie / pętla / brak dostępu – zapytaj jak WinSCP
+    const int answer = reportError(errorText(tr("Cannot get attributes of '%1'."), src));
+    if (answer == 0) return false;
+    if (answer == 1) return planDownload(src, dstDir, plan, depth);
+    FSkipped << src;
+    return true;
+  }
+  PlanItem item;
+  item.Src = src;
+  item.Dst = QDir(dstDir).filePath(name);
+  item.MTime = st.MTime;
+  item.Size = st.IsDir ? 0 : st.Size;
+  item.Dir = st.IsDir;
+  plan.append(item);
+  if (!st.IsDir || depth > 64)
+    return true;
+  QVector<RemoteEntry> children;
+  if (!FB->list(src, children))
+  {
+    const int answer = reportError(errorText(tr("Error listing directory '%1'."), src));
+    if (answer == 1)
+    {
+      plan.removeLast();
+      return planDownload(src, dstDir, plan, depth);
+    }
+    FSkipped << src;
+    return answer != 0;
+  }
+  QStringList names;
+  for (const RemoteEntry & c : children)
+    names << c.Name;
+  names.sort();
+  for (const QString & n : names)
+    if (!planDownload(FileSystem::join(src, n), item.Dst, plan, depth + 1))
+      return false;
+  return true;
+}
+
+RemoteWorker::Result RemoteWorker::uploadFile(const PlanItem & item, QString & error)
+{
+  RemoteStat old;
+  if (FB->stat(item.Dst, old))
+  {
+    bool cancel = false;
+    const bool ok = confirmOverwrite(item, true, old.Size, old.MTime, cancel);
+    if (cancel) return Canceled;
+    if (!ok) return Skipped;
+  }
+  const QString tmpName = item.Size > g_ResumeThreshold.load() ? item.Dst + ".filepart" : item.Dst;
+  const auto r = FB->upload(item.Src, tmpName, item.Size, 0644, [this](qint64 delta) {
+    FProgress.FileDone += delta;
+    FProgress.Done += delta;
+    reportProgress();
+    return !canceled();
+  });
+  if (r != RemoteBackend::IoOk)
+  {
+    if (r == RemoteBackend::IoFailed)
+      error = errorText(tr("Cannot create remote file '%1'."), tmpName);
+    FB->unlink(tmpName);
+    return r == RemoteBackend::IoCanceled ? Canceled : Failed;
+  }
+  if (tmpName != item.Dst && !FB->rename(tmpName, item.Dst))
+  {
+    // SFTP v3 nie nadpisuje przy rename – usuń stary plik i spróbuj ponownie
+    FB->unlink(item.Dst);
+    if (!FB->rename(tmpName, item.Dst))
+    {
+      error = errorText(tr("Cannot rename file '%1'."), tmpName);
+      return Failed;
+    }
+  }
+  FB->setModificationTime(item.Dst, item.MTime);   // PreserveTime = true
+  return Ok;
+}
+
+RemoteWorker::Result RemoteWorker::downloadFile(const PlanItem & item, QString & error)
+{
+  QFileInfo existing(item.Dst);
+  if (existing.exists())
+  {
+    bool cancel = false;
+    const bool ok = confirmOverwrite(item, false, existing.size(), existing.lastModified().toSecsSinceEpoch(), cancel);
+    if (cancel) return Canceled;
+    if (!ok) return Skipped;
+  }
+  const QString tmpName = item.Size > g_ResumeThreshold.load() ? item.Dst + ".filepart" : item.Dst;
+  const auto r = FB->download(item.Src, tmpName, item.Size, [this](qint64 delta) {
+    FProgress.FileDone += delta;
+    FProgress.Done += delta;
+    reportProgress();
+    return !canceled();
+  });
+  if (r != RemoteBackend::IoOk)
+  {
+    if (r == RemoteBackend::IoFailed)
+      error = errorText(tr("Cannot open file '%1'."), item.Src);
+    QFile::remove(tmpName);
+    return r == RemoteBackend::IoCanceled ? Canceled : Failed;
+  }
+  if (tmpName != item.Dst)
+  {
+    QFile::remove(item.Dst);
+    if (!QFile::rename(tmpName, item.Dst))
+    {
+      error = tr("Cannot rename file '%1'.").arg(tmpName);
+      return Failed;
+    }
+  }
+  QFile done(item.Dst);
+  if (done.open(QIODevice::ReadWrite))
+    done.setFileTime(QDateTime::fromSecsSinceEpoch(item.MTime), QFileDevice::FileModificationTime);
+  return Ok;
+}
+
+// Jeden element planu (katalog albo plik) w danym kierunku
+RemoteWorker::Result RemoteWorker::transferItem(const PlanItem & item, bool upload, QString & error)
+{
+  if (item.Dir)
+  {
+    if (upload)
+    {
+      if (!FB->mkdir(item.Dst, -1))
+      {
+        RemoteStat st;
+        if (!(FB->stat(item.Dst, st) && st.IsDir))
+        {
+          error = errorText(tr("Cannot create remote directory '%1'."), item.Dst);
+          return Failed;
+        }
+      }
+    }
+    else if (!QDir().mkpath(item.Dst))
+    {
+      error = tr("Cannot create directory '%1'.").arg(item.Dst);
+      return Failed;
+    }
+    return Ok;
+  }
+  FProgress.File = item.Src;
+  FProgress.FileDone = 0;
+  FProgress.FileSize = item.Size;
+  reportProgress(true);
+  const qint64 before = FProgress.Done;
+  const Result r = upload ? uploadFile(item, error) : downloadFile(item, error);
+  if (r != Ok)
+    FProgress.Done = before;   // nieudany/pominięty plik nie liczy się do przesłanych
+  return r;
+}
+
+void RemoteWorker::startOperation(int id)
+{
+  if (FB) FB->beginOperation();
+  FTransferId = id;
+  FSkipAllErrors = false;
+  FSkipped.clear();
+  FProgress = TransferProgress();
+  FProgress.Id = id;
+  FProgressTimer.invalidate();
+}
+
+void RemoteWorker::transfer(int id, bool upload, const QStringList & sources, const QString & targetDir, bool move,
+                            bool noConfirm)
+{
+  startOperation(id);
+  FOverwriteAll = noConfirm ? 1 : 0;   // odsyłanie edytowanego pliku nadpisuje bez pytania
+  if (!FB)
+  {
+    emit transferFinished(id, tr("Not connected."), false);
+    return;
+  }
+  // 1. Plan (rozwinięcie katalogów) – jak "Calculating file sizes" w WinSCP
+  QVector<PlanItem> plan;
+  for (const QString & src : sources)
+  {
+    const bool ok = upload ? planUpload(src, targetDir, plan, 0) : planDownload(src, targetDir, plan, 0);
+    if (!ok || canceled())
+    {
+      emit transferFinished(id, QString(), true);
+      return;
+    }
+  }
+  for (const PlanItem & p : std::as_const(plan))
+    if (!p.Dir)
+    {
+      FProgress.Total += p.Size;
+      ++FProgress.FilesTotal;
+    }
+  reportProgress(true);
+
+  // 2. Przesyłanie
+  QStringList & skipped = FSkipped;
+  for (const PlanItem & item : std::as_const(plan))
+  {
+    if (canceled())
+    {
+      emit transferFinished(id, QString(), true);
+      return;
+    }
+    for (;;)
+    {
+      QString error;
+      const Result r = transferItem(item, upload, error);
+      if (r == Canceled)
+      {
+        emit transferFinished(id, QString(), true);
+        return;
+      }
+      if (r == Failed)
+      {
+        if (!connected())
+        {
+          emit transferFinished(id, tr("Connection has been unexpectedly closed."), false);
+          return;
+        }
+        const int answer = reportError(error);
+        if (answer == 1) continue;           // Retry
+        if (answer == 0)                     // Abort
+        {
+          emit transferFinished(id, QString(), true);
+          return;
+        }
+        skipped << item.Src;                 // Skip
+      }
+      break;
+    }
+    if (!item.Dir)
+    {
+      ++FProgress.FilesDone;
+      // Move ("Upload and Delete" / "Download and Delete"): usuń oryginał po udanym przesłaniu
+      if (move && !skipped.contains(item.Src))
+      {
+        const bool deleted = upload ? QFile::remove(item.Src) : FB->unlink(item.Src);
+        if (!deleted)
+          skipped << item.Src;
+      }
+    }
+  }
+  if (move)
+  {
+    // Katalogi źródłowe od najgłębszych; tylko te, z których wszystko się przeniosło
+    for (int n = plan.size() - 1; n >= 0; --n)
+    {
+      const PlanItem & d = plan[n];
+      if (!d.Dir)
+        continue;
+      bool clean = true;
+      for (const QString & sk : std::as_const(skipped))
+        if (sk == d.Src || sk.startsWith(d.Src + '/'))
+          clean = false;
+      if (!clean)
+        continue;
+      const bool removed = upload ? QDir().rmdir(d.Src) : FB->rmdir(d.Src);
+      if (!removed)
+        skipped << d.Src;
+    }
+  }
+  reportProgress(true);
+  emit transferFinished(id, skipped.isEmpty() ? QString()
+                                              : tr("%n file(s) skipped:", nullptr, int(skipped.size())) + "\n" +
+                                                  skipped.mid(0, 10).join('\n'),
+                        false);
+}
+
+// ---------------------------------------------------------------------------
+// Operacje na plikach (TTerminal::DeleteFile, RenameFile, CreateDirectory, ChangeFileProperties)
+RemoteWorker::OpResult RemoteWorker::withRetry(const std::function<bool()> & op, const QString & what,
+                                               const QString & path)
+{
+  for (;;)
+  {
+    if (op())
+      return OpOk;
+    if (!connected())
+      return OpAbort;
+    const int answer = reportError(errorText(what, path));
+    if (answer == 1) continue;
+    return answer == 0 ? OpAbort : OpSkip;
+  }
+}
+
+RemoteWorker::OpResult RemoteWorker::removeRecursive(const QString & path, int depth)
+{
+  RemoteStat st;
+  const bool dir = FB->lstat(path, st) && st.IsDir;   // lstat: dowiązań nie śledzimy
+  if (dir && depth < 64)
+  {
+    QVector<RemoteEntry> children;
+    if (FB->list(path, children))
+      for (const RemoteEntry & c : std::as_const(children))
+        if (removeRecursive(FileSystem::join(path, c.Name), depth + 1) == OpAbort)
+          return OpAbort;
+    return withRetry([&] { return FB->rmdir(path); }, tr("Error deleting file '%1'."), path);
+  }
+  return withRetry([&] { return FB->unlink(path); }, tr("Error deleting file '%1'."), path);
+}
+
+void RemoteWorker::remove(int id, const QStringList & paths)
+{
+  FB->beginOperation();
+  FSkipAllErrors = false;
+  for (const QString & p : paths)
+    if (removeRecursive(p, 0) == OpAbort)
+      break;
+  emit operationFinished(id, connected() ? QString() : tr("Connection has been unexpectedly closed."));
+}
+
+void RemoteWorker::rename(int id, const QString & from, const QString & to)
+{
+  FB->beginOperation();
+  RemoteStat st;
+  if (FB->lstat(to, st))
+  {
+    emit operationFinished(id, tr("File or folder '%1' already exists.").arg(to.mid(to.lastIndexOf('/') + 1)));
+    return;
+  }
+  if (!FB->rename(from, to))
+    emit operationFinished(id, errorText(tr("Error renaming file '%1' to '%2'.").arg(from, "%1"), to));
+  else
+    emit operationFinished(id, QString());
+}
+
+void RemoteWorker::mkdir(int id, const QString & path, int mode)
+{
+  emit operationFinished(id, FB->mkdir(path, mode) ? QString() : errorText(tr("Error creating folder '%1'."), path));
+}
+
+RemoteWorker::OpResult RemoteWorker::chmodRecursive(const QString & path, quint32 setBits, quint32 clearBits,
+                                                    bool recursive, bool addX, int depth)
+{
+  RemoteStat st;
+  if (!FB->lstat(path, st))
+    return withRetry([] { return false; }, tr("Cannot get attributes of '%1'."), path);
+  if (st.IsLink)
+    return OpOk;   // jak WinSCP: uprawnień dowiązań nie zmieniamy
+  quint32 m = (st.Mode & 07777 & ~clearBits) | setBits;
+  if (addX && st.IsDir)
+    m |= ((m & 0444) >> 2);
+  const OpResult r = withRetry([&] { return FB->chmod(path, m); }, tr("Error changing properties of file '%1'."), path);
+  if (r == OpAbort || !recursive || !st.IsDir || depth >= 64)
+    return r;
+  QVector<RemoteEntry> children;
+  if (FB->list(path, children))
+    for (const RemoteEntry & c : std::as_const(children))
+      if (chmodRecursive(FileSystem::join(path, c.Name), setBits, clearBits, true, addX, depth + 1) == OpAbort)
+        return OpAbort;
+  return OpOk;
+}
+
+void RemoteWorker::chmod(int id, const QStringList & paths, quint32 setBits, quint32 clearBits, bool recursive,
+                         bool addX)
+{
+  FB->beginOperation();
+  FSkipAllErrors = false;
+  for (const QString & p : paths)
+    if (chmodRecursive(p, setBits, clearBits, recursive, addX, 0) == OpAbort)
+      break;
+  emit operationFinished(id, QString());
+}
+
+void RemoteWorker::sizeRecursive(const QString & path, qint64 & bytes, int & files, int & dirs, int depth)
+{
+  RemoteStat st;
+  if (!FB->lstat(path, st))
+    return;
+  if (!st.IsDir)
+  {
+    bytes += st.Size;
+    ++files;
+    return;
+  }
+  ++dirs;
+  if (depth >= 64)
+    return;
+  QVector<RemoteEntry> children;
+  if (FB->list(path, children))
+    for (const RemoteEntry & c : std::as_const(children))
+      if (!c.IsLink || !c.IsDir)
+      {
+        if (c.IsDir)
+          sizeRecursive(FileSystem::join(path, c.Name), bytes, files, dirs, depth + 1);
+        else
+        {
+          bytes += c.Size;
+          ++files;
+        }
+      }
+}
+
+void RemoteWorker::calcSize(int id, const QStringList & paths)
+{
+  qint64 bytes = 0;
+  int files = 0, dirs = 0;
+  for (const QString & p : paths)
+    sizeRecursive(p, bytes, files, dirs, 0);
+  emit sizeCalculated(id, bytes, files, dirs);
+}
+
+// ---------------------------------------------------------------------------
+// Synchronizacja: zbieranie listy kontrolnej i jej wykonanie (TTerminal::SynchronizeApply)
+bool RemoteWorker::listRemoteForSync(const QString & dir, QVector<SyncFileInfo> & out, QString & error)
+{
+  QVector<RemoteEntry> entries;
+  if (!FB->list(dir, entries))
+  {
+    error = errorText(tr("Error listing directory '%1'."), dir);
+    return false;
+  }
+  for (const RemoteEntry & e : std::as_const(entries))
+  {
+    if (e.IsLink && e.LinkTarget.isEmpty() && !e.IsDir && e.Size == 0)
+      continue;
+    SyncFileInfo f;
+    f.Name = e.Name;
+    f.IsDir = e.IsDir;
+    f.Size = e.IsDir ? 0 : e.Size;
+    f.MTime = e.MTime;
+    f.Precision = e.MTimePrecision;
+    out.append(f);
+  }
+  return true;
+}
+
+void RemoteWorker::syncCollect(int id, const SyncParams & params, const QString & localDir, const QString & remoteDir)
+{
+  if (FB) FB->beginOperation();
+  FTransferId = id;
+  QVector<SyncItem> items;
+  QString error;
+  const bool ok = collectSynchronization(
+    params, localDir, remoteDir, &listLocalDirectory,
+    [this](const QString & d, QVector<SyncFileInfo> & o, QString & e) { return listRemoteForSync(d, o, e); },
+    [this] { return canceled(); }, items, error);
+  emit syncCollected(id, items, ok ? QString() : error, !ok && canceled());
+}
+
+void RemoteWorker::syncExecute(int id, const QVector<SyncItem> & items, bool timestamp)
+{
+  startOperation(id);
+  FOverwriteAll = 1;   // synchronizacja nadpisuje bez pytania (spNoConfirmation)
+
+  // Plan przesyłania (katalogi rozwinięte) z kierunkiem dla każdej pozycji
+  struct Step { SyncItem Item; QVector<PlanItem> Plan; };
+  QVector<Step> steps;
+  for (const SyncItem & it : items)
+  {
+    if (!it.Checked)
+      continue;
+    Step s{it, {}};
+    if (!timestamp)
+    {
+      if (it.isUpload())
+        planUpload(it.localPath(), it.RemoteDir, s.Plan, 0);
+      else if (it.isDownload())
+        planDownload(it.remotePath(), it.LocalDir, s.Plan, 0);
+    }
+    for (const PlanItem & p : std::as_const(s.Plan))
+      if (!p.Dir)
+      {
+        FProgress.Total += p.Size;
+        ++FProgress.FilesTotal;
+      }
+    steps.append(s);
+    if (canceled())
+    {
+      emit transferFinished(id, QString(), true);
+      return;
+    }
+  }
+  reportProgress(true);
+
+  for (const Step & s : std::as_const(steps))
+  {
+    const SyncItem & it = s.Item;
+    if (canceled())
+    {
+      emit transferFinished(id, QString(), true);
+      return;
+    }
+    FProgress.File = it.isDownload() || it.Act == SyncItem::DeleteRemote ? it.remotePath() : it.localPath();
+    reportProgress(true);
+    if (timestamp && (it.isUpload() || it.isDownload()))
+    {
+      // "Synchronize timestamps": czas modyfikacji strony docelowej = czas źródła
+      if (it.isUpload())
+        withRetry([&] { return FB->setModificationTime(it.remotePath(), it.LocalTime); },
+                  tr("Cannot set attributes of file '%1'."), it.remotePath());
+      else
+      {
+        QFile f(it.localPath());
+        if (!(f.open(QIODevice::ReadWrite) &&
+              f.setFileTime(QDateTime::fromSecsSinceEpoch(it.RemoteTime), QFileDevice::FileModificationTime)))
+          FSkipped << it.localPath();
+      }
+      continue;
+    }
+    if (it.Act == SyncItem::DeleteRemote)
+    {
+      if (removeRecursive(it.remotePath(), 0) == OpAbort)
+      {
+        emit transferFinished(id, QString(), true);
+        return;
+      }
+      continue;
+    }
+    if (it.Act == SyncItem::DeleteLocal)
+    {
+      const QString p = it.localPath();
+      const bool ok = (config().DeleteToRecycleBin && QFile::moveToTrash(p)) ||
+                      (it.IsDir ? QDir(p).removeRecursively() : QFile::remove(p));
+      if (!ok)
+        FSkipped << p;
+      continue;
+    }
+    for (const PlanItem & p : s.Plan)
+    {
+      for (;;)
+      {
+        QString error;
+        const Result r = transferItem(p, it.isUpload(), error);
+        if (r == Ok && !p.Dir)
+          ++FProgress.FilesDone;
+        if (r == Canceled)
+        {
+          emit transferFinished(id, QString(), true);
+          return;
+        }
+        if (r == Failed)
+        {
+          if (!connected())
+          {
+            emit transferFinished(id, tr("Connection has been unexpectedly closed."), false);
+            return;
+          }
+          const int answer = reportError(error);
+          if (answer == 1) continue;
+          if (answer == 0)
+          {
+            emit transferFinished(id, QString(), true);
+            return;
+          }
+          FSkipped << p.Src;
+        }
+        break;
+      }
+    }
+  }
+  reportProgress(true);
+  emit transferFinished(id, FSkipped.isEmpty() ? QString()
+                                               : tr("%n file(s) skipped:", nullptr, int(FSkipped.size())) + "\n" +
+                                                   FSkipped.mid(0, 10).join('\n'),
+                        false);
+}
+
+// ---------------------------------------------------------------------------
+RemoteFileSystem::RemoteFileSystem(QWidget * dialogParent, QObject * parent)
+  : FileSystem(parent), FDialogParent(dialogParent), FThread(new QThread(this)), FWorker(new RemoteWorker(this))
+{
+  qRegisterMetaType<SessionData>();
+  qRegisterMetaType<QVector<RemoteEntry>>();
+  qRegisterMetaType<TransferProgress>();
+  qRegisterMetaType<SyncParams>();
+  qRegisterMetaType<SyncItem>();
+  qRegisterMetaType<QVector<SyncItem>>();
+  FWorker->moveToThread(FThread);
+  connect(FThread, &QThread::finished, FWorker, &QObject::deleteLater);
+  connect(FWorker, &RemoteWorker::progress, this, &RemoteFileSystem::progress);
+  connect(FWorker, &RemoteWorker::opened, this, [this](const QString & home, const QString & proto, bool encrypted) {
+    FHome = home;
+    FProtocolName = proto;
+    FEncrypted = encrypted;
+    emit opened(home);
+  });
+  connect(FWorker, &RemoteWorker::openFailed, this, &RemoteFileSystem::openFailed);
+  connect(FWorker, &RemoteWorker::listed, this, &RemoteFileSystem::onListed);
+  connect(FWorker, &RemoteWorker::failed, this, &RemoteFileSystem::failed);
+  connect(FWorker, &RemoteWorker::connectionLost, this, &RemoteFileSystem::connectionLost);
+  connect(FWorker, &RemoteWorker::transferProgress, this, &RemoteFileSystem::transferProgress);
+  connect(FWorker, &RemoteWorker::transferFinished, this, &RemoteFileSystem::transferFinished);
+  connect(FWorker, &RemoteWorker::operationFinished, this, &FileSystem::operationFinished);
+  connect(FWorker, &RemoteWorker::sizeCalculated, this, &FileSystem::sizeCalculated);
+  connect(FWorker, &RemoteWorker::syncCollected, this, &RemoteFileSystem::syncCollected);
+  FThread->start();
+}
+
+RemoteFileSystem::~RemoteFileSystem()
+{
+  QMetaObject::invokeMethod(FWorker, "close", Qt::BlockingQueuedConnection);
+  FThread->quit();
+  FThread->wait();
+}
+
+void RemoteFileSystem::open(const SessionData & data)
+{
+  FSession = data;
+  QMetaObject::invokeMethod(FWorker, "open", Qt::QueuedConnection, Q_ARG(SessionData, data));
+}
+
+void RemoteFileSystem::close()
+{
+  QMetaObject::invokeMethod(FWorker, "close", Qt::QueuedConnection);
+}
+
+int RemoteFileSystem::transfer(bool upload, const QStringList & sources, const QString & targetDir, bool move,
+                               bool noConfirm)
+{
+  const int id = FNextTransferId++;
+  QMetaObject::invokeMethod(FWorker, "transfer", Qt::QueuedConnection, Q_ARG(int, id), Q_ARG(bool, upload),
+                            Q_ARG(QStringList, sources), Q_ARG(QString, targetDir), Q_ARG(bool, move),
+                            Q_ARG(bool, noConfirm));
+  return id;
+}
+
+int RemoteFileSystem::remove(const QStringList & paths)
+{
+  const int id = nextOperationId();
+  QMetaObject::invokeMethod(FWorker, "remove", Qt::QueuedConnection, Q_ARG(int, id), Q_ARG(QStringList, paths));
+  return id;
+}
+
+int RemoteFileSystem::rename(const QString & from, const QString & to)
+{
+  const int id = nextOperationId();
+  QMetaObject::invokeMethod(FWorker, "rename", Qt::QueuedConnection, Q_ARG(int, id), Q_ARG(QString, from),
+                            Q_ARG(QString, to));
+  return id;
+}
+
+int RemoteFileSystem::createDirectory(const QString & path, int mode)
+{
+  const int id = nextOperationId();
+  QMetaObject::invokeMethod(FWorker, "mkdir", Qt::QueuedConnection, Q_ARG(int, id), Q_ARG(QString, path),
+                            Q_ARG(int, mode));
+  return id;
+}
+
+int RemoteFileSystem::changeMode(const QStringList & paths, quint32 setBits, quint32 clearBits, bool recursive,
+                                 bool addX)
+{
+  const int id = nextOperationId();
+  QMetaObject::invokeMethod(FWorker, "chmod", Qt::QueuedConnection, Q_ARG(int, id), Q_ARG(QStringList, paths),
+                            Q_ARG(quint32, setBits), Q_ARG(quint32, clearBits), Q_ARG(bool, recursive),
+                            Q_ARG(bool, addX));
+  return id;
+}
+
+int RemoteFileSystem::calculateSize(const QStringList & paths)
+{
+  const int id = nextOperationId();
+  QMetaObject::invokeMethod(FWorker, "calcSize", Qt::QueuedConnection, Q_ARG(int, id), Q_ARG(QStringList, paths));
+  return id;
+}
+
+int RemoteFileSystem::synchronizeCollect(const SyncParams & params, const QString & localDir, const QString & remoteDir)
+{
+  const int id = FNextTransferId++;
+  QMetaObject::invokeMethod(FWorker, "syncCollect", Qt::QueuedConnection, Q_ARG(int, id), Q_ARG(SyncParams, params),
+                            Q_ARG(QString, localDir), Q_ARG(QString, remoteDir));
+  return id;
+}
+
+int RemoteFileSystem::synchronizeExecute(const QVector<SyncItem> & items, bool timestamp)
+{
+  const int id = FNextTransferId++;
+  QMetaObject::invokeMethod(FWorker, "syncExecute", Qt::QueuedConnection, Q_ARG(int, id),
+                            Q_ARG(QVector<SyncItem>, items), Q_ARG(bool, timestamp));
+  return id;
+}
+
+void RemoteFileSystem::cancelTransfer(int id)
+{
+  FWorker->FCancelId.store(id);
+}
+
+void RemoteFileSystem::list(const QString & path)
+{
+  QMetaObject::invokeMethod(FWorker, "list", Qt::QueuedConnection, Q_ARG(QString, path));
+}
+
+void RemoteFileSystem::onListed(const QString & path, const QVector<RemoteEntry> & entries)
+{
+  QVector<DirEntry> out;
+  out.reserve(entries.size());
+  for (const RemoteEntry & r : entries)
+  {
+    DirEntry e;
+    e.Name = r.Name;
+    e.IsDir = r.IsDir;
+    e.IsLink = r.IsLink;
+    e.IsHidden = r.Name.startsWith('.');
+    e.Size = r.IsDir ? 0 : r.Size;
+    e.Modified = QDateTime::fromSecsSinceEpoch(r.MTime);
+    e.ModifiedPrecision = r.MTimePrecision;
+    e.Mode = r.Mode & 07777;
+    e.Rights = DirModel::rightsFromMode(r.Mode);
+    e.Owner = r.Owner;
+    e.Group = r.Group;
+    e.LinkTarget = r.LinkTarget;
+    e.Type = DirModel::typeForName(r.Name, r.IsDir);
+    e.Icon = DirModel::iconForName(r.Name, r.IsDir, r.IsLink);
+    out.append(e);
+  }
+  emit listed(path, out);
+}
+
+// Okno klucza hosta (lub certyfikatu TLS) złożone z tych samych napisów co w WinSCP 6
+// (HOSTKEY_* w TextsCore1.rc), więc tłumaczy się razem z resztą.
+// Zwraca 0 = anuluj, 1 = połącz raz, 2 = akceptuj/aktualizuj.
+int RemoteFileSystem::askHostKey(const QString & host, const QString & keyType, const QString & fingerprint,
+                                 bool changed)
+{
+  const QString hostName = host.section(':', 0, -2);
+  const QString port = host.section(':', -1);
+  auto plain = [](QString b) { return b.remove('&'); };   // nazwa przycisku w zdaniu – bez klawisza skrótu
+  const QString acceptText = changed ? tr("&Update") : tr("&Accept");
+  const QString onceText = tr("Connect &Once");
+  const QString cancelText = tr("Cancel");
+  QString info = (changed ? tr("The host key does not match the one WinSCP has cached for this server:")
+                          : tr("The host key is not cached for this server:")) +
+                 "\n" + tr("%1 (port %2)").arg(hostName, port) + "\n\n" +
+                 tr("The %1 key fingerprint is:").arg(keyType) + "\n" + fingerprint + "\n\n";
+  if (changed)
+    info += tr("This means that either %1, or %2.")
+              .arg(tr("the server administrator has changed the host key"),
+                   tr("you have actually connected to another computer pretending to be the server")) + "\n\n" +
+            tr("If you want to carry on connecting but without updating the cache, select %1.").arg(plain(onceText)) +
+            "\n" +
+            tr("If you want to abandon the connection completely, select %1 to cancel. Selecting %2 is the ONLY "
+               "guaranteed safe choice.").arg(plain(cancelText), plain(cancelText));
+  else
+    info += tr("You have no guarantee that the server is the computer you think it is.") + "\n\n" +
+            tr("If you trust this host, select %1 to add the key to WinSCP's cache and carry on connecting.")
+              .arg(plain(acceptText)) + "\n" +
+            tr("If you want to carry on connecting just once, without adding the key to the cache, select %1.")
+              .arg(plain(onceText)) + "\n" +
+            tr("If you do not trust this host, select %1 to abandon the connection.").arg(plain(cancelText));
+  info.replace("WinSCP", AppName);
+
+  QMessageBox box(FDialogParent);
+  box.setWindowTitle(tr("Warning"));
+  box.setIcon(QMessageBox::Warning);
+  box.setText("<b>" + (changed ? tr("Warning – Potential security breach!")
+                               : tr("Continue connecting to an unknown server and add its host key to a cache?"))
+                        .toHtmlEscaped() + "</b>");
+  box.setInformativeText(info);
+  QPushButton * accept = box.addButton(acceptText, QMessageBox::AcceptRole);
+  QPushButton * once = box.addButton(onceText, QMessageBox::ActionRole);
+  QPushButton * cancel = box.addButton(cancelText, QMessageBox::RejectRole);
+  box.setDefaultButton(changed ? cancel : accept);
+  box.exec();
+  if (box.clickedButton() == accept) return 2;
+  if (box.clickedButton() == once) return 1;
+  return 0;
+}
+
+QString RemoteFileSystem::askPassword(const QString & title, const QString & prompt, bool echo)
+{
+  bool ok = false;
+  const QString s = QInputDialog::getText(FDialogParent, title, prompt,
+                                          echo ? QLineEdit::Normal : QLineEdit::Password, QString(), &ok);
+  return ok ? s : QString();
+}
+
+// Okno "Confirm" z FILE_OVERWRITE / LOCAL_FILE_OVERWRITE2 / REMOTE_FILE_OVERWRITE2 w WinSCP
+int RemoteFileSystem::askOverwrite(const QString & fileName, bool remoteTarget, qint64 newSize,
+                                   const QDateTime & newTime, qint64 oldSize, const QDateTime & oldTime)
+{
+  const QLocale l;
+  const QString name = fileName.mid(fileName.lastIndexOf('/') + 1);
+  QMessageBox box(FDialogParent);
+  box.setWindowTitle(tr("Confirm"));
+  box.setIcon(QMessageBox::Question);
+  // REMOTE_FILE_OVERWRITE2 / LOCAL_FILE_OVERWRITE2 ("**Nagłówek**\n\nOpis") + FILE_OVERWRITE_DETAILS
+  const QString full = (remoteTarget ? tr("Overwrite remote file '%1'?\n\nDestination directory already contains file "
+                                          "'%2'.\nChoose, if you want to overwrite the file or skip this transfer and "
+                                          "keep existing file.")
+                                     : tr("Overwrite local file '%1'?\n\nDestination directory already contains file "
+                                          "'%2'.\nChoose, if you want to overwrite the file or skip this transfer and "
+                                          "keep existing file."))
+                         .arg(name, name);
+  box.setText("<b>" + full.section("\n\n", 0, 0).toHtmlEscaped() + "</b>");
+  box.setInformativeText(full.section("\n\n", 1) + "\n\n" +
+                         tr("%1\n \nNew:      \t%2 bytes, %3\nExisting: \t%4 bytes, %5")
+                           .arg(QString(), l.toString(newSize), l.toString(newTime, QLocale::ShortFormat),
+                                l.toString(oldSize), l.toString(oldTime, QLocale::ShortFormat)).trimmed());
+  QPushButton * yes = box.addButton(tr("&Yes"), QMessageBox::YesRole);
+  QPushButton * yesAll = box.addButton(tr("Yes to &All"), QMessageBox::YesRole);
+  QPushButton * no = box.addButton(tr("&No"), QMessageBox::NoRole);
+  QPushButton * noAll = box.addButton(tr("N&o to All"), QMessageBox::NoRole);
+  box.addButton(QMessageBox::Cancel);
+  box.setDefaultButton(yes);
+  box.exec();
+  if (box.clickedButton() == yes) return 0;
+  if (box.clickedButton() == yesAll) return 1;
+  if (box.clickedButton() == no) return 2;
+  if (box.clickedButton() == noAll) return 3;
+  return 4;
+}
+
+int RemoteFileSystem::askError(const QString & message)
+{
+  QMessageBox box(FDialogParent);
+  box.setWindowTitle(tr("Error"));
+  box.setIcon(QMessageBox::Critical);
+  box.setText(message);
+  QPushButton * retry = box.addButton(tr("&Retry"), QMessageBox::AcceptRole);
+  QPushButton * skip = box.addButton(tr("&Skip"), QMessageBox::AcceptRole);
+  QPushButton * skipAll = box.addButton(tr("Ski&p all"), QMessageBox::AcceptRole);
+  box.addButton(tr("&Abort"), QMessageBox::RejectRole);
+  box.setDefaultButton(skip);
+  box.exec();
+  if (box.clickedButton() == retry) return 1;
+  if (box.clickedButton() == skip) return 2;
+  if (box.clickedButton() == skipAll) return 3;
+  return 0;
+}
+
+#include "remotefilesystem.moc"

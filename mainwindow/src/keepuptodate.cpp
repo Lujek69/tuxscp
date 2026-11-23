@@ -2,7 +2,7 @@
 #include "keepuptodate.h"
 #include "dfmform.h"
 #include "filesystem.h"
-#include "sftpfilesystem.h"
+#include "remotefilesystem.h"
 #include "transferqueue.h"
 
 #include <QCheckBox>
@@ -24,7 +24,7 @@ T * KeepUpToDateDialog::c(const char * name) const
   return findChild<T *>(QString::fromLatin1(name));
 }
 
-KeepUpToDateDialog::KeepUpToDateDialog(SftpFileSystem * fs, TransferQueue * queue, const QString & localDir,
+KeepUpToDateDialog::KeepUpToDateDialog(RemoteFileSystem * fs, TransferQueue * queue, const QString & localDir,
                                        const QString & remoteDir, const QStringList & selected, QWidget * parent)
   : QDialog(parent), FFs(fs), FQueue(queue), FSelected(selected)
 {
@@ -239,7 +239,7 @@ void KeepUpToDateDialog::synchronizeDirectory(const QString & localDir, bool rec
   const QString remoteDir = remoteFor(localDir);
   const int id = FFs->synchronizeCollect(p, localDir, remoteDir);
   auto c = std::make_shared<QMetaObject::Connection>();
-  *c = connect(FFs, &SftpFileSystem::syncCollected, this,
+  *c = connect(FFs, &RemoteFileSystem::syncCollected, this,
                [=, this](int i, const QVector<SyncItem> & items, const QString & error, bool) {
     if (i != id) return;
     disconnect(*c);

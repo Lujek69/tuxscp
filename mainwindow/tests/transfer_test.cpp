@@ -103,6 +103,22 @@ int main(int argc, char ** argv)
   QTemporaryDir tmp;
   TransferQueue q(nullptr, s);
 
+  if (qEnvironmentVariableIsSet("SPEED_ONLY"))
+  {
+    // Sam przepływ: jeden plik 100 MB w obie strony
+    QString error;
+    double mbps = 0;
+    runItem(q, false, {data + "/100_MB.bin"}, tmp.path(), &error, -1, &mbps);
+    std::printf("download 100 MB: %.1f MB/s %s\n", mbps, qPrintable(error));
+    QProcess::execute("ssh", {"-i", s.PublicKeyFile, "-o", "BatchMode=yes", sshHost,
+                              QString("mkdir -p '%1'").arg(remoteUpload)});
+    runItem(q, true, {tmp.path() + "/100_MB.bin"}, remoteUpload, &error, -1, &mbps);
+    std::printf("upload 100 MB: %.1f MB/s %s\n", mbps, qPrintable(error));
+    QProcess::execute("ssh", {"-i", s.PublicKeyFile, "-o", "BatchMode=yes", sshHost,
+                              QString("rm -rf '%1'").arg(remoteUpload)});
+    return 0;
+  }
+
   std::printf("1. Pobieranie (download)\n");
   const QStringList items = {"100_MB.bin", "5_MB.bin", "pusty.txt", "1023_bajty.bin", "zażółć gęślą jaźń.txt",
                              "📁 emoji 🚀.txt", "plik ze spacjami.txt", "Ąę katalog", "gleboko", "duzo_plikow",
@@ -197,9 +213,9 @@ int main(int argc, char ** argv)
 
   std::printf("6. Operacje na plikach (SFTP)\n");
   {
-    SftpFileSystem fs(nullptr);
+    RemoteFileSystem fs(nullptr);
     QEventLoop loop;
-    QObject::connect(&fs, &SftpFileSystem::opened, &loop, &QEventLoop::quit);
+    QObject::connect(&fs, &RemoteFileSystem::opened, &loop, &QEventLoop::quit);
     fs.open(s);
     loop.exec();
     auto wait = [&](int id) {
@@ -245,9 +261,9 @@ int main(int argc, char ** argv)
 
   std::printf("7. Synchronizacja (algorytm z TTerminal::SynchronizeCollect)\n");
   {
-    SftpFileSystem fs(nullptr);
+    RemoteFileSystem fs(nullptr);
     QEventLoop loop;
-    QObject::connect(&fs, &SftpFileSystem::opened, &loop, &QEventLoop::quit);
+    QObject::connect(&fs, &RemoteFileSystem::opened, &loop, &QEventLoop::quit);
     fs.open(s);
     loop.exec();
     auto remote = [&](const QString & cmd) {
@@ -281,7 +297,7 @@ int main(int argc, char ** argv)
       QVector<SyncItem> items;
       QEventLoop l;
       const int id = fs.synchronizeCollect(p, L, R);
-      QObject::connect(&fs, &SftpFileSystem::syncCollected, &l,
+      QObject::connect(&fs, &RemoteFileSystem::syncCollected, &l,
                        [&](int i, const QVector<SyncItem> & it, const QString & e, bool) {
         if (i != id) return;
         if (!e.isEmpty()) std::printf("    błąd: %s\n", qPrintable(e));

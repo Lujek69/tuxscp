@@ -1,0 +1,83 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Interfejs protokołu (odpowiednik TCustomFileSystem z rdzenia WinSCP: TSFTPFileSystem,
+// TSCPFileSystem, TFTPFileSystem). Wspólna logika – przesyłanie, synchronizacja, operacje
+// na plikach, pytania do użytkownika – jest w RemoteWorker i woła tylko te metody.
+// Wszystkie wywołania z jednego wątku (wątku RemoteWorker).
+#pragma once
+
+#include "sessiondata.h"
+
+#include <QString>
+#include <QVector>
+#include <functional>
+#include <memory>
+
+struct RemoteEntry  // bez QIcon – ikony tworzy wątek GUI
+{
+  QString Name;
+  bool IsDir = false;     // katalog albo dowiązanie do katalogu
+  bool IsLink = false;
+  qint64 Size = 0;
+  qint64 MTime = 0;       // sekundy od epoki (UTC)
+  int MTimePrecision = 0; // 0 = sekundy, 1 = minuty, 2 = dni (LIST na FTP) – jak TModificationFmt
+  quint32 Mode = 0;
+  QString Owner;
+  QString Group;
+  QString LinkTarget;
+};
+Q_DECLARE_METATYPE(RemoteEntry)
+
+struct RemoteStat
+{
+  bool IsDir = false;
+  bool IsLink = false;
+  qint64 Size = 0;
+  qint64 MTime = 0;
+  int MTimePrecision = 0;
+  quint32 Mode = 0;
+};
+
+class RemoteBackend
+{
+public:
+  struct Callbacks
+  {
+    std::function<void(const QString & message)> Progress;
+    // 0 = anuluj, 1 = połącz raz, 2 = akceptuj na stałe (klucz hosta SSH albo certyfikat TLS)
+    std::function<int(const QString & host, const QString & keyType, const QString & fingerprint, bool changed)> HostKey;
+    std::function<QString(const QString & title, const QString & prompt, bool echo)> Ask;   // pusty = anuluj
+  };
+  using Progress = std::function<bool(qint64 delta)>;   // false = przerwij
+  enum IoResult { IoOk, IoFailed, IoCanceled };
+
+  virtual ~RemoteBackend() = default;
+
+  static std::unique_ptr<RemoteBackend> create(int fsProtocol);
+
+  virtual bool open(const SessionData & data, const Callbacks & callbacks, QString & error) = 0;
+  virtual void close() = 0;
+  virtual bool isConnected() const = 0;
+  virtual QString homeDirectory() = 0;
+  virtual QString protocolName() const = 0;   // pasek stanu: "SFTP-3", "SCP", "FTP", "FTPS"
+  virtual bool isEncrypted() const { return true; }
+  // Początek operacji użytkownika (np. FTP czyści zapamiętane listingi katalogów)
+  virtual void beginOperation() {}
+
+  virtual bool list(const QString & dir, QVector<RemoteEntry> & out) = 0;   // dowiązania rozwiązane
+  virtual bool stat(const QString & path, RemoteStat & st) = 0;             // podąża za dowiązaniami
+  virtual bool lstat(const QString & path, RemoteStat & st) = 0;
+  virtual QString readLink(const QString &) { return {}; }
+  virtual bool mkdir(const QString & path, int mode) = 0;                    // mode < 0 = domyślne serwera
+  virtual bool rmdir(const QString & path) = 0;
+  virtual bool unlink(const QString & path) = 0;
+  virtual bool rename(const QString & from, const QString & to) = 0;
+  virtual bool chmod(const QString & path, quint32 mode) = 0;
+  virtual bool setModificationTime(const QString & path, qint64 mtime) = 0;
+  virtual IoResult upload(const QString & localFile, const QString & remoteFile, qint64 size, quint32 mode,
+                          const Progress & progress) = 0;
+  virtual IoResult download(const QString & remoteFile, const QString & localFile, qint64 size,
+                            const Progress & progress) = 0;
+
+  // Opis ostatniego błędu (np. "Permission denied.\nError code: 3") – dopisywany pod nagłówkiem WinSCP
+  virtual QString lastError() const = 0;
+};
