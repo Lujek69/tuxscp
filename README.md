@@ -49,8 +49,18 @@ Skrypt można uruchamiać wielokrotnie – `~/dane` jest odtwarzany od zera.
 ## Stan
 
 - Okno logowania i okno główne odwzorowują układ z plików `.dfm` WinSCP.
-- Panel zdalny działa na razie na lokalnym systemie plików (demo).
-  Do zrobienia: rdzeń SFTP/SCP i akcje na plikach.
+- Połączenia SFTP (libssh): logowanie kluczem, agentem SSH lub hasłem,
+  weryfikacja klucza hosta w `~/.ssh/known_hosts`, przeglądanie katalogów.
+- Strony zapisywane w `~/.config/LinuxSCP/WinSCP.ini` (format WinSCP).
+- Bez sesji oba panele są lokalne.
+- Do zrobienia: przesyłanie plików, operacje na plikach, SCP/FTP/WebDAV/S3,
+  docelowo przeniesiony rdzeń WinSCP.
+
+Uruchomienie z adresem sesji (jak w WinSCP):
+
+```bash
+./mainwindow/build/linuxscp sftp://test@SERWER/home/test/dane -privatekey=~/.ssh/linuxscp_test_ed25519
+```
 
 ## Licencja
 

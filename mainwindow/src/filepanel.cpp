@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "filepanel.h"
+#include "filesystem.h"
 #include "uidef.h"
 #include "winlook.h"
 
@@ -15,6 +16,7 @@
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMessageBox>
 #include <QPainter>
 #include <QToolBar>
 #include <QTreeView>
@@ -39,7 +41,7 @@ void PathLabel::paintEvent(QPaintEvent *)
 }
 
 // ---------------------------------------------------------------------------
-FilePanel::FilePanel(Side side, UiDef * ui, const QString & startPath, QWidget * parent)
+FilePanel::FilePanel(Side side, UiDef * ui, QWidget * parent)
   : QMainWindow(parent), FSide(side), FUi(ui)
 {
   // QMainWindow zawsze dokłada Qt::Window – panel ma być zwykłym widgetem w splitterze
@@ -125,7 +127,6 @@ FilePanel::FilePanel(Side side, UiDef * ui, const QString & startPath, QWidget *
 
   setCentralWidget(central);
   connectActions();
-  navigate(startPath, false);
   applyColumnWidths();
 }
 
@@ -159,49 +160,98 @@ QWidget * FilePanel::makeCombo(const QJsonObject & item, QWidget * parent)
   return FPathCombo;
 }
 
-void FilePanel::navigate(const QString & path, bool addToHistory)
+void FilePanel::setFileSystem(FileSystem * fs, const QString & startPath)
 {
-  const QString old = FModel->path();
-  if (!FModel->setPath(path))
+  if (FFs)
+    disconnect(FFs, nullptr, this, nullptr);
+  FFs = fs;
+  FBack.clear();
+  FForward.clear();
+  FModel->clear();
+  FPending = {};
+  if (!fs)
     return;
-  if (addToHistory && !old.isEmpty() && old != FModel->path())
+  connect(fs, &FileSystem::listed, this, &FilePanel::onListed);
+  connect(fs, &FileSystem::failed, this, &FilePanel::onFailed);
+  navigate(startPath.isEmpty() ? fs->homeDirectory() : startPath, false);
+}
+
+void FilePanel::navigate(const QString & path, bool addToHistory, const QString & focusName)
+{
+  if (!FFs || path.isEmpty())
+    return;
+  FPending.Path = path;
+  FPending.AddToHistory = addToHistory;
+  FPending.FocusName = focusName;
+  FPending.Active = true;
+  setCursor(Qt::BusyCursor);
+  FFs->list(path);
+}
+
+void FilePanel::onListed(const QString & path, const QVector<DirEntry> & entries)
+{
+  if (!FPending.Active || path != FPending.Path)
+    return;  // spóźniona odpowiedź na wcześniejsze żądanie
+  const Pending req = FPending;
+  FPending = {};
+  unsetCursor();
+
+  const QString old = FModel->path();
+  FModel->setListing(path, entries);
+  if (req.AddToHistory && !old.isEmpty() && old != path)
   {
     FBack.prepend(old);
     FForward.clear();
   }
-  FPathLabel->setPath(FModel->path());
+  FPathLabel->setPath(path);
+  updatePathCombo();
 
-  if (FPathCombo)
-  {
-    // Lista jak w WinSCP: ścieżka i jej przodkowie (lokalnie – ze "dyskami" /, ~)
-    const QSignalBlocker b(FPathCombo);
-    FPathCombo->clear();
-    QString p = FModel->path();
-    QStringList chain;
-    while (true)
-    {
-      chain.prepend(p);
-      if (p == "/" || p.isEmpty())
-        break;
-      p = QFileInfo(p).path();
-    }
-    const QIcon folder = QIcon::fromTheme("folder");
-    for (int i = 0; i < chain.size(); ++i)
-    {
-      FPathCombo->addItem(i == 0 ? QIcon::fromTheme("drive-harddisk", folder) : folder, chain[i], chain[i]);
-    }
-    FPathCombo->setCurrentIndex(FPathCombo->count() - 1);
-    if (FPathCombo->isEditable())
-      FPathCombo->setEditText(FModel->path());
-  }
-
+  const int row = req.FocusName.isEmpty() ? -1 : FModel->rowOf(req.FocusName);
   if (FModel->rowCount() > 0)
-    FView->setCurrentIndex(FModel->index(0, 0));
+    FView->setCurrentIndex(FModel->index(qMax(0, row), 0));
   FView->clearSelection();
 
   if (auto * a = FUi->action(prefix() + "BackAction")) a->setEnabled(!FBack.isEmpty());
   if (auto * a = FUi->action(prefix() + "ForwardAction")) a->setEnabled(!FForward.isEmpty());
   updateStatus();
+  emit pathChanged(this);
+}
+
+void FilePanel::onFailed(const QString & path, const QString & message)
+{
+  if (!FPending.Active || path != FPending.Path)
+    return;
+  FPending = {};
+  unsetCursor();
+  QMessageBox::critical(this, tr("Error"), message);
+  // Pierwszy listing się nie udał – spróbuj katalogu domowego (jak WinSCP przy złym RemoteDirectory)
+  if (FModel->path().isEmpty() && FFs && path != FFs->homeDirectory())
+    navigate(FFs->homeDirectory(), false);
+}
+
+void FilePanel::updatePathCombo()
+{
+  if (!FPathCombo)
+    return;
+  // Lista jak w WinSCP: ścieżka i jej przodkowie
+  const QSignalBlocker b(FPathCombo);
+  FPathCombo->clear();
+  QString p = FModel->path();
+  QStringList chain;
+  while (true)
+  {
+    chain.prepend(p);
+    if (p == "/" || p.isEmpty())
+      break;
+    p = FileSystem::parentOf(p);
+  }
+  const QIcon folder = QIcon::fromTheme("folder");
+  const QIcon root = QIcon::fromTheme(FFs && FFs->isLocal() ? "drive-harddisk" : "folder-remote", folder);
+  for (int i = 0; i < chain.size(); ++i)
+    FPathCombo->addItem(i == 0 ? root : folder, chain[i], chain[i]);
+  FPathCombo->setCurrentIndex(FPathCombo->count() - 1);
+  if (FPathCombo->isEditable())
+    FPathCombo->setEditText(FModel->path());
 }
 
 void FilePanel::openCurrent()
@@ -210,15 +260,15 @@ void FilePanel::openCurrent()
   if (!i.isValid())
     return;
   const DirEntry & e = FModel->entry(i.row());
-  if (e.IsDir)
+  if (!e.IsDir)
+    return;
+  if (e.IsParent)  // jak WinSCP: po wyjściu w górę zaznacz katalog, z którego wyszliśmy
   {
-    const QString prev = QFileInfo(FModel->path()).fileName();
-    navigate(QDir(FModel->path()).absoluteFilePath(e.Name));
-    if (e.IsParent)  // jak WinSCP: po wyjściu w górę zaznacz katalog, z którego wyszliśmy
-      for (int r = 0; r < FModel->rowCount(); ++r)
-        if (FModel->entry(r).Name == prev)
-          FView->setCurrentIndex(FModel->index(r, 0));
+    const QString cur = FModel->path();
+    navigate(FileSystem::parentOf(cur), true, cur.mid(cur.lastIndexOf('/') + 1));
   }
+  else
+    navigate(FileSystem::join(FModel->path(), e.Name));
 }
 
 void FilePanel::connectActions()
@@ -242,12 +292,16 @@ void FilePanel::connectActions()
     navigate(FForward.takeFirst(), false);
   });
   on("ParentDirAction", [this] {
-    QDir d(FModel->path());
-    if (d.cdUp()) navigate(d.absolutePath());
+    const QString cur = FModel->path();
+    if (cur != "/" && !cur.isEmpty())
+      navigate(FileSystem::parentOf(cur), true, cur.mid(cur.lastIndexOf('/') + 1));
   });
   on("RootDirAction", [this] { navigate("/"); });
-  on("HomeDirAction", [this] { navigate(QDir::homePath()); });
-  on("RefreshAction", [this] { FModel->refresh(); updateStatus(); });
+  on("HomeDirAction", [this] { if (FFs) navigate(FFs->homeDirectory()); });
+  on("RefreshAction", [this] {
+    const QModelIndex i = FView->currentIndex();
+    navigate(FModel->path(), false, i.isValid() ? FModel->entry(i.row()).Name : QString());
+  });
   on("SelectAllAction2", [this] { FView->selectAll(); });
 
   // Pozostałe akcje tego panelu też rejestrujemy jako lokalne dla panelu

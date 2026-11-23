@@ -6,6 +6,8 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 
 find_package(Qt6 REQUIRED COMPONENTS Widgets)
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(LIBSSH REQUIRED IMPORTED_TARGET libssh>=0.10)
 
 # res/mainwindow.json generujemy z plików .dfm WinSCP
 set(FORMS_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../upstream/source/forms)
@@ -24,10 +26,15 @@ qt_add_executable(linuxscp
   src/filepanel.cpp src/filepanel.h
   src/dirmodel.cpp src/dirmodel.h
   src/uidef.cpp src/uidef.h
+  src/filesystem.cpp src/filesystem.h
+  src/sftpfilesystem.cpp src/sftpfilesystem.h
+  src/sessiondata.cpp src/sessiondata.h
+  src/logindialog.cpp src/logindialog.h
+  src/anchors.h
   src/winlook.h
 )
 qt_add_resources(linuxscp ui_data
   PREFIX "/"
   BASE res
   FILES res/mainwindow.json)
-target_link_libraries(linuxscp PRIVATE Qt6::Widgets)
+target_link_libraries(linuxscp PRIVATE Qt6::Widgets PkgConfig::LIBSSH)

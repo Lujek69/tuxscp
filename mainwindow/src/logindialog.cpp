@@ -1,0 +1,531 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Okno logowania. Każda kontrolka ma pozycję, rozmiar i kotwice przepisane
+// z upstream/source/forms/Login.dfm (nazwy obiektów zachowane), a logika
+// widoczności z TLoginDialog::UpdateControls() w Login.cpp.
+#include "logindialog.h"
+#include "anchors.h"
+
+#include <QApplication>
+#include <QCheckBox>
+#include <QComboBox>
+#include <QDialogButtonBox>
+#include <QFileDialog>
+#include <QFormLayout>
+#include <QGroupBox>
+#include <QHBoxLayout>
+#include <QInputDialog>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMenu>
+#include <QMessageBox>
+#include <QPlainTextEdit>
+#include <QPushButton>
+#include <QSpinBox>
+#include <QStyle>
+#include <QToolButton>
+#include <QTreeWidget>
+#include <QVBoxLayout>
+
+namespace {
+
+enum { ptSFTP, ptSCP, ptFTP, ptWebDAV, ptS3 };   // pozycje TransferProtocolCombo
+enum ItemKind { ikNewSite = 1, ikSite, ikFolder };
+constexpr int KindRole = Qt::UserRole;
+constexpr int NameRole = Qt::UserRole + 1;
+
+QIcon icon(const char * themeName, QStyle::StandardPixmap fallback)
+{
+  return QIcon::fromTheme(QString::fromLatin1(themeName), qApp->style()->standardIcon(fallback));
+}
+
+QLabel * label(const QString & text, QWidget * buddy = nullptr)
+{
+  auto * l = new QLabel(text);
+  if (buddy) l->setBuddy(buddy);
+  return l;
+}
+
+// VCL bsSplitButton: klik = akcja, strzałka = menu
+QToolButton * splitButton(const QString & text, QMenu * menu)
+{
+  auto * b = new QToolButton;
+  b->setText(text);
+  b->setMenu(menu);
+  b->setPopupMode(QToolButton::MenuButtonPopup);
+  b->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+  // Przyciski VCL, nie płaskie przyciski paska narzędzi
+  b->setStyleSheet("QToolButton { border: 1px solid #adadad; background: #e1e1e1; padding: 2px 14px 2px 4px; }"
+                   "QToolButton:hover { background: #e5f1fb; border-color: #0078d7; }"
+                   "QToolButton::menu-button { border-left: 1px solid #adadad; width: 12px; }");
+  return b;
+}
+
+QWidget * panel(QWidget * parent = nullptr)
+{
+  return new QWidget(parent);
+}
+
+} // namespace
+
+LoginDialog::LoginDialog(QWidget * parent) : QDialog(parent)
+{
+  // object LoginDialog: Caption = 'Login', ClientWidth = 873, ClientHeight = 411
+  setWindowTitle(tr("Login"));
+  resize(873, 411);
+  setMinimumSize(660 - 16, 399 - 39);  // VCL Constraints liczą ramkę okna
+
+  auto * root = new QVBoxLayout(this);
+  root->setContentsMargins(0, 0, 0, 0);
+  root->setSpacing(0);
+  auto * top = new QHBoxLayout;
+  top->setSpacing(0);
+  root->addLayout(top, 1);
+
+  auto * SitesPanel = panel();             // Align = alClient
+  top->addWidget(SitesPanel, 1);
+  buildSitesPanel(SitesPanel);
+
+  auto * MainPanel = panel();              // Align = alRight, Width = 401
+  MainPanel->setFixedWidth(401);
+  top->addWidget(MainPanel);
+  auto * mainLayout = new QVBoxLayout(MainPanel);
+  mainLayout->setContentsMargins(0, 0, 0, 0);
+  mainLayout->setSpacing(0);
+  auto * SitePanel = panel();
+  mainLayout->addWidget(SitePanel, 1);
+  buildSitePanel(SitePanel);
+  auto * ButtonPanel = panel();            // Align = alBottom, Height = 34
+  ButtonPanel->setFixedHeight(34);
+  mainLayout->addWidget(ButtonPanel);
+  buildButtonPanel(ButtonPanel);
+
+  auto * ShowAgainPanel = panel();         // Align = alBottom, Height = 24
+  ShowAgainPanel->setFixedHeight(24);
+  root->addWidget(ShowAgainPanel);
+  auto * a = new AnchorHost(ShowAgainPanel, {873, 24});
+  a->place(new QCheckBox(tr("&Show Login dialog on startup and when the last session is closed")),
+           12, 0, 405, 17)->setChecked(true);
+
+  populateTree();
+  selectNewSite();
+}
+
+void LoginDialog::buildSitesPanel(QWidget * p)
+{
+  auto * a = new AnchorHost(p, {472, 387});
+
+  SessionTree = a->place(new QTreeWidget, 8, 8, 456, 342, akLeft | akTop | akRight | akBottom);
+  SessionTree->setHeaderHidden(true);
+  SessionTree->setIndentation(19);
+  connect(SessionTree, &QTreeWidget::currentItemChanged, this, &LoginDialog::sessionTreeChanged);
+  connect(SessionTree, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem * i) {
+    if (i && i->data(0, KindRole).toInt() == ikSite)
+      accept();
+  });
+
+  auto * toolsMenu = new QMenu(this);       // object ToolsPopupMenu
+  toolsMenu->addAction(tr("&Import Sites..."))->setEnabled(false);
+  toolsMenu->addSeparator();
+  toolsMenu->addAction(tr("Import/&Restore Configuration..."))->setEnabled(false);
+  toolsMenu->addAction(tr("&Export/Backup Configuration..."))->setEnabled(false);
+  toolsMenu->addAction(tr("&Clean Up..."))->setEnabled(false);
+  toolsMenu->addSeparator();
+  toolsMenu->addAction(tr("&Preferences..."))->setEnabled(false);
+  toolsMenu->addAction(tr("A&bout..."))->setEnabled(false);
+  ToolsMenuButton = a->place(new QPushButton(tr("&Tools")), 8, 356, 108, 25, akLeft | akBottom);
+  ToolsMenuButton->setMenu(toolsMenu);
+
+  auto * manageMenu = new QMenu(this);      // object ManageSitePopupMenu
+  manageMenu->addSection(tr("Site"));
+  connect(manageMenu->addAction(icon("document-edit", QStyle::SP_FileIcon), tr("&Edit")), &QAction::triggered,
+          this, [this] { setEditable(true); });
+  connect(manageMenu->addAction(icon("edit-delete", QStyle::SP_TrashIcon), tr("&Delete")), &QAction::triggered,
+          this, &LoginDialog::deleteSite);
+  connect(manageMenu->addAction(tr("&Clone to New Site")), &QAction::triggered, this, [this] {
+    const SessionData d = fieldsToSession();
+    selectNewSite();
+    loadSite(d);
+    FCurrent.Name.clear();
+    updateControls();
+  });
+  ManageButton = a->place(new QPushButton(tr("&Manage")), 356, 356, 108, 25, akRight | akBottom);
+  ManageButton->setMenu(manageMenu);
+}
+
+void LoginDialog::buildSitePanel(QWidget * p)
+{
+  FSiteAnchors = new AnchorHost(p, {401, 353});
+
+  BasicGroup = FSiteAnchors->place(new QGroupBox(tr("Session")), 2, 8, 391, 258, akLeft | akTop | akRight);
+  auto * a = new AnchorHost(BasicGroup, {391, 258});
+
+  TransferProtocolCombo = a->place(new QComboBox, 8, 40, 164, 23);
+  TransferProtocolCombo->addItems({"SFTP", "SCP", "FTP", "WebDAV", "Amazon S3"});
+  TransferProtocolView = a->place(new QLineEdit, 8, 40, 164, 23);
+  TransferProtocolView->setReadOnly(true);
+  a->place(label(tr("&File protocol:"), TransferProtocolCombo), 8, 22, 160, 16);
+
+  FtpsCombo = a->place(new QComboBox, 178, 40, 204, 23);
+  FtpsCombo->addItems({tr("No encryption"), tr("TLS/SSL Implicit encryption"), tr("TLS/SSL Explicit encryption")});
+  WebDavsCombo = a->place(new QComboBox, 178, 40, 204, 23);
+  WebDavsCombo->addItems({tr("No encryption"), tr("TLS/SSL Implicit encryption")});
+  EncryptionView = a->place(new QLineEdit, 178, 40, 204, 23);
+  EncryptionView->setReadOnly(true);
+  EncryptionLabel = a->place(label(tr("&Encryption:"), FtpsCombo), 178, 22, 160, 16);
+
+  HostNameEdit = a->place(new QLineEdit, 8, 87, 266, 23, akLeft | akTop | akRight);
+  a->place(label(tr("&Hostname:"), HostNameEdit), 8, 69, 160, 16);
+  PortNumberEdit = a->place(new QSpinBox, 280, 87, 102, 23, akTop | akRight);
+  PortNumberEdit->setRange(1, 65535);
+  PortNumberEdit->setValue(22);
+  a->place(label(tr("Po&rt number:"), PortNumberEdit), 280, 69, 100, 16, akTop | akRight);
+
+  UserNameEdit = a->place(new QLineEdit, 8, 134, 184, 23);
+  UserNameLabel = a->place(label(tr("&Username:"), UserNameEdit), 8, 116, 184, 16);
+  PasswordEdit = a->place(new QLineEdit, 198, 134, 184, 23, akLeft | akTop | akRight);
+  PasswordEdit->setEchoMode(QLineEdit::Password);
+  PasswordLabel = a->place(label(tr("&Password:"), PasswordEdit), 198, 116, 184, 16);
+
+  BasicFtpPanel = a->place(panel(), 8, 166, 374, 26, akLeft | akTop | akRight);
+  auto * fa = new AnchorHost(BasicFtpPanel, {374, 26});
+  AnonymousLoginCheck = fa->place(new QCheckBox(tr("A&nonymous login")), 2, 0, 182, 17);
+
+  BasicS3Panel = a->place(panel(), 8, 166, 374, 31, akLeft | akTop | akRight);  // Login.cpp: Top = BasicFtpPanel->Top
+  auto * sa = new AnchorHost(BasicS3Panel, {374, 31});
+  sa->place(new QCheckBox(tr("&Credentials from AWS environment:")), 2, 3, 245, 17, akLeft | akTop | akRight);
+  sa->place(new QComboBox, 253, 0, 121, 23, akTop | akRight)->addItem(tr("Default"));
+
+  auto * saveMenu = new QMenu(this);        // object SaveDropDownMenu
+  connect(saveMenu->addAction(tr("&Save")), &QAction::triggered, this, [this] { saveSession(false); });
+  connect(saveMenu->addAction(tr("Save &As...")), &QAction::triggered, this, [this] { saveSession(true); });
+  SaveButton = a->place(splitButton(tr("&Save"), saveMenu), 8, 221, 108, 25, akLeft | akBottom);
+  SaveButton->setIcon(icon("document-save", QStyle::SP_DialogSaveButton));
+  connect(SaveButton, &QToolButton::clicked, this, [this] { saveSession(false); });
+
+  EditButton = a->place(new QPushButton(tr("&Edit")), 8, 221, 108, 25, akLeft | akBottom);
+  EditButton->setIcon(icon("accessories-text-editor", QStyle::SP_FileIcon));
+  connect(EditButton, &QPushButton::clicked, this, [this] { setEditable(true); });
+  EditCancelButton = a->place(new QPushButton(tr("Cancel")), 122, 221, 80, 25, akLeft | akBottom);
+  connect(EditCancelButton, &QPushButton::clicked, this, [this] { sessionTreeChanged(); });
+
+  auto * advMenu = new QMenu(this);         // object SessionAdvancedPopupMenu
+  advMenu->addSection(tr("Session"));
+  connect(advMenu->addAction(tr("A&dvanced...")), &QAction::triggered, this, &LoginDialog::advanced);
+  AdvancedButton = a->place(splitButton(tr("A&dvanced..."), advMenu), 274, 221, 108, 25, akRight | akBottom);
+  connect(AdvancedButton, &QToolButton::clicked, this, &LoginDialog::advanced);
+
+  NoteGroup = FSiteAnchors->place(new QGroupBox(tr("Note")), 2, 272, 391, 78, akLeft | akTop | akRight | akBottom);
+  auto * na = new AnchorHost(NoteGroup, {391, 78});
+  NoteMemo = na->place(new QPlainTextEdit, 8, 17, 375, 52, akLeft | akTop | akRight | akBottom);
+  NoteMemo->setReadOnly(true);
+  NoteMemo->setFrameShape(QFrame::NoFrame);
+  NoteMemo->viewport()->setAutoFillBackground(false);
+
+  connect(TransferProtocolCombo, &QComboBox::currentIndexChanged, this, &LoginDialog::protocolChanged);
+  connect(FtpsCombo, &QComboBox::currentIndexChanged, this, &LoginDialog::protocolChanged);
+  connect(WebDavsCombo, &QComboBox::currentIndexChanged, this, &LoginDialog::protocolChanged);
+}
+
+void LoginDialog::buildButtonPanel(QWidget * p)
+{
+  auto * a = new AnchorHost(p, {401, 34});
+  auto * loginMenu = new QMenu(this);       // object LoginDropDownMenu
+  connect(loginMenu->addAction(icon("network-connect", QStyle::SP_DialogOkButton), tr("Login")),
+          &QAction::triggered, this, &QDialog::accept);
+  LoginButton = a->place(splitButton(tr("Login"), loginMenu), 113, 3, 108, 25, akRight | akBottom);
+  LoginButton->setIcon(icon("network-connect", QStyle::SP_DialogOkButton));
+  LoginButton->setStyleSheet(LoginButton->styleSheet() +
+                             "QToolButton { border-color: #0078d7; }");  // Default = True
+  connect(LoginButton, &QToolButton::clicked, this, &QDialog::accept);
+
+  auto * CloseButton = a->place(new QPushButton(tr("Close")), 227, 3, 80, 25, akRight | akBottom);
+  connect(CloseButton, &QPushButton::clicked, this, &QDialog::reject);
+  a->place(new QPushButton(tr("Help")), 313, 3, 80, 25, akRight | akBottom)->setEnabled(false);
+}
+
+// Strony z SiteStore; '/' w nazwie tworzy foldery (jak w WinSCP)
+void LoginDialog::populateTree(const QString & select)
+{
+  const QSignalBlocker b(SessionTree);
+  SessionTree->clear();
+  auto * newSite = new QTreeWidgetItem(SessionTree, {tr("New Site")});
+  newSite->setIcon(0, icon("list-add", QStyle::SP_FileDialogNewFolder));
+  newSite->setData(0, KindRole, ikNewSite);
+
+  QTreeWidgetItem * toSelect = nullptr;
+  for (const SessionData & s : SiteStore::load())
+  {
+    QTreeWidgetItem * parent = SessionTree->invisibleRootItem();
+    const QStringList parts = s.Name.split('/');
+    for (int i = 0; i < parts.size() - 1; ++i)
+    {
+      QTreeWidgetItem * folder = nullptr;
+      for (int c = 0; c < parent->childCount(); ++c)
+        if (parent->child(c)->data(0, KindRole).toInt() == ikFolder && parent->child(c)->text(0) == parts[i])
+          folder = parent->child(c);
+      if (!folder)
+      {
+        folder = new QTreeWidgetItem(parent, {parts[i]});
+        folder->setIcon(0, icon("folder", QStyle::SP_DirIcon));
+        folder->setData(0, KindRole, ikFolder);
+        folder->setExpanded(true);
+      }
+      parent = folder;
+    }
+    auto * item = new QTreeWidgetItem(parent, {parts.last()});
+    item->setIcon(0, icon("network-server", QStyle::SP_ComputerIcon));
+    item->setData(0, KindRole, ikSite);
+    item->setData(0, NameRole, s.Name);
+    if (s.Name == select)
+      toSelect = item;
+  }
+  SessionTree->expandAll();
+  if (toSelect)
+    SessionTree->setCurrentItem(toSelect);
+}
+
+void LoginDialog::selectNewSite()
+{
+  SessionTree->setCurrentItem(SessionTree->topLevelItem(0));
+  sessionTreeChanged();
+}
+
+void LoginDialog::selectSiteByName(const QString & name)
+{
+  QTreeWidgetItemIterator it(SessionTree);
+  for (; *it; ++it)
+    if ((*it)->data(0, NameRole).toString() == name)
+    {
+      SessionTree->setCurrentItem(*it);
+      sessionTreeChanged();
+      return;
+    }
+}
+
+void LoginDialog::setProtocol(int comboIndex)
+{
+  TransferProtocolCombo->setCurrentIndex(comboIndex);
+}
+
+int LoginDialog::protocolToCombo(int fs)
+{
+  switch (fs)
+  {
+    case fsSCPonly: return ptSCP;
+    case fsFTP: return ptFTP;
+    case fsWebDAV: return ptWebDAV;
+    case fsS3: return ptS3;
+    default: return ptSFTP;
+  }
+}
+
+int LoginDialog::comboToProtocol() const
+{
+  switch (TransferProtocolCombo->currentIndex())
+  {
+    case ptSCP: return fsSCPonly;
+    case ptFTP: return fsFTP;
+    case ptWebDAV: return fsWebDAV;
+    case ptS3: return fsS3;
+    default: return FCurrent.Protocol == fsSFTPonly ? fsSFTPonly : fsSFTP;
+  }
+}
+
+void LoginDialog::sessionTreeChanged()
+{
+  auto * item = SessionTree->currentItem();
+  const int kind = item ? item->data(0, KindRole).toInt() : ikNewSite;
+  FNewSite = (kind == ikNewSite);
+  SessionData d;
+  if (kind == ikSite)
+  {
+    const QString name = item->data(0, NameRole).toString();
+    for (const SessionData & s : SiteStore::load())
+      if (s.Name == name)
+        d = s;
+  }
+  loadSite(d);
+  LoginButton->setText(kind == ikFolder ? tr("Open") : tr("Login"));
+  setEditable(FNewSite);
+}
+
+void LoginDialog::loadSite(const SessionData & d)
+{
+  FCurrent = d;
+  const QSignalBlocker b1(TransferProtocolCombo), b2(FtpsCombo), b3(WebDavsCombo);
+  TransferProtocolCombo->setCurrentIndex(protocolToCombo(d.Protocol));
+  HostNameEdit->setText(d.HostName);
+  PortNumberEdit->setValue(d.PortNumber);
+  UserNameEdit->setText(d.UserName);
+  PasswordEdit->setText(d.Password);
+  NoteMemo->setPlainText(d.Note);
+  FDefaultPort = defaultPort();
+}
+
+SessionData LoginDialog::fieldsToSession() const
+{
+  SessionData d = FCurrent;
+  d.Protocol = comboToProtocol();
+  d.HostName = HostNameEdit->text().trimmed();
+  d.PortNumber = PortNumberEdit->value();
+  d.UserName = UserNameEdit->text().trimmed();
+  d.Password = PasswordEdit->text();
+  return d;
+}
+
+SessionData LoginDialog::session() const
+{
+  return fieldsToSession();
+}
+
+void LoginDialog::setEditable(bool editable)
+{
+  FEditable = editable;
+  updateControls();
+}
+
+int LoginDialog::defaultPort() const
+{
+  switch (TransferProtocolCombo->currentIndex())
+  {
+    case ptFTP: return FtpsCombo->currentIndex() == 1 ? 990 : 21;
+    case ptWebDAV:
+    case ptS3: return WebDavsCombo->currentIndex() == 1 ? 443 : 80;
+    default: return 22;
+  }
+}
+
+void LoginDialog::protocolChanged()
+{
+  // TLoginDialog::TransferProtocolComboChange – podmień port tylko jeśli był domyślny
+  const int port = defaultPort();
+  if (PortNumberEdit->value() == FDefaultPort)
+    PortNumberEdit->setValue(port);
+  FDefaultPort = port;
+  updateControls();
+}
+
+void LoginDialog::updateControls()
+{
+  const int proto = TransferProtocolCombo->currentIndex();
+  const bool ftp = proto == ptFTP, webdav = proto == ptWebDAV, s3 = proto == ptS3;
+  const bool ed = FEditable;
+
+  TransferProtocolCombo->setVisible(ed);
+  TransferProtocolView->setVisible(!ed);
+  TransferProtocolView->setText(TransferProtocolCombo->currentText());
+  EncryptionLabel->setVisible(ftp || webdav || s3);
+  FtpsCombo->setVisible(ed && ftp);
+  WebDavsCombo->setVisible(ed && (webdav || s3));
+  EncryptionView->setVisible(!ed && (ftp || webdav || s3));
+  EncryptionView->setText(ftp ? FtpsCombo->currentText() : WebDavsCombo->currentText());
+
+  for (QLineEdit * e : {HostNameEdit, UserNameEdit})
+    e->setReadOnly(!ed);
+  PortNumberEdit->setReadOnly(!ed);
+  PortNumberEdit->setButtonSymbols(ed ? QAbstractSpinBox::UpDownArrows : QAbstractSpinBox::NoButtons);
+  UserNameLabel->setText(s3 ? tr("&Access key ID:") : tr("&Username:"));
+  PasswordLabel->setText(s3 ? tr("&Secret access key:") : tr("&Password:"));
+
+  // BasicGroup->Height = FBasicGroupBaseHeight + wysokość widocznego panelu
+  const bool ftpPanel = ftp && ed, s3Panel = s3 && ed;
+  BasicFtpPanel->setVisible(ftpPanel);
+  BasicS3Panel->setVisible(s3Panel);
+  const int groupHeight = (258 - 26 - 31) + (ftpPanel ? 26 : 0) + (s3Panel ? 31 : 0);
+  const QRect g = FSiteAnchors->designRect(BasicGroup);
+  FSiteAnchors->setDesignRect(BasicGroup, QRect(g.x(), g.y(), g.width(), groupHeight));
+  const int noteTop = g.y() + groupHeight + 6;   // FNoteGroupOffset
+  const QRect n = FSiteAnchors->designRect(NoteGroup);
+  FSiteAnchors->setDesignRect(NoteGroup, QRect(n.x(), noteTop, n.width(), (272 + 78) - noteTop));
+  NoteGroup->setVisible(!NoteMemo->toPlainText().isEmpty());
+
+  SaveButton->setVisible(ed);
+  EditButton->setVisible(!ed);
+  EditCancelButton->setVisible(ed && !FNewSite);
+}
+
+// Odpowiednik okna "Save session as site"
+void LoginDialog::saveSession(bool saveAs)
+{
+  SessionData d = fieldsToSession();
+  if (d.HostName.isEmpty())
+  {
+    QMessageBox::warning(this, tr("Warning"), tr("Host name must be specified."));
+    return;
+  }
+  if (FNewSite || saveAs || d.Name.isEmpty())
+  {
+    bool ok = false;
+    const QString name = QInputDialog::getText(this, tr("Save session as site"), tr("&Site name:"),
+                                               QLineEdit::Normal, d.Name.isEmpty() ? d.defaultName() : d.Name,
+                                               &ok).trimmed();
+    if (!ok || name.isEmpty())
+      return;
+    d.Name = name;
+  }
+  d.Password.clear();  // hasła nie zapisujemy
+  if (!SiteStore::saveSite(d))
+  {
+    QMessageBox::critical(this, tr("Error"), tr("Cannot write to \"%1\".").arg(SiteStore::path()));
+    return;
+  }
+  populateTree(d.Name);
+  sessionTreeChanged();
+}
+
+void LoginDialog::deleteSite()
+{
+  auto * item = SessionTree->currentItem();
+  if (!item || item->data(0, KindRole).toInt() != ikSite)
+    return;
+  const QString name = item->data(0, NameRole).toString();
+  if (QMessageBox::question(this, tr("Confirm"), tr("Delete site '%1'?").arg(name)) != QMessageBox::Yes)
+    return;
+  SiteStore::removeSite(name);
+  populateTree();
+  selectNewSite();
+}
+
+// Tymczasowy zamiennik okna Advanced Site Settings (SiteAdvanced.dfm):
+// tylko pola potrzebne do SFTP – klucz prywatny i katalogi startowe.
+void LoginDialog::advanced()
+{
+  QDialog dlg(this);
+  dlg.setWindowTitle(tr("Advanced Site Settings"));
+  auto * form = new QFormLayout;
+  auto * keyEdit = new QLineEdit(FCurrent.PublicKeyFile);
+  auto * browse = new QPushButton(tr("..."));
+  browse->setFixedWidth(30);
+  auto * keyRow = new QHBoxLayout;
+  keyRow->addWidget(keyEdit, 1);
+  keyRow->addWidget(browse);
+  connect(browse, &QPushButton::clicked, &dlg, [&] {
+    const QString f = QFileDialog::getOpenFileName(&dlg, tr("Select private key file"),
+                                                   keyEdit->text().isEmpty() ? QDir::homePath() + "/.ssh"
+                                                                             : keyEdit->text());
+    if (!f.isEmpty())
+      keyEdit->setText(f);
+  });
+  auto * remoteEdit = new QLineEdit(FCurrent.RemoteDirectory);
+  auto * localEdit = new QLineEdit(FCurrent.LocalDirectory);
+  form->addRow(tr("Private &key file:"), keyRow);
+  form->addRow(tr("&Remote directory:"), remoteEdit);
+  form->addRow(tr("&Local directory:"), localEdit);
+  auto * buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+  connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+  connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+  auto * v = new QVBoxLayout(&dlg);
+  v->addLayout(form);
+  v->addWidget(buttons);
+  dlg.resize(480, dlg.sizeHint().height());
+  if (dlg.exec() != QDialog::Accepted)
+    return;
+  FCurrent.PublicKeyFile = keyEdit->text().trimmed();
+  FCurrent.RemoteDirectory = remoteEdit->text().trimmed();
+  FCurrent.LocalDirectory = localEdit->text().trimmed();
+  if (!FEditable)
+  {
+    // Jak w WinSCP: zmiana zaawansowanych ustawień zapisanej strony przełącza w tryb edycji
+    setEditable(true);
+  }
+}

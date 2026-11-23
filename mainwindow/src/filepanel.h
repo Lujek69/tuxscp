@@ -12,6 +12,7 @@ class QComboBox;
 class QLabel;
 class QToolBar;
 class QTreeView;
+class FileSystem;
 class UiDef;
 
 class PathLabel : public QWidget
@@ -38,17 +39,21 @@ class FilePanel : public QMainWindow
 public:
   enum Side { Local, Remote };
 
-  FilePanel(Side side, UiDef * ui, const QString & startPath, QWidget * parent = nullptr);
+  FilePanel(Side side, UiDef * ui, QWidget * parent = nullptr);
+
+  void setFileSystem(FileSystem * fs, const QString & startPath = QString());
+  FileSystem * fileSystem() const { return FFs; }
 
   Side side() const { return FSide; }
   void setActive(bool active);
   bool isActive() const { return FActive; }
   QTreeView * view() const { return FView; }
   DirModel * model() const { return FModel; }
-  void navigate(const QString & path, bool addToHistory = true);
+  void navigate(const QString & path, bool addToHistory = true, const QString & focusName = QString());
 
 signals:
   void activated(FilePanel * panel);
+  void pathChanged(FilePanel * panel);
 
 protected:
   bool eventFilter(QObject * o, QEvent * e) override;
@@ -58,12 +63,19 @@ private:
   QWidget * makeCombo(const QJsonObject & item, QWidget * parent);
   void connectActions();
   void openCurrent();
+  void onListed(const QString & path, const QVector<DirEntry> & entries);
+  void onFailed(const QString & path, const QString & message);
+  void updatePathCombo();
   void updateStatus();
   void applyColumnWidths();
   QString prefix() const { return FSide == Local ? "Local" : "Remote"; }
 
+  struct Pending { QString Path; QString FocusName; bool AddToHistory = false; bool Active = false; };
+
   Side FSide;
   UiDef * FUi;
+  FileSystem * FFs = nullptr;
+  Pending FPending;
   bool FActive = false;
   DirModel * FModel;
   QTreeView * FView;

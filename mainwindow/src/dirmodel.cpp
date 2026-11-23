@@ -2,38 +2,12 @@
 #include "dirmodel.h"
 
 #include <QCollator>
-#include <QDir>
 #include <QFileIconProvider>
 #include <QFileInfo>
 #include <QLocale>
 #include <QMimeDatabase>
 #include <algorithm>
 #include <cmath>
-
-namespace {
-
-QString rightsString(QFile::Permissions p, bool dir, bool link)
-{
-  QString s = link ? "l" : (dir ? "d" : "-");
-  s += (p & QFile::ReadOwner) ? 'r' : '-';
-  s += (p & QFile::WriteOwner) ? 'w' : '-';
-  s += (p & QFile::ExeOwner) ? 'x' : '-';
-  s += (p & QFile::ReadGroup) ? 'r' : '-';
-  s += (p & QFile::WriteGroup) ? 'w' : '-';
-  s += (p & QFile::ExeGroup) ? 'x' : '-';
-  s += (p & QFile::ReadOther) ? 'r' : '-';
-  s += (p & QFile::WriteOther) ? 'w' : '-';
-  s += (p & QFile::ExeOther) ? 'x' : '-';
-  return s.mid(1);  // WinSCP pokazuje "rwxr-xr-x" bez typu
-}
-
-QFileIconProvider & iconProvider()
-{
-  static QFileIconProvider p;
-  return p;
-}
-
-} // namespace
 
 DirModel::DirModel(Style style, QObject * parent) : QAbstractTableModel(parent), FStyle(style)
 {
@@ -83,60 +57,110 @@ QString DirModel::formatKilobytes(qint64 bytes)
   return QLocale().toString(v) + " KB";
 }
 
-bool DirModel::setPath(const QString & path)
+QString DirModel::rightsFromQt(QFile::Permissions p)
 {
-  QDir dir(path);
-  if (!dir.exists() || !dir.isReadable())
-    return false;
+  QString s;
+  s += (p & QFile::ReadOwner) ? 'r' : '-';
+  s += (p & QFile::WriteOwner) ? 'w' : '-';
+  s += (p & QFile::ExeOwner) ? 'x' : '-';
+  s += (p & QFile::ReadGroup) ? 'r' : '-';
+  s += (p & QFile::WriteGroup) ? 'w' : '-';
+  s += (p & QFile::ExeGroup) ? 'x' : '-';
+  s += (p & QFile::ReadOther) ? 'r' : '-';
+  s += (p & QFile::WriteOther) ? 'w' : '-';
+  s += (p & QFile::ExeOther) ? 'x' : '-';
+  return s;
+}
 
+// Jak TRights::GetText w WinSCP: rwxr-xr-x z setuid/setgid/sticky (s/S, t/T)
+QString DirModel::rightsFromMode(quint32 m)
+{
+  QString s(9, '-');
+  const char rwx[] = "rwxrwxrwx";
+  for (int i = 0; i < 9; ++i)
+    if (m & (0400u >> i))
+      s[i] = rwx[i];
+  if (m & 04000) s[2] = (m & 0100) ? 's' : 'S';
+  if (m & 02000) s[5] = (m & 010) ? 's' : 'S';
+  if (m & 01000) s[8] = (m & 01) ? 't' : 'T';
+  return s;
+}
+
+QIcon DirModel::iconForName(const QString & name, bool dir, bool link)
+{
+  static QMimeDatabase mime;
+  static QFileIconProvider provider;
+  if (dir)
+    return QIcon::fromTheme(link ? "folder-remote" : "folder", provider.icon(QFileIconProvider::Folder));
+  const QMimeType t = mime.mimeTypeForFile(name, QMimeDatabase::MatchExtension);
+  QIcon i = QIcon::fromTheme(t.iconName());
+  if (i.isNull())
+    i = QIcon::fromTheme(t.genericIconName(), provider.icon(QFileIconProvider::File));
+  return i;
+}
+
+QString DirModel::typeForName(const QString & name, bool dir)
+{
+  static QMimeDatabase mime;
+  if (dir)
+    return mime.mimeTypeForName("inode/directory").comment();
+  return mime.mimeTypeForFile(name, QMimeDatabase::MatchExtension).comment();
+}
+
+void DirModel::setListing(const QString & path, const QVector<DirEntry> & entries)
+{
+  FPath = path;
+  FAll = entries;
+  rebuild();
+}
+
+void DirModel::clear()
+{
+  FPath.clear();
+  FAll.clear();
+  rebuild();
+}
+
+void DirModel::setShowHidden(bool show)
+{
+  FShowHidden = show;
+  rebuild();
+}
+
+void DirModel::rebuild()
+{
   beginResetModel();
-  FPath = QDir::cleanPath(dir.absolutePath());
   FEntries.clear();
   FHiddenCount = 0;
-
-  static QMimeDatabase mime;
-  if (!dir.isRoot())
+  if (!FPath.isEmpty() && FPath != "/")
   {
+    // AddParentDir = True
     DirEntry up;
     up.Name = "..";
     up.IsDir = up.IsParent = true;
-    up.Icon = QIcon::fromTheme("go-up", iconProvider().icon(QFileIconProvider::Folder));
+    up.Icon = QIcon::fromTheme("go-up");
     up.Type = tr("Parent directory");
-    QFileInfo pi(dir.absolutePath() + "/..");
-    up.Modified = pi.lastModified();
-    up.Rights = rightsString(pi.permissions(), true, false);
-    up.Owner = pi.owner();
-    up.Group = pi.group();
     FEntries.append(up);
   }
-
-  const auto list = dir.entryInfoList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System);
-  for (const QFileInfo & fi : list)
+  for (const DirEntry & e : std::as_const(FAll))
   {
-    const bool hidden = fi.fileName().startsWith('.');
-    if (hidden && !FShowHidden)
+    if (e.IsHidden && !FShowHidden)
     {
       ++FHiddenCount;
       continue;
     }
-    DirEntry e;
-    e.Name = fi.fileName();
-    e.IsDir = fi.isDir();
-    e.IsHidden = hidden;
-    e.Size = e.IsDir ? 0 : fi.size();
-    e.Modified = fi.lastModified();
-    e.Rights = rightsString(fi.permissions(), e.IsDir, fi.isSymLink());
-    e.Owner = fi.owner();
-    e.Group = fi.group();
-    if (fi.isSymLink())
-      e.LinkTarget = fi.symLinkTarget();
-    e.Type = mime.mimeTypeForFile(fi, QMimeDatabase::MatchExtension).comment();
-    e.Icon = iconProvider().icon(fi);
     FEntries.append(e);
   }
   endResetModel();
   sort(FSortColumn, FSortOrder);
-  return true;
+}
+
+int DirModel::rowOf(const QString & name) const
+{
+  for (int r = 0; r < FEntries.size(); ++r)
+    if (FEntries[r].Name == name)
+      return r;
+  return -1;
 }
 
 QVariant DirModel::data(const QModelIndex & index, int role) const
@@ -152,7 +176,9 @@ QVariant DirModel::data(const QModelIndex & index, int role) const
     return col == Size ? QVariant(Qt::AlignRight | Qt::AlignVCenter) : QVariant(Qt::AlignLeft | Qt::AlignVCenter);
   if (role == Qt::ForegroundRole && e.IsHidden)
     return QColor(0x6d, 0x6d, 0x6d);  // ukryte pliki wyszarzone jak w WinSCP
-  if (role != Qt::DisplayRole && role != Qt::ToolTipRole)
+  if (role == Qt::ToolTipRole && col == Name && e.IsLink)
+    return QString("%1 → %2").arg(e.Name, e.LinkTarget);
+  if (role != Qt::DisplayRole)
     return {};
 
   switch (col)
@@ -161,9 +187,11 @@ QVariant DirModel::data(const QModelIndex & index, int role) const
     case Size: return e.IsDir ? QString() : formatKilobytes(e.Size);
     case Type: return e.Type;
     case Changed:
+      if (!e.Modified.isValid())
+        return QString();
       return QLocale().toString(e.Modified.date(), QLocale::ShortFormat) + " " +
              e.Modified.time().toString("HH:mm:ss");
-    case Rights: return e.Rights;
+    case Rights: return e.IsParent ? QString() : e.Rights;
     case Owner: return e.Owner;
     case Group: return e.Group;
     case LinkTarget: return e.LinkTarget;
@@ -225,6 +253,8 @@ void DirModel::sort(int column, Qt::SortOrder order)
     }
     if (r == 0)
       r = coll.compare(a.Name, b.Name);
+    if (r == 0)
+      r = a.Name.compare(b.Name);  // "WIELKIE.TXT" vs "wielkie.txt" – stabilnie
     return order == Qt::AscendingOrder ? r < 0 : r > 0;
   });
   emit layoutChanged();

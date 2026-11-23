@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "mainwindow.h"
 #include "filepanel.h"
+#include "filesystem.h"
+#include "logindialog.h"
+#include "sftpfilesystem.h"
 #include "uidef.h"
 #include "winlook.h"
 
@@ -12,6 +15,11 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QLabel>
+#include <QMessageBox>
+#include <QPlainTextEdit>
+#include <QPushButton>
+#include <QTime>
+#include <QTimer>
 #include <QMenu>
 #include <QMenuBar>
 #include <QProgressBar>
@@ -23,6 +31,7 @@
 #include <QTreeView>
 #include <QTreeWidget>
 #include <QVBoxLayout>
+#include <memory>
 
 MainWindow::MainWindow(UiDef * ui, QWidget * parent) : QMainWindow(parent), FUi(ui)
 {
@@ -45,8 +54,12 @@ MainWindow::MainWindow(UiDef * ui, QWidget * parent) : QMainWindow(parent), FUi(
   FTabs->setExpanding(false);
   FTabs->setDrawBase(true);
   FTabs->setIconSize(QSize(16, 16));
-  FTabs->addTab(QIcon::fromTheme("network-server"), "localhost (demo)");
+  FTabs->addTab(QIcon::fromTheme("computer"), tr("Local"));
   FTabs->addTab(QIcon::fromTheme("tab-new"), tr("New Tab"));
+  connect(FTabs, &QTabBar::tabBarClicked, this, [this](int i) {
+    if (i == 1)
+      QTimer::singleShot(0, this, [this] { FTabs->setCurrentIndex(0); showLogin(); });
+  });
   FTabs->setStyleSheet(
     "QTabBar { background: #f0f0f0; }"
     "QTabBar::tab { background: #f0f0f0; border: 1px solid transparent; border-bottom: 1px solid #d9d9d9;"
@@ -59,8 +72,13 @@ MainWindow::MainWindow(UiDef * ui, QWidget * parent) : QMainWindow(parent), FUi(
   FSplitter = new QSplitter(Qt::Horizontal, central);
   FSplitter->setHandleWidth(5);
   FSplitter->setChildrenCollapsible(false);
-  FLocal = new FilePanel(FilePanel::Local, ui, QDir::homePath(), FSplitter);
-  FRemote = new FilePanel(FilePanel::Remote, ui, QDir::homePath(), FSplitter);
+  FLocal = new FilePanel(FilePanel::Local, ui, FSplitter);
+  FRemote = new FilePanel(FilePanel::Remote, ui, FSplitter);
+  // Bez sesji oba panele są lokalne (tryb "local-local" z WinSCP 6)
+  FLocalFs = new LocalFileSystem(this);
+  FOtherLocalFs = new LocalFileSystem(this);
+  FLocal->setFileSystem(FLocalFs, QDir::homePath());
+  FRemote->setFileSystem(FOtherLocalFs, QDir::homePath());
   FSplitter->addWidget(FLocal);
   FSplitter->addWidget(FRemote);
   FSplitter->setStretchFactor(0, 1);
@@ -69,6 +87,8 @@ MainWindow::MainWindow(UiDef * ui, QWidget * parent) : QMainWindow(parent), FUi(
   v->addWidget(FSplitter, 1);
   connect(FLocal, &FilePanel::activated, this, &MainWindow::setActivePanel);
   connect(FRemote, &FilePanel::activated, this, &MainWindow::setActivePanel);
+  connect(FLocal, &FilePanel::pathChanged, this, &MainWindow::updateTitle);
+  connect(FRemote, &FilePanel::pathChanged, this, &MainWindow::updateTitle);
 
   FQueuePanel = buildQueue(central);
   v->addWidget(FQueuePanel);
@@ -200,10 +220,16 @@ void MainWindow::buildStatusBar()
     sb->addPermanentWidget(l);
     return l;
   };
-  addPanel("Demo", 70, tr("Protocol"));
-  auto * lock = addPanel(QString(), 35, tr("Encryption"));
-  lock->setPixmap(QIcon::fromTheme("dialog-password").pixmap(16, 16));
-  addPanel("0:00:00", 80, tr("Session time"));
+  FProtocolLabel = addPanel(QString(), 70, tr("Protocol"));
+  FLockLabel = addPanel(QString(), 35, tr("Encryption"));
+  FTimeLabel = addPanel(QString(), 80, tr("Session time"));
+  FSessionTimer = new QTimer(this);
+  FSessionTimer->setInterval(1000);
+  connect(FSessionTimer, &QTimer::timeout, this, [this] {
+    const qint64 s = FSessionStart.secsTo(QDateTime::currentDateTime());
+    FTimeLabel->setText(QString("%1:%2:%3").arg(s / 3600).arg(s / 60 % 60, 2, 10, QChar('0'))
+                          .arg(s % 60, 2, 10, QChar('0')));
+  });
 }
 
 void MainWindow::connectActions()
@@ -217,6 +243,11 @@ void MainWindow::connectActions()
   on("QueueShowAction", [this] { setQueueVisible(true); });
   on("QueueHideAction", [this] { setQueueVisible(false); });
   on("AboutAction", [] {});
+  on("NewTabAction", [this] { showLogin(); });
+  on("NewRemoteTabAction", [this] { showLogin(); });
+  on("SavedSessionsAction2", [this] { showLogin(); });
+  on("DisconnectSessionAction", [this] { closeSession(); });
+  on("CloseTabAction", [this] { closeSession(); });
   // Akcje globalne (nie Local*/Remote*) dodajemy do okna, by działały ich skróty
   for (auto it = FUi->actions().begin(); it != FUi->actions().end(); ++it)
     if (!it.key().startsWith("Local") && !it.key().startsWith("Remote"))
@@ -234,6 +265,110 @@ void MainWindow::setActivePanel(FilePanel * panel)
 void MainWindow::updateTitle()
 {
   // WinSCP: "<katalog> - <sesja> - WinSCP"
-  const QString dir = QFileInfo(FActive->model()->path()).fileName();
-  setWindowTitle(QString("%1 - localhost (demo) - %2").arg(dir.isEmpty() ? "/" : dir, AppName));
+  if (!FActive)
+    return;
+  const QString path = FActive->model()->path();
+  QString dir = path.mid(path.lastIndexOf('/') + 1);
+  if (dir.isEmpty())
+    dir = "/";
+  setWindowTitle(FSftp ? QString("%1 - %2 - %3").arg(dir, FSftp->session().sessionName(), AppName)
+                       : QString("%1 - %2").arg(dir, AppName));
+}
+
+void MainWindow::showLogin()
+{
+  LoginDialog dlg(this);
+  if (dlg.exec() == QDialog::Accepted)
+    openSession(dlg.session());
+}
+
+// Odpowiednik okna TAuthenticateForm: log postępu łączenia + przycisk Abort
+void MainWindow::openSession(const SessionData & data)
+{
+  if (data.HostName.isEmpty())
+  {
+    QMessageBox::warning(this, tr("Warning"), tr("Host name must be specified."));
+    showLogin();
+    return;
+  }
+  if (data.Protocol != fsSFTP && data.Protocol != fsSFTPonly)
+  {
+    QMessageBox::information(this, AppName,
+                             tr("This protocol is not supported yet. For now, only SFTP is available."));
+    showLogin();
+    return;
+  }
+  closeSession();
+
+  auto * fs = new SftpFileSystem(this, this);
+  auto * dlg = new QDialog(this);
+  dlg->setWindowTitle(QString("%1 - %2").arg(data.sessionName(), AppName));
+  dlg->setModal(true);
+  auto * v = new QVBoxLayout(dlg);
+  auto * log = new QPlainTextEdit(dlg);
+  log->setReadOnly(true);
+  log->setFixedSize(420, 150);
+  v->addWidget(log);
+  auto * abort = new QPushButton(tr("Abort"), dlg);
+  auto * h = new QHBoxLayout;
+  h->addStretch();
+  h->addWidget(abort);
+  v->addLayout(h);
+  connect(fs, &SftpFileSystem::progress, log, &QPlainTextEdit::appendPlainText);
+
+  auto done = std::make_shared<bool>(false);  // abort / sukces / błąd – tylko jedno z nich
+  connect(abort, &QPushButton::clicked, dlg, [=] {
+    if (*done) return;
+    *done = true;
+    dlg->deleteLater();
+    fs->deleteLater();
+  });
+  connect(fs, &SftpFileSystem::opened, this, [=](const QString & home) {
+    if (*done) return;
+    *done = true;
+    dlg->deleteLater();
+    FSftp = fs;
+    connect(fs, &SftpFileSystem::connectionLost, this, [this](const QString & msg) {
+      QMessageBox::critical(this, tr("Error"), msg);
+      closeSession();
+    });
+    FRemote->setFileSystem(fs, data.RemoteDirectory.isEmpty() ? home : data.RemoteDirectory);
+    if (!data.LocalDirectory.isEmpty())
+      FLocal->navigate(data.LocalDirectory);
+    FTabs->setTabText(0, data.sessionName());
+    FTabs->setTabIcon(0, QIcon::fromTheme("network-server"));
+    FProtocolLabel->setText(fs->protocolName());
+    FLockLabel->setPixmap(QIcon::fromTheme("dialog-password").pixmap(16, 16));
+    FLockLabel->setToolTip(tr("Encryption: SSH"));
+    FSessionStart = QDateTime::currentDateTime();
+    FTimeLabel->setText("0:00:00");
+    FSessionTimer->start();
+    emit sessionOpened();
+  });
+  connect(fs, &SftpFileSystem::openFailed, this, [=](const QString & msg) {
+    if (*done) return;
+    *done = true;
+    dlg->deleteLater();
+    fs->deleteLater();
+    QMessageBox::critical(this, tr("Error"), msg);
+    showLogin();  // jak WinSCP: po nieudanym logowaniu wraca okno logowania
+  });
+  dlg->show();
+  fs->open(data);
+}
+
+void MainWindow::closeSession()
+{
+  if (!FSftp)
+    return;
+  FSessionTimer->stop();
+  FRemote->setFileSystem(FOtherLocalFs, QDir::homePath());
+  FSftp->deleteLater();
+  FSftp = nullptr;
+  FTabs->setTabText(0, tr("Local"));
+  FTabs->setTabIcon(0, QIcon::fromTheme("computer"));
+  FProtocolLabel->clear();
+  FLockLabel->clear();
+  FTimeLabel->clear();
+  updateTitle();
 }

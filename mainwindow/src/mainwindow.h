@@ -2,9 +2,15 @@
 // Okno główne w układzie Commander (ScpCommander.dfm + CustomScpExplorer.dfm).
 #pragma once
 
+#include "sessiondata.h"
+
+#include <QDateTime>
 #include <QMainWindow>
 
 class FilePanel;
+class LocalFileSystem;
+class SftpFileSystem;
+class QTimer;
 class QLabel;
 class QSplitter;
 class QTabBar;
@@ -21,6 +27,12 @@ public:
 
   void setQueueVisible(bool visible);
   void fillDemoQueue();
+  void showLogin();
+  void openSession(const SessionData & data);
+  void closeSession();
+
+signals:
+  void sessionOpened();
 
 private:
   void buildMenu();
@@ -39,4 +51,12 @@ private:
   QTabBar * FTabs = nullptr;
   QWidget * FQueuePanel = nullptr;
   QTreeWidget * FQueueView = nullptr;
+  LocalFileSystem * FLocalFs = nullptr;
+  LocalFileSystem * FOtherLocalFs = nullptr;
+  SftpFileSystem * FSftp = nullptr;
+  QLabel * FProtocolLabel = nullptr;
+  QLabel * FLockLabel = nullptr;
+  QLabel * FTimeLabel = nullptr;
+  QTimer * FSessionTimer = nullptr;
+  QDateTime FSessionStart;
 };

@@ -4,12 +4,12 @@
 #include "winlook.h"
 
 #include <QApplication>
-#include <QDebug>
 #include <QCommandLineParser>
 #include <QMenu>
 #include <QMenuBar>
 #include <QPainter>
 #include <QTimer>
+#include <cstdlib>
 
 int main(int argc, char ** argv)
 {
@@ -23,8 +23,18 @@ int main(int argc, char ** argv)
   QCommandLineOption queue("queue", "Pokaż kolejkę z przykładowymi transferami.");
   QCommandLineOption menu("menu", "Na zrzucie otwórz menu o tym numerze (0 = pierwsze).", "n");
   QCommandLineOption size("size", "Rozmiar okna, np. 1200x800.", "WxH");
-  cli.addOptions({shot, queue, menu, size});
-  cli.process(app);
+  QCommandLineOption noLogin("no-login", "Nie pokazuj okna logowania przy starcie.");
+  QCommandLineOption login("login", "Pokaż okno logowania także w trybie --screenshot.");
+  cli.addOptions({shot, queue, menu, size, noLogin, login});
+  cli.addPositionalArgument("url", "Sesja do otwarcia, np. sftp://user@host/ścieżka.");
+  cli.addPositionalArgument("-privatekey=<plik>", "Klucz prywatny (jak w linii poleceń WinSCP).");
+  // WinSCP przyjmuje /privatekey=… – zamień na postać zrozumiałą dla parsera
+  QStringList args = app.arguments();
+  QString privateKey;
+  for (int i = args.size() - 1; i > 0; --i)
+    if (args[i].startsWith("/privatekey=", Qt::CaseInsensitive) || args[i].startsWith("-privatekey=", Qt::CaseInsensitive))
+      privateKey = args.takeAt(i).section('=', 1);
+  cli.process(args);
 
   UiDef ui;
   if (!ui.load(":/mainwindow.json"))
@@ -43,25 +53,21 @@ int main(int argc, char ** argv)
   }
   w.show();
 
-  if (qEnvironmentVariableIsSet("LINUXSCP_DEBUG"))
-  {
-    qWarning().noquote() << "theme" << QIcon::themeName() << QIcon::themeSearchPaths()
-            << "go-up null:" << QIcon::fromTheme("go-up").isNull();
-    for (QWidget * c : w.findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly))
-      qWarning().noquote() << c->metaObject()->className() << c->objectName() << c->geometry() << c->isVisible();
-    for (QWidget * c : w.centralWidget()->findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly))
-      qWarning().noquote() << "  central:" << c->metaObject()->className() << c->objectName() << c->geometry() << c->isVisible();
-    for (QWidget * c : w.findChildren<QWidget *>("LocalPanel"))
-    {
-      qWarning().noquote() << "LocalPanel" << c->geometry() << c->isVisible() << c->isHidden() << c->testAttribute(Qt::WA_WState_ExplicitShowHide) << c->isWindow() << c->windowFlags();
-      for (QWidget * d : c->findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly))
-        qWarning().noquote() << "   " << d->metaObject()->className() << d->objectName() << d->geometry() << d->isVisible();
-    }
-  }
+  SessionData startSession;
+  const QStringList pos = cli.positionalArguments();
+  const bool haveUrl = !pos.isEmpty() && SessionData::parseUrl(pos.first(), startSession);
+  if (!pos.isEmpty() && !haveUrl)
+    qWarning("Nieprawidłowy adres sesji: %s", qPrintable(pos.first()));
+  startSession.PublicKeyFile = privateKey;
+  if (haveUrl)
+    QTimer::singleShot(0, &w, [&] { w.openSession(startSession); });
+  else if (!cli.isSet(noLogin) && (!cli.isSet(shot) || cli.isSet(login)))
+    QTimer::singleShot(0, &w, [&] { w.showLogin(); });  // "Show Login dialog on startup"
 
   if (cli.isSet(shot))
   {
-    QTimer::singleShot(400, [&] {
+    // Z adresem sesji: zrzut po połączeniu i wczytaniu katalogu
+    auto takeShot = [&] {
       QPixmap pm = w.grab();
       if (cli.isSet(menu))
       {
@@ -85,8 +91,23 @@ int main(int argc, char ** argv)
           }
       }
       pm.save(cli.value(shot));
-      app.quit();
-    });
+      // Otwarte okno modalne (błąd, pytanie) – osobny zrzut obok
+      if (QWidget * modal = QApplication::activeModalWidget())
+      {
+        QString f = cli.value(shot);
+        f.insert(f.lastIndexOf('.'), "-dialog");
+        modal->grab().save(f);
+      }
+      QCoreApplication::exit(0);
+      std::exit(0);  // także z wnętrza pętli okna modalnego
+    };
+    if (haveUrl)
+    {
+      QObject::connect(&w, &MainWindow::sessionOpened, &w, [&] { QTimer::singleShot(1500, &w, takeShot); });
+      QTimer::singleShot(30000, &app, [&] { qWarning("Przekroczono czas połączenia"); takeShot(); });
+    }
+    else
+      QTimer::singleShot(400, &w, takeShot);
   }
   return app.exec();
 }

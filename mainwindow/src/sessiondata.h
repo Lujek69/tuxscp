@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Dane strony (TSessionData) i ich zapis w pliku zgodnym z WinSCP.ini.
+#pragma once
+
+#include <QList>
+#include <QMetaType>
+#include <QString>
+
+// TFSProtocol z rdzenia WinSCP (wartości jak w WinSCP.ini)
+enum FSProtocol { fsSCPonly = 0, fsSFTP = 1, fsSFTPonly = 2, fsFTP = 5, fsWebDAV = 6, fsS3 = 7 };
+
+struct SessionData
+{
+  QString Name;               // nazwa strony, może zawierać '/' (foldery)
+  int Protocol = fsSFTP;
+  QString HostName;
+  int PortNumber = 22;
+  QString UserName;
+  QString Password;           // nigdy nie zapisywane na dysk
+  QString PublicKeyFile;
+  QString RemoteDirectory;
+  QString LocalDirectory;
+  QString Note;
+
+  QString defaultName() const;          // "user@host" jak TSessionData::GetDefaultSessionName
+  QString sessionName() const { return Name.isEmpty() ? defaultName() : Name; }
+  static int defaultPort(int protocol);
+  // sftp://user@host:port/path, z opcjonalnym -privatekey=… (jak linia poleceń WinSCP)
+  static bool parseUrl(const QString & url, SessionData & out);
+};
+
+Q_DECLARE_METATYPE(SessionData)
+
+// Strony w ~/.config/LinuxSCP/WinSCP.ini, sekcje [Sessions\<nazwa zakodowana jak w WinSCP>]
+class SiteStore
+{
+public:
+  static QString path();
+  static QList<SessionData> load();
+  static bool save(const QList<SessionData> & sites);
+  static bool saveSite(const SessionData & site);   // dodaj albo zastąp
+  static bool removeSite(const QString & name);
+  static QString encodeName(const QString & name);
+  static QString decodeName(const QString & encoded);
+};

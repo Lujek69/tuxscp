@@ -1,19 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Model listy plików – odpowiednik TDirView (lokalny) i TUnixDirView (zdalny).
-// Na razie oba czytają lokalny system plików; zdalny dostanie backend SFTP z rdzenia.
+// Model tylko prezentuje listing; dane dostarcza FileSystem (lokalny lub SFTP).
 #pragma once
 
 #include <QAbstractTableModel>
 #include <QDateTime>
+#include <QFile>
 #include <QIcon>
+#include <QMetaType>
 #include <QVector>
 
 struct DirEntry
 {
   QString Name;
-  bool IsDir = false;
+  bool IsDir = false;        // katalog albo dowiązanie do katalogu
   bool IsParent = false;
   bool IsHidden = false;
+  bool IsLink = false;
   qint64 Size = 0;
   QDateTime Modified;
   QString Type;
@@ -23,6 +26,7 @@ struct DirEntry
   QString LinkTarget;
   QIcon Icon;
 };
+Q_DECLARE_METATYPE(DirEntry)
 
 class DirModel : public QAbstractTableModel
 {
@@ -34,15 +38,16 @@ public:
 
   DirModel(Style style, QObject * parent = nullptr);
 
-  bool setPath(const QString & path);
+  void setListing(const QString & path, const QVector<DirEntry> & entries);
+  void clear();
   QString path() const { return FPath; }
-  void refresh() { setPath(FPath); }
 
-  void setShowHidden(bool show) { FShowHidden = show; refresh(); }
+  void setShowHidden(bool show);
   bool showHidden() const { return FShowHidden; }
   int hiddenCount() const { return FHiddenCount; }
 
   const DirEntry & entry(int row) const { return FEntries[row]; }
+  int rowOf(const QString & name) const;
   QVector<Column> columns() const { return FColumns; }
   static int defaultWidth(Style style, Column c);
 
@@ -54,14 +59,21 @@ public:
 
   static QString formatBytes(qint64 bytes);       // FormatBytes(fbShort)
   static QString formatKilobytes(qint64 bytes);   // FormatBytes(fbKilobytes)
+  static QString rightsFromQt(QFile::Permissions p);
+  static QString rightsFromMode(quint32 mode);
+  static QIcon iconForName(const QString & name, bool dir, bool link);
+  static QString typeForName(const QString & name, bool dir);
 
 private:
+  void rebuild();
+
   Style FStyle;
   QString FPath;
   bool FShowHidden = false;
   int FHiddenCount = 0;
   QVector<Column> FColumns;
-  QVector<DirEntry> FEntries;
+  QVector<DirEntry> FAll;      // pełny listing z systemu plików
+  QVector<DirEntry> FEntries;  // po odfiltrowaniu ukrytych, z ".."
   int FSortColumn = 0;
   Qt::SortOrder FSortOrder = Qt::AscendingOrder;
 };
