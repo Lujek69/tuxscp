@@ -6,6 +6,7 @@
 #include "filesystem.h"
 #include "sessiondata.h"
 #include "transferqueue.h"
+#include "copyparam.h"
 
 #include <QApplication>
 #include <QCryptographicHash>
@@ -432,6 +433,117 @@ int main(int argc, char ** argv)
           "Synchronize timestamps: czas skopiowany");
     QFile lr(L + "/newer_remote.txt");
     CHECK(lr.open(QIODevice::ReadOnly) && lr.readAll() == "local v1", "Synchronize timestamps: treść bez zmian");
+  }
+
+  std::printf("8. Ustawienia transferu (TCopyParamType)\n");
+  {
+    auto remote = [&](const QString & cmd) {
+      QProcess pr;
+      pr.start("ssh", {"-i", s.PublicKeyFile, "-o", "BatchMode=yes", sshHost, cmd});
+      pr.waitForFinished(60000);
+      settle();
+      return QString::fromUtf8(pr.readAllStandardOutput()).trimmed();
+    };
+    auto run = [&](bool upload, const QStringList & src, const QString & dst, const CopyParam & p, bool move = false,
+                   qint64 * ms = nullptr) {
+      QEventLoop l;
+      QString err;
+      QElapsedTimer t;
+      t.start();
+      const int id = q.add(upload, src, dst, move, false, &p);
+      QObject::connect(&q, &TransferQueue::itemFinished, &l, [&](int i, bool, const QString &, const QString & e, bool, bool) {
+        if (i == id) { err = e; l.quit(); } });
+      l.exec();
+      if (ms) *ms = t.elapsed();
+      if (!err.isEmpty()) std::printf("    %s\n", qPrintable(err.section('\n', 0, 0)));
+      return err.isEmpty();
+    };
+    auto lwrite = [](const QString & f, const QByteArray & d) {
+      QDir().mkpath(QFileInfo(f).path());
+      QFile x(f);
+      if (x.open(QIODevice::WriteOnly)) x.write(d);
+    };
+    const QString R = remoteUpload + "/cp";
+    remote(QString("rm -rf '%1'; mkdir -p '%1'").arg(srv(R)));
+    QTemporaryDir ld;
+    const QString L = ld.path() + "/src";
+    lwrite(L + "/a.txt", "linia1\nlinia2\n");
+    lwrite(L + "/b.log", "log");
+    lwrite(L + "/.ukryty", "h");
+    lwrite(L + "/pusty_po_masce/c.log", "x");
+    lwrite(L + "/sub/d.txt", "d");
+    lwrite(L + "/zz.txt", "pomijany");
+
+    CopyParam mask;
+    mask.IncludeFileMask = "*.txt | zz*";
+    mask.ExcludeHiddenFiles = true;
+    mask.ExcludeEmptyDirectories = true;
+    mask.NameCase = ncUpperCase;
+    CHECK(run(true, {L}, R, mask), "wysyłanie z maską");
+    CHECK(remote(QString("cd '%1' && find . | sort | tr '\\n' ' '").arg(srv(R))) == ". ./SRC ./SRC/A.TXT ./SRC/SUB ./SRC/SUB/D.TXT",
+          "maska *.txt | zz*, bez ukrytych i pustych katalogów, wielkie litery: " +
+            remote(QString("cd '%1' && find . | sort | tr '\\n' ' '").arg(srv(R))));
+
+    if (hasModes)
+    {
+      CopyParam rights;
+      rights.PreserveRights = true;
+      rights.Rights = 0600;
+      rights.PreserveTime = false;
+      CHECK(run(true, {L + "/sub"}, R, rights), "wysyłanie z uprawnieniami 600");
+      CHECK(remote(QString("stat -c %a '%1/sub' '%1/sub/d.txt'").arg(srv(R))).split('\n').join(' ') == "700 600",
+            "uprawnienia: katalog 700 (X do R), plik 600");
+      const qint64 age = QDateTime::currentSecsSinceEpoch() - remote(QString("stat -c %Y '%1/sub/d.txt'").arg(srv(R))).toLongLong();
+      CHECK(age >= 0 && age < 120, "bez zachowania czasu: czas wysłania");
+    }
+
+    // Tryb tekstowy na serwer z końcami CR/LF (EOLType=1) i z powrotem; BOM usuwany
+    {
+      SessionData crlf = s;
+      crlf.setOptionInt("EOLType", 1, 0);
+      TransferQueue tq(nullptr, crlf);
+      CopyParam text;
+      text.Mode = tmAscii;
+      text.RemoveBOM = true;
+      lwrite(L + "/bom.txt", "\xEF\xBB\xBFzazolc\nkoniec\n");
+      QEventLoop l;
+      const int id = tq.add(true, {L + "/bom.txt"}, R, false, true, &text);
+      QObject::connect(&tq, &TransferQueue::itemFinished, &l, [&](int i) { if (i == id) l.quit(); });
+      l.exec();
+      CHECK(remote(QString("od -An -c '%1/bom.txt' | tr -s ' ' | tr -d '\\n'").arg(srv(R))).trimmed() ==
+              "z a z o l c \\r \\n k o n i e c \\r \\n", "tekst: LF -> CR/LF, bez BOM");
+      QTemporaryDir back;
+      QEventLoop l2;
+      const int id2 = tq.add(false, {R + "/bom.txt"}, back.path(), false, true, &text);
+      QObject::connect(&tq, &TransferQueue::itemFinished, &l2, [&](int i) { if (i == id2) l2.quit(); });
+      l2.exec();
+      QFile f(back.path() + "/bom.txt");
+      CHECK(f.open(QIODevice::ReadOnly) && f.readAll() == "zazolc\nkoniec\n", "tekst: CR/LF -> LF przy pobieraniu");
+    }
+
+    // Tylko nowsze: zdalny nowszy zostaje, a przy przenoszeniu oryginał nie jest usuwany
+    {
+      remote(QString("printf zdalny > '%1/n.txt'; touch -d '2030-01-01' '%1/n.txt'").arg(srv(R)));
+      lwrite(L + "/n.txt", "lokalny");
+      CopyParam newer;
+      newer.NewerOnly = true;
+      CHECK(run(true, {L + "/n.txt"}, R, newer, true), "tylko nowsze (przenoszenie)");
+      CHECK(remote(QString("cat '%1/n.txt'").arg(srv(R))) == "zdalny" && QFile::exists(L + "/n.txt"),
+            "nowszy zdalny nienadpisany, oryginał zostaje");
+      remote(QString("touch -d '2001-01-01' '%1/n.txt'").arg(srv(R)));
+      CHECK(run(true, {L + "/n.txt"}, R, newer) && remote(QString("cat '%1/n.txt'").arg(srv(R))) == "lokalny",
+            "starszy zdalny nadpisany bez pytania");
+    }
+
+    // Limit prędkości: 512 KB przy 128 KB/s to ok. 4 s
+    {
+      lwrite(L + "/limit.bin", QByteArray(512 * 1024, 'x'));
+      CopyParam slow;
+      slow.CPSLimit = 128 * 1024;
+      qint64 ms = 0;
+      CHECK(run(true, {L + "/limit.bin"}, R, slow, false, &ms) && ms >= 3500 && ms < 15000,
+            QString("limit 128 KB/s: 512 KB w %1 ms").arg(ms));
+    }
   }
 
   QProcess::execute("ssh", {"-i", s.PublicKeyFile, "-o", "BatchMode=yes", sshHost,

@@ -26,6 +26,7 @@ struct QueueItem
   bool SyncTimestamp = false;
   QStringList Sources;
   QString Target;
+  CopyParam Params;
   State St = Pending;
   TransferProgress Progress;
   QElapsedTimer Timer;
@@ -42,10 +43,11 @@ public:
   TransferQueue(QWidget * dialogParent, const SessionData & session, QObject * parent = nullptr);
   ~TransferQueue() override;
 
+  // params: ustawienia transferu (domyślnie bieżący preset z paska narzędzi)
   int add(bool upload, const QStringList & sources, const QString & target, bool move = false,
-          bool noConfirm = false);
+          bool noConfirm = false, const CopyParam * params = nullptr);
   int addSynchronization(const QVector<SyncItem> & items, bool timestamp, const QString & localDir,
-                         const QString & remoteDir);
+                         const QString & remoteDir, const CopyParam * params = nullptr);
   void cancel(int id);
   void cancelAll();
   const QList<QueueItem> & items() const { return FItems; }

@@ -5,6 +5,7 @@
 
 #include <QList>
 #include <QObject>
+#include "copyparam.h"
 #include <functional>
 #include <QPair>
 #include <QString>
@@ -66,9 +67,12 @@ public:
   int EditorLargeFileSize = 10 * 1024;   // KB
   // [Configuration\Interface\QueueView]
   int QueueViewShow = 1;            // qvShow = 0, qvHideWhenEmpty = 1, qvHide = 2
-  // [Configuration\Interface\CopyParam]
-  int ResumeSupport = 1;            // rsOn = 0, rsSmart = 1, rsOff = 2
-  qint64 ResumeThreshold = 100 * 1024;
+  // [Configuration\Interface\CopyParam]: ustawienia domyślne i presety (TGUIConfiguration)
+  CopyParam DefaultCopyParam;
+  QList<CopyParamPreset> CopyParamList;   // gdy CopyParamListDefaults – presety domyślne WinSCP
+  bool CopyParamListDefaults = true;
+  QString CopyParamCurrent;               // [Configuration\Interface] – pusty = "Domyślne"
+  CopyParam currentCopyParam() const;     // CopyParamPreset[CopyParamCurrent]
 
   // [Configuration\Interface] (TGUIConfiguration): ostatnie ustawienia okna Synchronize
   int SynchronizeParams = 0x02 | 0x40;   // spDefault = spNoConfirmation | spPreviewChanges

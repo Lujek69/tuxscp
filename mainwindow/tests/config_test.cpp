@@ -26,7 +26,7 @@ int main(int argc, char ** argv)
   Configuration & c = config();
   c.load();
   CHECK(c.ConfirmOverwriting && c.ConfirmDeleting && !c.ShowHiddenFiles && c.FormatSizeBytes == 1 &&
-          c.EditorTabSize == 8 && c.QueueViewShow == 1 && c.ResumeSupport == 1 && c.ResumeThreshold == 102400,
+          c.EditorTabSize == 8 && c.QueueViewShow == 1 && c.DefaultCopyParam.ResumeSupport == 1 && c.DefaultCopyParam.ResumeThreshold == 102400,
         "wartości domyślne jak w WinSCP");
   CHECK(g_ResumeThreshold.load() == 102400, "próg .filepart = 100 KB");
 
@@ -39,7 +39,7 @@ int main(int argc, char ** argv)
   c.ShowHiddenFiles = true;
   c.FormatSizeBytes = 2;
   c.EditorTabSize = 4;
-  c.ResumeSupport = 0;
+  c.DefaultCopyParam.ResumeSupport = 0;
   CHECK(c.save(), "zapis konfiguracji");
   CHECK(g_ResumeThreshold.load() < 0, "rsOn: wszystkie pliki przez .filepart");
 
@@ -52,7 +52,7 @@ int main(int argc, char ** argv)
   c.ShowHiddenFiles = false;
   c.EditorTabSize = 8;
   c.load();
-  CHECK(c.ShowHiddenFiles && c.FormatSizeBytes == 2 && c.EditorTabSize == 4 && c.ResumeSupport == 0,
+  CHECK(c.ShowHiddenFiles && c.FormatSizeBytes == 2 && c.EditorTabSize == 4 && c.DefaultCopyParam.ResumeSupport == 0,
         "konfiguracja przetrwała zapis stron");
   CHECK(SiteStore::load().size() == 2, "obie strony zapisane");
 

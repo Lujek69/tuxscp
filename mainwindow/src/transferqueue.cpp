@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "transferqueue.h"
+#include "config.h"
 
 #include <QWidget>
 
@@ -45,9 +46,11 @@ QueueItem * TransferQueue::byTransferId(int transferId)
   return nullptr;
 }
 
-int TransferQueue::add(bool upload, const QStringList & sources, const QString & target, bool move, bool noConfirm)
+int TransferQueue::add(bool upload, const QStringList & sources, const QString & target, bool move, bool noConfirm,
+                       const CopyParam * params)
 {
   QueueItem i;
+  i.Params = params ? *params : config().currentCopyParam();
   i.Id = FNextId++;
   i.Upload = upload;
   i.Move = move;
@@ -61,9 +64,10 @@ int TransferQueue::add(bool upload, const QStringList & sources, const QString &
 }
 
 int TransferQueue::addSynchronization(const QVector<SyncItem> & items, bool timestamp, const QString & localDir,
-                                      const QString & remoteDir)
+                                      const QString & remoteDir, const CopyParam * params)
 {
   QueueItem i;
+  i.Params = params ? *params : config().currentCopyParam();
   i.Id = FNextId++;
   i.Sync = true;
   i.SyncItems = items;
@@ -151,8 +155,9 @@ void TransferQueue::startNext()
 
   next->St = QueueItem::Running;
   next->Timer.start();
-  next->TransferId = next->Sync ? FFs->synchronizeExecute(next->SyncItems, next->SyncTimestamp)
-                                : FFs->transfer(next->Upload, next->Sources, next->Target, next->Move, next->NoConfirm);
+  next->TransferId = next->Sync ? FFs->synchronizeExecute(next->SyncItems, next->SyncTimestamp, next->Params)
+                                : FFs->transfer(next->Upload, next->Sources, next->Target, next->Move, next->NoConfirm,
+                                                next->Params);
   FRunning = next->Id;
   emit changed();
 }

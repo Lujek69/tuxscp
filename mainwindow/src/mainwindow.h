@@ -2,6 +2,7 @@
 // Okno główne w układzie Commander (ScpCommander.dfm + CustomScpExplorer.dfm).
 #pragma once
 
+#include "copyparam.h"
 #include "sessiondata.h"
 
 #include <QDateTime>
@@ -33,6 +34,7 @@ public:
   void fillDemoQueue();
   void showLogin();
   void openSession(const SessionData & data);
+  static CopyParam editCopyParam();
   void closeSession();
   void showPreferences(const QString & sheet = QString());
   void synchronize();          // Polecenia > Synchronizuj (TCustomScpExplorerForm::FullSynchronizeDirectories)

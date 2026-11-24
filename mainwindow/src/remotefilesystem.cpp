@@ -12,6 +12,10 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
+#include <sys/stat.h>
+#include <fcntl.h>
+#include <QSet>
+#include <QTemporaryFile>
 #include <QFileInfo>
 #include <QInputDialog>
 #include <QClipboard>
@@ -53,14 +57,14 @@ public slots:
   void list(const QString & path);
   void close() { doClose(); }
   void transfer(int id, bool upload, const QStringList & sources, const QString & targetDir, bool move,
-                bool noConfirm);
+                bool noConfirm, const CopyParam & params);
   void remove(int id, const QStringList & paths);
   void rename(int id, const QString & from, const QString & to);
   void mkdir(int id, const QString & path, int mode);
   void chmod(int id, const QStringList & paths, quint32 setBits, quint32 clearBits, bool recursive, bool addX);
   void calcSize(int id, const QStringList & paths);
   void syncCollect(int id, const SyncParams & params, const QString & localDir, const QString & remoteDir);
-  void syncExecute(int id, const QVector<SyncItem> & items, bool timestamp);
+  void syncExecute(int id, const QVector<SyncItem> & items, bool timestamp, const CopyParam & params);
 
 public:
   std::atomic<int> FCancelId{0};   // ustawiane bezpośrednio z wątku GUI
@@ -79,7 +83,7 @@ signals:
   void syncCollected(int id, const QVector<SyncItem> & items, const QString & error, bool canceled);
 
 private:
-  struct PlanItem { QString Src, Dst; bool Dir = false; qint64 Size = 0; qint64 MTime = 0; };
+  struct PlanItem { QString Src, Dst; bool Dir = false; qint64 Size = 0; qint64 MTime = 0; quint32 Mode = 0; };
   enum Result { Ok, Skipped, Canceled, Failed };
   enum OpResult { OpOk, OpSkip, OpAbort };
 
@@ -103,6 +107,10 @@ private:
   void sizeRecursive(const QString & path, qint64 & bytes, int & files, int & dirs, int depth);
   bool listRemoteForSync(const QString & dir, QVector<SyncFileInfo> & out, QString & error);
   void startOperation(int id);
+  bool throttle(qint64 delta);   // CPSLimit; false = przerwano
+  static void removeEmptyDirectories(QVector<PlanItem> & plan);
+  bool applyTimeAndRights(const PlanItem & item, bool upload, QString & error);
+  void preserveDirectoryTimes(const QVector<PlanItem> & plan, bool upload);
   void doClose() { if (FB) FB->close(); FB.reset(); }
 
   RemoteFileSystem * FUi;
@@ -113,10 +121,17 @@ private:
   QStringList FSkipped;
   TransferProgress FProgress;
   QElapsedTimer FProgressTimer;
+  CopyParam FParams;               // ustawienia transferu bieżącej operacji
+  QElapsedTimer FThrottleTimer;
+  qint64 FThrottleBytes = 0;
+  int FEOLType = 0;                // EOLType strony: 0 LF, 1 CRLF (tryb tekstowy)
+  int FProtocol = fsSFTP;
 };
 
 void RemoteWorker::open(const SessionData & d)
 {
+  FEOLType = d.optionInt("EOLType", 0);
+  FProtocol = d.Protocol;
   doClose();
   FB = RemoteBackend::create(d.Protocol);
   if (!FB)
@@ -226,9 +241,13 @@ bool RemoteWorker::planUpload(const QString & src, const QString & dstDir, QVect
   const QFileInfo fi(src);
   if (!fi.exists())
     return true;  // np. zerwane dowiązanie – pomijamy jak WinSCP
+  // Maska plików i ukryte pliki (TCopyParamType::AllowTransfer), zmiana wielkości liter nazwy
+  if (!FParams.allowTransfer(fi.fileName(), fi.isDir(), fi.absolutePath(), fi.isDir() ? 0 : fi.size(),
+                             fi.lastModified().toSecsSinceEpoch(), fi.fileName().startsWith('.')))
+    return true;
   PlanItem item;
   item.Src = src;
-  item.Dst = FileSystem::join(dstDir, fi.fileName());
+  item.Dst = FileSystem::join(dstDir, FParams.changeCase(fi.fileName()));
   item.MTime = fi.lastModified().toSecsSinceEpoch();
   if (fi.isDir())
   {
@@ -260,12 +279,16 @@ bool RemoteWorker::planDownload(const QString & src, const QString & dstDir, QVe
     FSkipped << src;
     return true;
   }
+  if (!FParams.allowTransfer(name, st.IsDir, FileSystem::parentOf(src), st.IsDir ? 0 : st.Size, st.MTime,
+                             name.startsWith('.')))
+    return true;
   PlanItem item;
   item.Src = src;
-  item.Dst = QDir(dstDir).filePath(name);
+  item.Dst = QDir(dstDir).filePath(FParams.changeCase(name));
   item.MTime = st.MTime;
   item.Size = st.IsDir ? 0 : st.Size;
   item.Dir = st.IsDir;
+  item.Mode = st.Mode;
   plan.append(item);
   if (!st.IsDir || depth > 64)
     return true;
@@ -291,22 +314,163 @@ bool RemoteWorker::planDownload(const QString & src, const QString & dstDir, QVe
   return true;
 }
 
+namespace {
+
+// Tryb tekstowy (TFileBuffer::Convert): końce linii, znacznik BOM, znak Ctrl-Z na końcu.
+// toCrlf – wysyłanie na serwer z końcami CR/LF, fromCrlf – pobieranie z takiego serwera.
+bool convertText(const QString & from, const QString & to, bool toCrlf, bool fromCrlf, bool removeBom, bool removeCtrlZ)
+{
+  QFile in(from), out(to);
+  if (!in.open(QIODevice::ReadOnly) || !out.open(QIODevice::WriteOnly | QIODevice::Truncate))
+    return false;
+  QByteArray d = in.readAll();
+  if (removeBom && d.startsWith("\xEF\xBB\xBF"))
+    d.remove(0, 3);
+  if (removeCtrlZ && d.endsWith('\x1A'))
+    d.chop(1);
+  if (fromCrlf || toCrlf)
+    d.replace("\r\n", "\n");
+  if (toCrlf)
+    d.replace("\n", "\r\n");
+  return out.write(d) == d.size();
+}
+
+bool setLocalTime(const QString & path, qint64 mtime)
+{
+  const timespec times[2] = {{0, UTIME_OMIT}, {time_t(mtime), 0}};
+  return utimensat(AT_FDCWD, QFile::encodeName(path).constData(), times, 0) == 0;
+}
+
+QString baseName(const QString & path) { return path.mid(path.lastIndexOf('/') + 1); }
+
+} // namespace
+
+bool RemoteWorker::throttle(qint64 delta)
+{
+  if (FParams.CPSLimit == 0)
+    return true;
+  if (!FThrottleTimer.isValid())
+    FThrottleTimer.start();
+  FThrottleBytes += delta;
+  // Czekaj, aż średnia prędkość od początku operacji spadnie do limitu
+  for (;;)
+  {
+    const qint64 due = FThrottleBytes * 1000 / qint64(FParams.CPSLimit);
+    const qint64 wait = due - FThrottleTimer.elapsed();
+    if (wait <= 0)
+      return true;
+    if (canceled())
+      return false;
+    QThread::msleep(ulong(qMin<qint64>(wait, 100)));
+  }
+}
+
+// Uprawnienia i czas po przesłaniu pliku (TTerminal: PreserveRights / PreserveTime / IgnorePermErrors)
+bool RemoteWorker::applyTimeAndRights(const PlanItem & item, bool upload, QString & error)
+{
+  bool ok = true;
+  if (upload)
+  {
+    const bool canChmod = FProtocol != fsWebDAV && FProtocol != fsS3;
+    if (FParams.PreserveRights && canChmod)
+      ok = FB->chmod(item.Dst, FParams.Rights) && ok;
+    if (FParams.PreserveTime)
+      ok = FB->setModificationTime(item.Dst, item.MTime) && ok;
+  }
+  else
+  {
+    if (FParams.PreserveTime)
+      ok = setLocalTime(item.Dst, item.MTime) && ok;
+    // Zachowaj "tylko do odczytu": plik zdalny bez prawa zapisu właściciela
+    if (FParams.PreserveReadOnly && item.Mode && !(item.Mode & 0200))
+    {
+      QFile f(item.Dst);
+      ok = f.setPermissions(f.permissions() & ~(QFileDevice::WriteOwner | QFileDevice::WriteGroup |
+                                                QFileDevice::WriteOther | QFileDevice::WriteUser)) && ok;
+    }
+  }
+  if (ok || FParams.IgnorePermErrors)
+    return true;
+  error = tr("Upload of file '%1' was successful, but error occurred while setting the permissions and/or timestamp.\n\n"
+             "If the problem persists, turn off setting permissions or preserving timestamp. Alternatively you can turn "
+             "on 'Ignore permission errors' option.").arg(baseName(item.Dst));
+  if (upload && FB)
+    error += "\n\n" + FB->lastError();
+  return false;
+}
+
+// Czas katalogów po przesłaniu zawartości (PreserveTimeDirs), od najgłębszych
+void RemoteWorker::preserveDirectoryTimes(const QVector<PlanItem> & plan, bool upload)
+{
+  if (!FParams.PreserveTime || !FParams.PreserveTimeDirs)
+    return;
+  for (int i = int(plan.size()) - 1; i >= 0; --i)
+    if (plan[i].Dir)
+    {
+      if (upload) FB->setModificationTime(plan[i].Dst, plan[i].MTime);
+      else setLocalTime(plan[i].Dst, plan[i].MTime);
+    }
+}
+
+// ExcludeEmptyDirectories: katalogi, w których (także głębiej) nie ma żadnego pliku do przesłania
+void RemoteWorker::removeEmptyDirectories(QVector<PlanItem> & plan)
+{
+  QSet<QString> used;
+  for (const PlanItem & p : std::as_const(plan))
+    if (!p.Dir)
+    {
+      QString d = p.Src.left(p.Src.lastIndexOf('/'));
+      while (!d.isEmpty() && !used.contains(d))
+      {
+        used.insert(d);
+        d = d.left(qMax(0, int(d.lastIndexOf('/'))));
+      }
+    }
+  plan.erase(std::remove_if(plan.begin(), plan.end(), [&](const PlanItem & p) { return p.Dir && !used.contains(p.Src); }),
+             plan.end());
+}
+
 RemoteWorker::Result RemoteWorker::uploadFile(const PlanItem & item, QString & error)
 {
   RemoteStat old;
   if (FB->stat(item.Dst, old))
   {
-    bool cancel = false;
-    const bool ok = confirmOverwrite(item, true, old.Size, old.MTime, cancel);
-    if (cancel) return Canceled;
-    if (!ok) return Skipped;
+    if (FParams.NewerOnly)
+    {
+      // "Tylko nowe i zaktualizowane pliki": starszy albo ten sam – pomiń, nowszy – nadpisz bez pytania
+      if (item.MTime <= old.MTime)
+        return Skipped;
+    }
+    else
+    {
+      bool cancel = false;
+      const bool ok = confirmOverwrite(item, true, old.Size, old.MTime, cancel);
+      if (cancel) return Canceled;
+      if (!ok) return Skipped;
+    }
   }
-  const QString tmpName = item.Size > g_ResumeThreshold.load() ? item.Dst + ".filepart" : item.Dst;
-  const auto r = FB->upload(item.Src, tmpName, item.Size, 0644, item.MTime, [this](qint64 delta) {
+  QString source = item.Src;
+  qint64 size = item.Size;
+  QTemporaryFile text;
+  if (FParams.useAscii(baseName(item.Src)))
+  {
+    if (!text.open() || !convertText(item.Src, text.fileName(), FEOLType == 1, false, FParams.RemoveBOM, FParams.RemoveCtrlZ))
+    {
+      error = tr("Cannot open file '%1'.").arg(item.Src);
+      return Failed;
+    }
+    source = text.fileName();
+    size = QFileInfo(source).size();
+    FProgress.Total += size - item.Size;
+    FProgress.FileSize = size;
+  }
+  const QString tmpName = size > FParams.resumeThreshold() ? item.Dst + ".filepart" : item.Dst;
+  const quint32 mode = FParams.PreserveRights ? FParams.Rights : 0644;
+  const auto r = FB->upload(source, tmpName, size, mode, FParams.PreserveTime ? item.MTime : 0, [this](qint64 delta) {
     FProgress.FileDone += delta;
     FProgress.Done += delta;
     reportProgress();
-    return !canceled();
+    return throttle(delta) && !canceled();
   });
   if (r != RemoteBackend::IoOk)
   {
@@ -325,8 +489,7 @@ RemoteWorker::Result RemoteWorker::uploadFile(const PlanItem & item, QString & e
       return Failed;
     }
   }
-  FB->setModificationTime(item.Dst, item.MTime);   // PreserveTime = true
-  return Ok;
+  return applyTimeAndRights(item, true, error) ? Ok : Failed;
 }
 
 RemoteWorker::Result RemoteWorker::downloadFile(const PlanItem & item, QString & error)
@@ -334,24 +497,45 @@ RemoteWorker::Result RemoteWorker::downloadFile(const PlanItem & item, QString &
   QFileInfo existing(item.Dst);
   if (existing.exists())
   {
-    bool cancel = false;
-    const bool ok = confirmOverwrite(item, false, existing.size(), existing.lastModified().toSecsSinceEpoch(), cancel);
-    if (cancel) return Canceled;
-    if (!ok) return Skipped;
+    if (FParams.NewerOnly)
+    {
+      if (item.MTime <= existing.lastModified().toSecsSinceEpoch())
+        return Skipped;
+    }
+    else
+    {
+      bool cancel = false;
+      const bool ok = confirmOverwrite(item, false, existing.size(), existing.lastModified().toSecsSinceEpoch(), cancel);
+      if (cancel) return Canceled;
+      if (!ok) return Skipped;
+    }
   }
-  const QString tmpName = item.Size > g_ResumeThreshold.load() ? item.Dst + ".filepart" : item.Dst;
-  const auto r = FB->download(item.Src, tmpName, item.Size, [this](qint64 delta) {
+  const bool ascii = FParams.useAscii(baseName(item.Src));
+  const QString tmpName = item.Size > FParams.resumeThreshold() ? item.Dst + ".filepart" : item.Dst;
+  // Tryb tekstowy: najpierw surowe dane obok, potem konwersja do pliku docelowego
+  const QString rawName = ascii ? item.Dst + ".linuxscp-text" : tmpName;
+  const auto r = FB->download(item.Src, rawName, item.Size, [this](qint64 delta) {
     FProgress.FileDone += delta;
     FProgress.Done += delta;
     reportProgress();
-    return !canceled();
+    return throttle(delta) && !canceled();
   });
   if (r != RemoteBackend::IoOk)
   {
     if (r == RemoteBackend::IoFailed)
       error = errorText(tr("Cannot open file '%1'."), item.Src);
-    QFile::remove(tmpName);
+    QFile::remove(rawName);
     return r == RemoteBackend::IoCanceled ? Canceled : Failed;
+  }
+  if (ascii)
+  {
+    const bool ok = convertText(rawName, tmpName, false, FEOLType == 1, FParams.RemoveBOM, FParams.RemoveCtrlZ);
+    QFile::remove(rawName);
+    if (!ok)
+    {
+      error = tr("Cannot create file '%1'.").arg(tmpName);
+      return Failed;
+    }
   }
   if (tmpName != item.Dst)
   {
@@ -362,10 +546,7 @@ RemoteWorker::Result RemoteWorker::downloadFile(const PlanItem & item, QString &
       return Failed;
     }
   }
-  QFile done(item.Dst);
-  if (done.open(QIODevice::ReadWrite))
-    done.setFileTime(QDateTime::fromSecsSinceEpoch(item.MTime), QFileDevice::FileModificationTime);
-  return Ok;
+  return applyTimeAndRights(item, false, error) ? Ok : Failed;
 }
 
 // Jeden element planu (katalog albo plik) w danym kierunku
@@ -375,7 +556,12 @@ RemoteWorker::Result RemoteWorker::transferItem(const PlanItem & item, bool uplo
   {
     if (upload)
     {
-      if (!FB->mkdir(item.Dst, -1))
+      // Uprawnienia katalogu: ustawione prawa z X tam, gdzie jest R (AddXToDirectories)
+      quint32 dirMode = FParams.Rights;
+      if (FParams.AddXToDirectories)
+        dirMode |= (dirMode & 0444) >> 2;
+      const bool canChmod = FProtocol != fsWebDAV && FProtocol != fsS3;
+      if (!FB->mkdir(item.Dst, FParams.PreserveRights && canChmod ? int(dirMode) : -1))
       {
         RemoteStat st;
         if (!(FB->stat(item.Dst, st) && st.IsDir))
@@ -412,12 +598,15 @@ void RemoteWorker::startOperation(int id)
   FProgress = TransferProgress();
   FProgress.Id = id;
   FProgressTimer.invalidate();
+  FThrottleTimer.invalidate();
+  FThrottleBytes = 0;
 }
 
 void RemoteWorker::transfer(int id, bool upload, const QStringList & sources, const QString & targetDir, bool move,
-                            bool noConfirm)
+                            bool noConfirm, const CopyParam & params)
 {
   startOperation(id);
+  FParams = params;
   FOverwriteAll = noConfirm ? 1 : 0;   // odsyłanie edytowanego pliku nadpisuje bez pytania
   if (!FB)
   {
@@ -435,6 +624,8 @@ void RemoteWorker::transfer(int id, bool upload, const QStringList & sources, co
       return;
     }
   }
+  if (FParams.ExcludeEmptyDirectories)
+    removeEmptyDirectories(plan);
   for (const PlanItem & p : std::as_const(plan))
     if (!p.Dir)
     {
@@ -444,6 +635,7 @@ void RemoteWorker::transfer(int id, bool upload, const QStringList & sources, co
   reportProgress(true);
 
   // 2. Przesyłanie
+  QSet<QString> notMoved;   // pominięte przez użytkownika albo "tylko nowsze" – oryginał zostaje
   QStringList & skipped = FSkipped;
   for (const PlanItem & item : std::as_const(plan))
   {
@@ -477,13 +669,15 @@ void RemoteWorker::transfer(int id, bool upload, const QStringList & sources, co
         }
         skipped << item.Src;                 // Skip
       }
+      else if (r == Skipped)
+        notMoved.insert(item.Src);
       break;
     }
     if (!item.Dir)
     {
       ++FProgress.FilesDone;
       // Move ("Upload and Delete" / "Download and Delete"): usuń oryginał po udanym przesłaniu
-      if (move && !skipped.contains(item.Src))
+      if (move && !skipped.contains(item.Src) && !notMoved.contains(item.Src))
       {
         const bool deleted = upload ? QFile::remove(item.Src) : FB->unlink(item.Src);
         if (!deleted)
@@ -491,6 +685,7 @@ void RemoteWorker::transfer(int id, bool upload, const QStringList & sources, co
       }
     }
   }
+  preserveDirectoryTimes(plan, upload);
   if (move)
   {
     // Katalogi źródłowe od najgłębszych; tylko te, z których wszystko się przeniosło
@@ -502,6 +697,9 @@ void RemoteWorker::transfer(int id, bool upload, const QStringList & sources, co
       bool clean = true;
       for (const QString & sk : std::as_const(skipped))
         if (sk == d.Src || sk.startsWith(d.Src + '/'))
+          clean = false;
+      for (const QString & sk : std::as_const(notMoved))
+        if (sk.startsWith(d.Src + '/'))
           clean = false;
       if (!clean)
         continue;
@@ -689,9 +887,14 @@ void RemoteWorker::syncCollect(int id, const SyncParams & params, const QString 
   emit syncCollected(id, items, ok ? QString() : error, !ok && canceled());
 }
 
-void RemoteWorker::syncExecute(int id, const QVector<SyncItem> & items, bool timestamp)
+void RemoteWorker::syncExecute(int id, const QVector<SyncItem> & items, bool timestamp, const CopyParam & params)
 {
   startOperation(id);
+  // Synchronizacja sama wybiera pliki – maska i "tylko nowsze" już zastosowane przy porównaniu
+  FParams = params;
+  FParams.IncludeFileMask.clear();
+  FParams.NewerOnly = false;
+  FParams.ExcludeHiddenFiles = false;
   FOverwriteAll = 1;   // synchronizacja nadpisuje bez pytania (spNoConfirmation)
 
   // Plan przesyłania (katalogi rozwinięte) z kierunkiem dla każdej pozycji
@@ -821,6 +1024,7 @@ RemoteFileSystem::RemoteFileSystem(QWidget * dialogParent, QObject * parent)
   qRegisterMetaType<TransferProgress>();
   qRegisterMetaType<SyncParams>();
   qRegisterMetaType<SyncItem>();
+  qRegisterMetaType<CopyParam>();
   qRegisterMetaType<QVector<SyncItem>>();
   FWorker->moveToThread(FThread);
   connect(FThread, &QThread::finished, FWorker, &QObject::deleteLater);
@@ -862,12 +1066,12 @@ void RemoteFileSystem::close()
 }
 
 int RemoteFileSystem::transfer(bool upload, const QStringList & sources, const QString & targetDir, bool move,
-                               bool noConfirm)
+                               bool noConfirm, const CopyParam & params)
 {
   const int id = FNextTransferId++;
   QMetaObject::invokeMethod(FWorker, "transfer", Qt::QueuedConnection, Q_ARG(int, id), Q_ARG(bool, upload),
                             Q_ARG(QStringList, sources), Q_ARG(QString, targetDir), Q_ARG(bool, move),
-                            Q_ARG(bool, noConfirm));
+                            Q_ARG(bool, noConfirm), Q_ARG(CopyParam, params));
   return id;
 }
 
@@ -919,11 +1123,11 @@ int RemoteFileSystem::synchronizeCollect(const SyncParams & params, const QStrin
   return id;
 }
 
-int RemoteFileSystem::synchronizeExecute(const QVector<SyncItem> & items, bool timestamp)
+int RemoteFileSystem::synchronizeExecute(const QVector<SyncItem> & items, bool timestamp, const CopyParam & params)
 {
   const int id = FNextTransferId++;
   QMetaObject::invokeMethod(FWorker, "syncExecute", Qt::QueuedConnection, Q_ARG(int, id),
-                            Q_ARG(QVector<SyncItem>, items), Q_ARG(bool, timestamp));
+                            Q_ARG(QVector<SyncItem>, items), Q_ARG(bool, timestamp), Q_ARG(CopyParam, params));
   return id;
 }
 

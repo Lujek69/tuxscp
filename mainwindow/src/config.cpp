@@ -138,7 +138,7 @@ namespace {
 const QString Interface = "Configuration\\Interface";
 const QString Editor = "Configuration\\Interface\\Editor";
 const QString QueueView = "Configuration\\Interface\\QueueView";
-const QString CopyParam = "Configuration\\Interface\\CopyParam";
+const QString CopyParamSec = "Configuration\\Interface\\CopyParam";
 
 // WinSCP zapisuje bool jako 0/1
 bool b(const IniFile & ini, const QString & sec, const QString & key, bool def)
@@ -182,8 +182,27 @@ void Configuration::load()
   EditorWarnLargeFile = b(ini, Editor, "WarnOrLargeFileSize", true);
   EditorLargeFileSize = n(ini, Editor, "LargeFileSize", 10 * 1024);
   QueueViewShow = n(ini, QueueView, "Show", 1);
-  ResumeSupport = n(ini, CopyParam, "ResumeSupport", 1);
-  ResumeThreshold = ini.value(CopyParam, "ResumeThreshold", "102400").toLongLong();
+  DefaultCopyParam = CopyParam();
+  DefaultCopyParam.load(ini, CopyParamSec);
+  CopyParamCurrent = ini.value(Interface, "CopyParamCurrent");
+  const int presets = n(ini, CopyParamSec, "CopyParamList", -1);
+  CopyParamListDefaults = presets < 0;
+  CopyParamList.clear();
+  if (CopyParamListDefaults)
+    CopyParamList = CopyParams::defaultPresets(DefaultCopyParam);
+  for (int i = 0; i < presets; ++i)
+  {
+    const QString sec = CopyParamSec + "\\" + QString::number(i);
+    CopyParamPreset p;
+    p.Name = ini.value(sec, "Name", QString::number(i));
+    p.Params.load(ini, sec);
+    p.HasRule = b(ini, sec, "HasRule", false);
+    p.RuleHostName = ini.value(sec, "HostName");
+    p.RuleUserName = ini.value(sec, "UserName");
+    p.RuleRemoteDirectory = ini.value(sec, "RemoteDirectory");
+    p.RuleLocalDirectory = ini.value(sec, "LocalDirectory");
+    CopyParamList << p;
+  }
   g_ResumeThreshold = resumeThresholdBytes();
   UseMasterPassword = b(ini, "Configuration\\Security", "UseMasterPassword", false);
   MasterPasswordVerifier = ini.value("Configuration\\Security", "MasterPasswordVerifier");
@@ -221,8 +240,30 @@ bool Configuration::save()
   sb(Editor, "WarnOrLargeFileSize", EditorWarnLargeFile);
   sn(Editor, "LargeFileSize", EditorLargeFileSize);
   sn(QueueView, "Show", QueueViewShow);
-  sn(CopyParam, "ResumeSupport", ResumeSupport);
-  sn(CopyParam, "ResumeThreshold", ResumeThreshold);
+  DefaultCopyParam.save(ini, CopyParamSec);
+  ini.setValue(Interface, "CopyParamCurrent", CopyParamCurrent);
+  ini.removeSectionsWithPrefix(CopyParamSec + "\\");
+  if (CopyParamListDefaults)
+    sn(CopyParamSec, "CopyParamList", -1);
+  else
+  {
+    sn(CopyParamSec, "CopyParamList", CopyParamList.size());
+    for (int i = 0; i < CopyParamList.size(); ++i)
+    {
+      const CopyParamPreset & p = CopyParamList[i];
+      const QString sec = CopyParamSec + "\\" + QString::number(i);
+      ini.setValue(sec, "Name", p.Name);
+      p.Params.save(ini, sec);
+      sb(sec, "HasRule", p.HasRule);
+      if (p.HasRule)
+      {
+        ini.setValue(sec, "HostName", p.RuleHostName);
+        ini.setValue(sec, "UserName", p.RuleUserName);
+        ini.setValue(sec, "RemoteDirectory", p.RuleRemoteDirectory);
+        ini.setValue(sec, "LocalDirectory", p.RuleLocalDirectory);
+      }
+    }
+  }
   g_ResumeThreshold = resumeThresholdBytes();
   sb("Configuration\\Security", "UseMasterPassword", UseMasterPassword);
   ini.setValue("Configuration\\Security", "MasterPasswordVerifier", MasterPasswordVerifier);
@@ -233,12 +274,16 @@ bool Configuration::save()
 
 qint64 Configuration::resumeThresholdBytes() const
 {
-  switch (ResumeSupport)
-  {
-    case 0: return -1;                      // rsOn: wszystkie pliki przez .filepart
-    case 2: return std::numeric_limits<qint64>::max();   // rsOff
-    default: return ResumeThreshold;
-  }
+  return DefaultCopyParam.resumeThreshold();
+}
+
+CopyParam Configuration::currentCopyParam() const
+{
+  if (!CopyParamCurrent.isEmpty())
+    for (const CopyParamPreset & p : CopyParamList)
+      if (p.Name == CopyParamCurrent)
+        return p.Params;
+  return DefaultCopyParam;
 }
 
 QString Configuration::masterPassword(bool ask)

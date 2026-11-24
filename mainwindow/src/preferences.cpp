@@ -147,10 +147,10 @@ void PreferencesDialog::loadConfiguration()
   c<QRadioButton>("QueueViewShowButton")->setChecked(cfg.QueueViewShow == 0);
   c<QRadioButton>("QueueViewHideWhenEmptyButton")->setChecked(cfg.QueueViewShow == 1);
   c<QRadioButton>("QueueViewHideButton")->setChecked(cfg.QueueViewShow == 2);
-  c<QRadioButton>("ResumeOnButton")->setChecked(cfg.ResumeSupport == 0);
-  c<QRadioButton>("ResumeSmartButton")->setChecked(cfg.ResumeSupport == 1);
-  c<QRadioButton>("ResumeOffButton")->setChecked(cfg.ResumeSupport == 2);
-  c<QSpinBox>("ResumeThresholdEdit")->setValue(int(cfg.ResumeThreshold / 1024));
+  c<QRadioButton>("ResumeOnButton")->setChecked(cfg.DefaultCopyParam.ResumeSupport == 0);
+  c<QRadioButton>("ResumeSmartButton")->setChecked(cfg.DefaultCopyParam.ResumeSupport == 1);
+  c<QRadioButton>("ResumeOffButton")->setChecked(cfg.DefaultCopyParam.ResumeSupport == 2);
+  c<QSpinBox>("ResumeThresholdEdit")->setValue(int(cfg.DefaultCopyParam.ResumeThreshold / 1024));
   c<QCheckBox>("UseMasterPasswordCheck")->setChecked(cfg.UseMasterPassword);
 
   // Stan, który w tym porcie jest stały – pokazany jak w WinSCP, ale wyłączony
@@ -194,9 +194,9 @@ void PreferencesDialog::saveConfiguration()
   cfg.EditorFontSize = FEditorFontSize;
   cfg.QueueViewShow = c<QRadioButton>("QueueViewShowButton")->isChecked() ? 0
                     : c<QRadioButton>("QueueViewHideButton")->isChecked() ? 2 : 1;
-  cfg.ResumeSupport = c<QRadioButton>("ResumeOnButton")->isChecked() ? 0
+  cfg.DefaultCopyParam.ResumeSupport = c<QRadioButton>("ResumeOnButton")->isChecked() ? 0
                     : c<QRadioButton>("ResumeOffButton")->isChecked() ? 2 : 1;
-  cfg.ResumeThreshold = qint64(c<QSpinBox>("ResumeThresholdEdit")->value()) * 1024;
+  cfg.DefaultCopyParam.ResumeThreshold = qint64(c<QSpinBox>("ResumeThresholdEdit")->value()) * 1024;
   if (auto * lang = c<QTreeWidget>("LanguagesView")->currentItem())
     cfg.LocaleSafe = lang->data(0, Qt::UserRole).toInt();   // "Changes will apply on the next start."
   cfg.save();

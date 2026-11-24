@@ -425,6 +425,17 @@ void MainWindow::showLogin()
 }
 
 // Odpowiednik okna TAuthenticateForm: log postępu łączenia + przycisk Abort
+// Edycja (F4): bieżące ustawienia transferu bez maski, "tylko nowszych" i pomijania ukrytych –
+// edytowany plik jest zawsze przesyłany (jak cpaNoIncludeMask/cpaNoNewerOnly w WinSCP)
+CopyParam MainWindow::editCopyParam()
+{
+  CopyParam p = config().currentCopyParam();
+  p.IncludeFileMask.clear();
+  p.NewerOnly = false;
+  p.ExcludeHiddenFiles = false;
+  return p;
+}
+
 void MainWindow::openSession(const SessionData & data)
 {
   if (data.HostName.isEmpty())
@@ -900,7 +911,7 @@ void MainWindow::editRemote(const QString & remotePath, const QString & editor, 
     if (f.open(QIODevice::WriteOnly))
       f.close();
   }
-  else if (!runModal(FQueue->add(false, {remotePath}, dir)))
+  else if (const CopyParam params = editCopyParam(); !runModal(FQueue->add(false, {remotePath}, dir, false, false, &params)))
     return;
 
   if (!editor.isEmpty())
@@ -938,7 +949,8 @@ void MainWindow::uploadEdited(const QString & localFile, const QString & remoteD
                           tr("Cannot upload file '%1': the session was closed.").arg(QFileInfo(localFile).fileName()));
     return;
   }
-  const int id = FQueue->add(true, {localFile}, remoteDir, false, true);
+  const CopyParam params = editCopyParam();
+  const int id = FQueue->add(true, {localFile}, remoteDir, false, true, &params);
   QPointer<EditorWindow> ed(editor);
   if (ed)
     ed->setUploading(true);

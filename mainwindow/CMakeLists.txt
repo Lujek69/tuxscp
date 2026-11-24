@@ -68,7 +68,7 @@ qt_add_executable(linuxscp
   src/copydialog.cpp src/copydialog.h
   src/opdialogs.cpp src/opdialogs.h
   src/editor.cpp src/editor.h
-  src/config.cpp src/config.h
+  src/config.cpp src/config.h src/copyparam.cpp src/copyparam.h src/filemasks.cpp src/filemasks.h
   src/dfmform.cpp src/dfmform.h
   src/preferences.cpp src/preferences.h
   src/translator.cpp src/translator.h
@@ -93,7 +93,7 @@ endif()
 qt_add_executable(transfer_test
   tests/transfer_test.cpp
   src/transferqueue.cpp src/remotefilesystem.cpp src/sshconnection.cpp src/ppkkey.cpp src/netconnect.cpp src/sftpbackend.cpp src/scpbackend.cpp src/ftpbackend.cpp src/httpsession.cpp src/tlscert.cpp src/webdavbackend.cpp src/s3backend.cpp src/filesystem.cpp src/dirmodel.cpp src/sessiondata.cpp src/passwords.cpp
-  src/config.cpp src/translator.cpp src/sync.cpp)
+  src/config.cpp src/copyparam.cpp src/filemasks.cpp src/translator.cpp src/sync.cpp)
 target_include_directories(transfer_test PRIVATE src)
 target_link_libraries(transfer_test PRIVATE Qt6::Widgets PkgConfig::LIBSSH PkgConfig::OPENSSL)
 if(LIBCURL_FOUND)
@@ -102,16 +102,16 @@ if(LIBCURL_FOUND)
 endif()
 
 # Test konfiguracji (bez serwera): XDG_CONFIG_HOME=<tmp> ./config_test
-qt_add_executable(config_test tests/config_test.cpp src/config.cpp src/sessiondata.cpp src/passwords.cpp)
+qt_add_executable(config_test tests/config_test.cpp src/config.cpp src/copyparam.cpp src/filemasks.cpp src/sessiondata.cpp src/passwords.cpp)
 target_include_directories(config_test PRIVATE src)
 target_link_libraries(config_test PRIVATE Qt6::Core PkgConfig::OPENSSL)
 
 # Klucze PuTTY (.ppk) – logowanie na serwer testowy (klucze z puttygen, zob. README)
-qt_add_executable(ppk_test tests/ppk_test.cpp src/ppkkey.cpp src/netconnect.cpp src/sshconnection.cpp src/sessiondata.cpp src/passwords.cpp src/config.cpp)
+qt_add_executable(ppk_test tests/ppk_test.cpp src/ppkkey.cpp src/netconnect.cpp src/sshconnection.cpp src/sessiondata.cpp src/passwords.cpp src/config.cpp src/copyparam.cpp src/filemasks.cpp)
 target_include_directories(ppk_test PRIVATE src)
 target_link_libraries(ppk_test PRIVATE Qt6::Core PkgConfig::LIBSSH PkgConfig::OPENSSL)
 
 # Import stron (bez serwera): ./import_test ../tests/import
-qt_add_executable(import_test tests/import_test.cpp src/importsessions.cpp src/sessiondata.cpp src/passwords.cpp src/config.cpp src/dfmform.cpp src/translator.cpp)
+qt_add_executable(import_test tests/import_test.cpp src/importsessions.cpp src/sessiondata.cpp src/passwords.cpp src/config.cpp src/copyparam.cpp src/filemasks.cpp src/dfmform.cpp src/translator.cpp)
 target_include_directories(import_test PRIVATE src)
 target_link_libraries(import_test PRIVATE Qt6::Widgets PkgConfig::OPENSSL)

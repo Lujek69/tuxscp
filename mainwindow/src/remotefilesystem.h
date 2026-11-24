@@ -5,6 +5,7 @@
 #pragma once
 
 #include "backend.h"
+#include "copyparam.h"
 #include "filesystem.h"
 #include "sessiondata.h"
 #include "sync.h"
@@ -52,11 +53,11 @@ public:
 
   // Przesyłanie (upload = lokalne -> zdalne). Zwraca identyfikator; postęp i wynik sygnałami.
   int transfer(bool upload, const QStringList & sources, const QString & targetDir, bool move = false,
-               bool noConfirm = false);
+               bool noConfirm = false, const CopyParam & params = CopyParam());
   void cancelTransfer(int id);   // także anulowanie porównania (synchronizeCollect)
   // Synchronizacja: porównanie (wynik sygnałem syncCollected) i wykonanie (jak transfer)
   int synchronizeCollect(const SyncParams & params, const QString & localDir, const QString & remoteDir);
-  int synchronizeExecute(const QVector<SyncItem> & items, bool timestamp);
+  int synchronizeExecute(const QVector<SyncItem> & items, bool timestamp, const CopyParam & params = CopyParam());
 
   // Pytania do użytkownika, wywoływane z wątku roboczego (BlockingQueuedConnection)
   Q_INVOKABLE int askHostKey(const QString & host, const QString & keyType, const QString & fingerprint,
