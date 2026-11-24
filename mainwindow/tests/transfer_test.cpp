@@ -709,6 +709,52 @@ int main(int argc, char ** argv)
     config().QueueKeepDoneItemsFor = 15;
   }
 
+  std::printf("11. Automatyczne ponowne połączenie w trakcie przesyłania\n");
+  if (s.Protocol == fsSFTP || s.Protocol == fsSFTPonly || s.Protocol == fsSCPonly)
+  {
+    QTemporaryDir ld;
+    const QByteArray data(3 * 1024 * 1024, 'r');
+    {
+      QFile f(ld.path() + "/wznowienie.bin");
+      if (f.open(QIODevice::WriteOnly)) f.write(data);
+    }
+    config().SessionReopenAuto = 2000;
+    config().SessionReopenTimeout = 30000;
+    RemoteFileSystem fs(nullptr);
+    QEventLoop open;
+    QObject::connect(&fs, &RemoteFileSystem::opened, &open, &QEventLoop::quit);
+    fs.open(s);
+    open.exec();
+    CopyParam slow;
+    slow.CPSLimit = 300 * 1024;   // ok. 10 s
+    QEventLoop l;
+    QString error;
+    bool canceled = false;
+    int reconnects = 0;
+    QObject::connect(&fs, &RemoteFileSystem::progress, &l, [&](const QString &) { ++reconnects; });
+    const int id = fs.transfer(true, {ld.path() + "/wznowienie.bin"}, remoteUpload, false, true, slow);
+    QObject::connect(&fs, &RemoteFileSystem::transferFinished, &l, [&](int i, const QString & e, bool c) {
+      if (i == id) { error = e; canceled = c; l.quit(); } });
+    // Po 3 s zerwanie wszystkich połączeń SSH użytkownika testowego na serwerze
+    QTimer::singleShot(3000, [&] {
+      QProcess::execute("ssh", {"-i", s.PublicKeyFile, "-o", "BatchMode=yes", sshHost.section('@', 0, 0).isEmpty() ? sshHost : sshHost,
+                                "pkill -KILL -u " + s.UserName + " -f 'sshd(-session)?: " + s.UserName + "' || true"});
+    });
+    QTimer::singleShot(90000, &l, &QEventLoop::quit);
+    l.exec();
+    if (!error.isEmpty()) std::printf("    %s\n", qPrintable(error.section('\n', 0, 0)));
+    const QString sum = QString::fromUtf8(QCryptographicHash::hash(data, QCryptographicHash::Sha256).toHex());
+    QProcess pr;
+    pr.start("ssh", {"-i", s.PublicKeyFile, "-o", "BatchMode=yes", sshHost, "sha256sum " + srv(remoteUpload) + "/wznowienie.bin"});
+    pr.waitForFinished(30000);
+    CHECK(error.isEmpty() && !canceled && reconnects > 0 && QString::fromUtf8(pr.readAllStandardOutput()).startsWith(sum),
+          QString("transfer dokończony po zerwaniu połączenia (SessionReopenAuto, prób: %1)").arg(reconnects));
+    config().SessionReopenAuto = 5000;
+    config().SessionReopenTimeout = 0;
+  }
+  else
+    std::printf("  (tylko SSH – pominięte)\n");
+
   std::printf("9. Polecenia (konsola i polecenia własne)\n");
   {
     RemoteFileSystem fs(nullptr);

@@ -98,6 +98,17 @@ public:
   bool CopyParamAutoSelectNotice = true;
   // Preferencje > W tle (GUIConfiguration: QueueTransfersLimit, QueueKeepDoneItems[For]; CopyParam: Queue, QueueNoConfirmation)
   int QueueTransfersLimit = 2;
+  // Preferencje > Wytrwałość ([Configuration\Interface], ms): SessionReopenAuto (0 = wył.),
+  // SessionReopenTimeout (0 = bez limitu), SessionReopenAutoStall; SessionReopenAutoIdle[On], …Inactive
+  // Preferencje > Sieć: FTP w trybie aktywnym
+  QString ExternalIpAddress;        // pusty = adres z systemu
+  int LocalPortNumberMin = 0, LocalPortNumberMax = 0;
+  int SessionReopenAuto = 5000;
+  int SessionReopenTimeout = 0;
+  int SessionReopenAutoStall = 60000;
+  int SessionReopenAutoIdle = 9000;
+  bool SessionReopenAutoIdleOn = true;
+  bool SessionReopenAutoInactive = false;
   bool QueueKeepDoneItems = true;
   int QueueKeepDoneItemsFor = 15;   // sekundy, -1 = zawsze
   bool QueueByDefault = false;      // "Przesyłaj domyślnie w tle"

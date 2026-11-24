@@ -127,6 +127,9 @@ private:
 
   RemoteFileSystem * FUi;
   std::unique_ptr<RemoteBackend> FB;
+  SessionData FData;                    // do ponownego połączenia (SessionReopenAuto)
+  RemoteBackend::Callbacks FCallbacks;
+  bool reconnect();
   int FTransferId = 0;
   int FOverwriteAll = 0;   // 0 pytaj, 1 nadpisuj wszystko, 2 pomijaj wszystko
   bool FSkipAllErrors = false;
@@ -174,6 +177,8 @@ void RemoteWorker::open(const SessionData & d)
                               echo);
     return answer;
   };
+  FData = d;
+  FCallbacks = cb;
   QString error;
   if (!FB->open(d, cb, error))
   {
@@ -208,6 +213,41 @@ void RemoteWorker::list(const QString & path)
     return;
   }
   emit listed(path, out);
+}
+
+// TTerminal::Reopen przy SessionReopenAuto: zerwane połączenie w trakcie przesyłania jest
+// odnawiane po SessionReopenAuto ms, próby przez SessionReopenTimeout ms (0 = bez limitu)
+bool RemoteWorker::reconnect()
+{
+  const int delay = config().SessionReopenAuto;
+  if (delay <= 0 || FData.HostName.isEmpty())
+    return false;
+  const int timeout = config().SessionReopenTimeout;
+  QElapsedTimer total;
+  total.start();
+  for (int attempt = 1;; ++attempt)
+  {
+    Log::message(QString("Connection was lost, reconnecting in %1 s (attempt %2).").arg(delay / 1000).arg(attempt));
+    emit progress(tr("Connection has been lost, reconnecting..."));
+    for (int waited = 0; waited < delay; waited += 100)
+    {
+      if (canceled())
+        return false;
+      QThread::msleep(100);
+    }
+    doClose();
+    FB = RemoteBackend::create(FData.Protocol);
+    QString error;
+    if (FB && FB->open(FData, FCallbacks, error))
+    {
+      Log::message("Reconnected.");
+      FB->beginOperation();
+      return true;
+    }
+    Log::message(QString("Reconnect failed: %1").arg(error));
+    if (timeout > 0 && total.elapsed() >= timeout)
+      return false;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -758,6 +798,8 @@ void RemoteWorker::transfer(int id, bool upload, const QStringList & sources, co
       {
         if (!connected())
         {
+          if (reconnect())
+            continue;   // ten sam element jeszcze raz (wznowienie przez .filepart, gdzie możliwe)
           if (FB) FB->endOperation();
           emit transferFinished(id, tr("Connection has been unexpectedly closed."), false);
           return;
@@ -1258,6 +1300,8 @@ void RemoteWorker::syncExecute(int id, const QVector<SyncItem> & items, bool tim
         {
           if (!connected())
           {
+            if (reconnect())
+              continue;
             if (FB) FB->endOperation();
             emit transferFinished(id, tr("Connection has been unexpectedly closed."), false);
             return;

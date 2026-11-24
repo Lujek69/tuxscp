@@ -67,6 +67,10 @@ PreferencesDialog::PreferencesDialog(QWidget * parent, const QString & startShee
     "EditCopyParamButton", "DuplicateCopyParamButton",
     "CustomCommandsView", "AddCommandButton", "RemoveCommandButton", "UpCommandButton", "DownCommandButton",
     "EditCommandButton",
+    "SessionReopenAutoCheck", "SessionReopenAutoEdit", "SessionReopenTimeoutEdit", "SessionReopenAutoIdleCheck",
+    "SessionReopenAutoIdleEdit", "SessionReopenAutoInactiveCheck",
+    "RetrieveExternalIpAddressButton", "CustomExternalIpAddressButton", "CustomExternalIpAddressEdit",
+    "LocalPortNumberCheck", "LocalPortNumberMinEdit", "LocalPortNumberMaxEdit",
     "QueueTransferLimitEdit", "QueueKeepDoneItemsForCombo", "QueueCheck", "QueueNoConfirmationCheck",
     "EditorListView3", "AddEditorButton", "EditEditorButton", "UpEditorButton", "DownEditorButton", "RemoveEditorButton",
   };
@@ -284,6 +288,28 @@ void PreferencesDialog::loadConfiguration()
     c<QComboBox>("QueueKeepDoneItemsForCombo")->setCurrentIndex(index);
   }
   c<QCheckBox>("QueueCheck")->setChecked(cfg.QueueByDefault);
+  // Sieć: FTP aktywny
+  (cfg.ExternalIpAddress.isEmpty() ? c<QRadioButton>("RetrieveExternalIpAddressButton")
+                                   : c<QRadioButton>("CustomExternalIpAddressButton"))->setChecked(true);
+  c<QLineEdit>("CustomExternalIpAddressEdit")->setText(cfg.ExternalIpAddress);
+  c<QCheckBox>("LocalPortNumberCheck")->setChecked(cfg.LocalPortNumberMin > 0);
+  for (const char * n : {"LocalPortNumberMinEdit", "LocalPortNumberMaxEdit"})
+    c<QSpinBox>(n)->setRange(1024, 65535);
+  c<QSpinBox>("LocalPortNumberMinEdit")->setValue(cfg.LocalPortNumberMin > 0 ? cfg.LocalPortNumberMin : 1024);
+  c<QSpinBox>("LocalPortNumberMaxEdit")->setValue(cfg.LocalPortNumberMax > 0 ? cfg.LocalPortNumberMax : 65535);
+  for (const char * n : {"CustomExternalIpAddressButton", "LocalPortNumberCheck"})
+    connect(c<QAbstractButton>(n), &QAbstractButton::toggled, this, &PreferencesDialog::updateControls, Qt::UniqueConnection);
+  // Wytrwałość (TPreferencesDialog::LoadConfiguration: wartości w sekundach)
+  c<QCheckBox>("SessionReopenAutoCheck")->setChecked(cfg.SessionReopenAuto > 0);
+  c<QSpinBox>("SessionReopenAutoEdit")->setValue(cfg.SessionReopenAuto > 0 ? cfg.SessionReopenAuto / 1000 : 5);
+  c<QCheckBox>("SessionReopenAutoIdleCheck")->setChecked(cfg.SessionReopenAutoIdleOn && cfg.SessionReopenAutoIdle > 0);
+  c<QCheckBox>("SessionReopenAutoInactiveCheck")->setChecked(cfg.SessionReopenAutoInactive);
+  c<QSpinBox>("SessionReopenAutoIdleEdit")->setValue((cfg.SessionReopenAutoIdle > 0 ? cfg.SessionReopenAutoIdle : 9000) / 1000);
+  c<QSpinBox>("SessionReopenAutoStallEdit")->setValue(cfg.SessionReopenAutoStall > 0 ? cfg.SessionReopenAutoStall / 1000 : 60);
+  c<QSpinBox>("SessionReopenTimeoutEdit")->setSpecialValueText(tr("Unlimited"));   // PREFERENCES_RECONNECT_TIMEOUT_UNLIMITED
+  c<QSpinBox>("SessionReopenTimeoutEdit")->setValue(cfg.SessionReopenTimeout / 1000);
+  for (const char * n : {"SessionReopenAutoCheck", "SessionReopenAutoIdleCheck", "SessionReopenAutoInactiveCheck"})
+    connect(c<QCheckBox>(n), &QCheckBox::toggled, this, &PreferencesDialog::updateControls, Qt::UniqueConnection);
   c<QCheckBox>("QueueNoConfirmationCheck")->setChecked(cfg.QueueNoConfirmation);
   c<QRadioButton>("QueueViewShowButton")->setChecked(cfg.QueueViewShow == 0);
   c<QRadioButton>("QueueViewHideWhenEmptyButton")->setChecked(cfg.QueueViewShow == 1);
@@ -339,6 +365,16 @@ void PreferencesDialog::loadConfiguration()
 
 void PreferencesDialog::saveConfiguration()
 {
+  config().ExternalIpAddress = c<QRadioButton>("CustomExternalIpAddressButton")->isChecked()
+                                 ? c<QLineEdit>("CustomExternalIpAddressEdit")->text().trimmed() : QString();
+  const bool ports = c<QCheckBox>("LocalPortNumberCheck")->isChecked();
+  config().LocalPortNumberMin = ports ? c<QSpinBox>("LocalPortNumberMinEdit")->value() : 0;
+  config().LocalPortNumberMax = ports ? c<QSpinBox>("LocalPortNumberMaxEdit")->value() : 0;
+  config().SessionReopenAuto = c<QCheckBox>("SessionReopenAutoCheck")->isChecked() ? c<QSpinBox>("SessionReopenAutoEdit")->value() * 1000 : 0;
+  config().SessionReopenAutoIdleOn = c<QCheckBox>("SessionReopenAutoIdleCheck")->isChecked();
+  config().SessionReopenAutoInactive = c<QCheckBox>("SessionReopenAutoInactiveCheck")->isChecked();
+  config().SessionReopenAutoIdle = c<QSpinBox>("SessionReopenAutoIdleEdit")->value() * 1000;
+  config().SessionReopenTimeout = c<QSpinBox>("SessionReopenTimeoutEdit")->value() * 1000;
   {
     static const int keep[] = {0, 15, 60, 900, 3600, -1};
     const int k = keep[qBound(0, c<QComboBox>("QueueKeepDoneItemsForCombo")->currentIndex(), 5)];
@@ -447,6 +483,18 @@ void PreferencesDialog::disableUnsupported()
 
 void PreferencesDialog::updateControls()
 {
+  c<QWidget>("CustomExternalIpAddressEdit")->setEnabled(c<QRadioButton>("CustomExternalIpAddressButton")->isChecked());
+  for (const char * n : {"LocalPortNumberMinEdit", "LocalPortNumberMaxEdit", "LocalPortNumberRangeLabel"})
+    c<QWidget>(n)->setEnabled(c<QCheckBox>("LocalPortNumberCheck")->isChecked());
+  {
+    // Wytrwałość (TPreferencesDialog::UpdateControls)
+    const bool reopen = c<QCheckBox>("SessionReopenAutoCheck")->isChecked();
+    for (const char * n : {"SessionReopenAutoEdit", "SessionReopenAutoLabel", "SessionReopenAutoSecLabel"})
+      c<QWidget>(n)->setEnabled(reopen);
+    const bool idle = c<QCheckBox>("SessionReopenAutoIdleCheck")->isChecked() || c<QCheckBox>("SessionReopenAutoInactiveCheck")->isChecked();
+    for (const char * n : {"SessionReopenAutoIdleEdit", "SessionReopenAutoIdleLabel", "SessionReopenAutoIdleSecLabel"})
+      c<QWidget>(n)->setEnabled(idle);
+  }
   {
     // Strona Edytory
     auto * view = c<QTreeWidget>("EditorListView3");

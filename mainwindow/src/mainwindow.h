@@ -102,6 +102,7 @@ private:
     RemoteFileSystem * Fs = nullptr;
     TransferQueue * Queue = nullptr;
     SessionData Data;
+    SessionData Session;   // z odszyfrowanymi hasłami – do ponownego połączenia
     int Protocol = 0;
     QDateTime Start;
     QString LocalPath, RemotePath;
@@ -110,6 +111,8 @@ private:
   SessionTab * FCurrent = nullptr;
   void switchToSession(SessionTab * s);
   void closeSessionTab(SessionTab * s);
+  void onConnectionLost(SessionTab * s, const QString & message);
+  void reconnectTab(SessionTab * s);
   void rebuildTabs();
   void applySessionLook();   // karta, kolory, pasek stanu dla bieżącej sesji (albo trybu lokalnego)
   QHash<QString, QPointer<TransferQueue>> FEditQueues;

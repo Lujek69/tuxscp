@@ -3,6 +3,7 @@
 // Listowanie: MLSD, a gdy serwer go nie zna – LIST w formacie Unix (czas z dokładnością do minuty
 // lub dnia, jak w WinSCP). Polecenia (MKD, DELE, RNFR/RNTO, SITE CHMOD, MFMT) przez CURLOPT_QUOTE.
 #include "backend.h"
+#include "config.h"
 #include "filesystem.h"
 #include "tlscert.h"
 #include "httpsession.h"
@@ -348,7 +349,18 @@ private:
     curl_easy_setopt(FCurl, CURLOPT_PASSWORD, FPass.constData());
     curlApplySession(FCurl, FData, FTls, true);
     if (!FData.optionBool("FtpPasvMode", true))
-      curl_easy_setopt(FCurl, CURLOPT_FTPPORT, "-");   // tryb aktywny (PORT/EPRT)
+    {
+      // Tryb aktywny (PORT/EPRT): adres zewnętrzny i zakres portów z Preferencje > Sieć
+      // (CURLOPT_FTPPORT: "adres[:port-port]", "-" = adres domyślny)
+      // ("-" nie łączy się z zakresem portów – wtedy sam zakres, adres domyślny)
+      QString port = config().ExternalIpAddress.trimmed();
+      if (config().LocalPortNumberMin > 0 && config().LocalPortNumberMax >= config().LocalPortNumberMin)
+        port += QString(":%1-%2").arg(config().LocalPortNumberMin).arg(config().LocalPortNumberMax);
+      if (port.isEmpty())
+        port = "-";
+      FFtpPort = port.toUtf8();
+      curl_easy_setopt(FCurl, CURLOPT_FTPPORT, FFtpPort.constData());
+    }
     if (const QString account = FData.option("FtpAccount"); !account.isEmpty())
       curl_easy_setopt(FCurl, CURLOPT_FTP_ACCOUNT, account.toUtf8().constData());
     curl_easy_setopt(FCurl, CURLOPT_FTP_FILEMETHOD, long(CURLFTPMETHOD_SINGLECWD));
@@ -692,7 +704,7 @@ private:
   SessionData FData;
   QString FBase, FHome, FError, FLastResponse;
   QStringList FResponses;
-  QByteArray FUrl, FUser, FPass, FCustom, FPinned;
+  QByteArray FUrl, FUser, FPass, FCustom, FPinned, FFtpPort;
   bool FTls = false, FImplicit = false, FInsecure = false, FConnected = false;
   int FMlsd = -1;   // -1 nieznane, 0 brak, 1 obsługiwane
   int FMfmt = -1;   // jak wyżej, dla MFMT

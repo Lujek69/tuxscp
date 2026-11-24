@@ -1055,18 +1055,14 @@ void MainWindow::openSession(const SessionData & data)
     auto * tab = new SessionTab;
     tab->Fs = fs;
     tab->Data = data;
+    tab->Session = session;
     tab->Protocol = data.Protocol;
     tab->Start = QDateTime::currentDateTime();
     tab->RemotePath = data.RemoteDirectory.isEmpty() ? home : data.RemoteDirectory;
     tab->LocalPath = data.LocalDirectory.isEmpty() ? FLocal->model()->path() : data.LocalDirectory;
     tab->Queue = new TransferQueue(this, session, this);   // z odszyfrowanymi hasłami
     tab->Queue->setLog(sessionLog, "[Background 1] ");
-    connect(fs, &RemoteFileSystem::connectionLost, this, [this, tab](const QString & msg) {
-      if (!FSessions.contains(tab))
-        return;
-      QMessageBox::critical(this, tr("Error"), msg);
-      closeSessionTab(tab);
-    });
+    connect(fs, &RemoteFileSystem::connectionLost, this, [this, tab](const QString & msg) { onConnectionLost(tab, msg); });
     connect(tab->Queue, &TransferQueue::changed, this, [this, tab] {
       if (FCurrent == tab) rebuildQueueView();
     });
@@ -1197,6 +1193,89 @@ void MainWindow::applySessionLook()
   FSessionTimer->start();
   const qint64 secs = FSessionStart.secsTo(QDateTime::currentDateTime());
   FTimeLabel->setText(QString("%1:%2:%3").arg(secs / 3600).arg(secs / 60 % 60, 2, 10, QChar('0')).arg(secs % 60, 2, 10, QChar('0')));
+}
+
+// Zerwane połączenie bezczynnej sesji (TTerminalManager: SessionReopenAutoIdle): okno z odliczaniem
+// "Wznów połączenie (9 s)"; nieaktywna karta wznawia się bez pytania przy SessionReopenAutoInactive
+void MainWindow::onConnectionLost(SessionTab * s, const QString & message)
+{
+  if (!FSessions.contains(s))
+    return;
+  const bool current = s == FCurrent;
+  if (!current && config().SessionReopenAutoInactive)
+  {
+    QTimer::singleShot(qMax(1000, 2 * config().SessionReopenAutoIdle), this, [this, s] {
+      if (FSessions.contains(s)) reconnectTab(s);
+    });
+    return;
+  }
+  if (!current)
+    switchToSession(s);
+  QMessageBox box(QMessageBox::Critical, tr("Error"), message, QMessageBox::NoButton, this);
+  QPushButton * reconnect = box.addButton(tr("&Reconnect"), QMessageBox::AcceptRole);
+  box.addButton(QMessageBox::Cancel);
+  box.setDefaultButton(reconnect);
+  const QString caption = reconnect->text();
+  int left = config().SessionReopenAutoIdleOn ? config().SessionReopenAutoIdle / 1000 : 0;
+  QTimer countdown;
+  if (left > 0)
+  {
+    reconnect->setText(QString("%1 (%2 s)").arg(caption).arg(left));   // TIMEOUT_BUTTON
+    connect(&countdown, &QTimer::timeout, &box, [&] {
+      if (--left <= 0)
+        reconnect->click();
+      else
+        reconnect->setText(QString("%1 (%2 s)").arg(caption).arg(left));
+    });
+    countdown.start(1000);
+  }
+  box.exec();
+  if (!FSessions.contains(s))
+    return;
+  if (box.clickedButton() == reconnect)
+    reconnectTab(s);
+  else
+    closeSessionTab(s);
+}
+
+// Nowe połączenie tej samej strony w tej samej karcie; panele zostają w swoich katalogach
+void MainWindow::reconnectTab(SessionTab * s)
+{
+  auto * fs = new RemoteFileSystem(this, this);
+  const auto log = std::make_shared<SessionLog>(s->Session);
+  log->addStartupInfo(s->Session);
+  fs->setLog(log, QString());
+  if (s == FCurrent)
+  {
+    s->RemotePath = FRemote->model()->path();
+    s->LocalPath = FLocal->model()->path();
+  }
+  statusBar()->showMessage(tr("Connecting to host..."));
+  connect(fs, &RemoteFileSystem::opened, this, [this, s, fs](const QString &) {
+    statusBar()->clearMessage();
+    if (!FSessions.contains(s))
+    {
+      fs->deleteLater();
+      return;
+    }
+    RemoteFileSystem * old = s->Fs;
+    s->Fs = fs;
+    s->Start = QDateTime::currentDateTime();
+    connect(fs, &RemoteFileSystem::connectionLost, this, [this, s](const QString & msg) { onConnectionLost(s, msg); });
+    disconnect(old, nullptr, this, nullptr);
+    if (s == FCurrent)
+    {
+      FCurrent = nullptr;   // bez zapisywania katalogów starego połączenia
+      switchToSession(s);
+    }
+    old->deleteLater();
+  });
+  connect(fs, &RemoteFileSystem::openFailed, this, [this, s, fs](const QString & msg) {
+    statusBar()->clearMessage();
+    fs->deleteLater();
+    onConnectionLost(s, msg);   // ponownie okno z odliczaniem
+  });
+  fs->open(s->Session);
 }
 
 // Zamknięcie karty: kolejka i połączenie tej sesji; bieżąca przechodzi na sąsiednią kartę
