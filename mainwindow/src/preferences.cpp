@@ -7,10 +7,15 @@
 #include "dfmform.h"
 #include "translator.h"
 #include "customcommanddialogs.h"
+#include "editorprefsdialog.h"
 
 #include <QAbstractButton>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QStringConverter>
+#include <QApplication>
+#include <QMenu>
+#include <QColorDialog>
 #include <QFontDatabase>
 #include <QFontDialog>
 #include <QJsonArray>
@@ -50,7 +55,7 @@ PreferencesDialog::PreferencesDialog(QWidget * parent, const QString & startShee
     "NaturalOrderNumericalSortingCheck", "AlwaysSortDirectoriesByNameCheck",
     "DeleteToRecycleBinCheck", "AutoReadDirectoryAfterOpCheck",
     "EditorWordWrapCheck", "EditorTabSizeEdit", "EditorFontButton", "EditorWarnLargeFileCheck",
-    "EditorLargeFileSizeEdit",
+    "EditorLargeFileSizeEdit", "EditorEncodingCombo", "EditorFontColorButton", "EditorBackgroundColorButton",
     "QueueViewShowButton", "QueueViewHideWhenEmptyButton", "QueueViewHideButton",
     "ResumeOnButton", "ResumeSmartButton", "ResumeOffButton", "ResumeThresholdEdit",
     "OKButton", "CloseButton", "LanguagesView",
@@ -62,6 +67,7 @@ PreferencesDialog::PreferencesDialog(QWidget * parent, const QString & startShee
     "EditCopyParamButton", "DuplicateCopyParamButton",
     "CustomCommandsView", "AddCommandButton", "RemoveCommandButton", "UpCommandButton", "DownCommandButton",
     "EditCommandButton",
+    "EditorListView3", "AddEditorButton", "EditEditorButton", "UpEditorButton", "DownEditorButton", "RemoveEditorButton",
   };
 
   buildNavigation();
@@ -103,6 +109,28 @@ PreferencesDialog::PreferencesDialog(QWidget * parent, const QString & startShee
       updateCopyParamList(j);
       updateControls();
     });
+  // Strona Edytory (TPreferencesDialog: AddEditEditor, UpdateEditorListView)
+  auto * edView = c<QTreeWidget>("EditorListView3");
+  connect(edView, &QTreeWidget::currentItemChanged, this, &PreferencesDialog::updateControls);
+  connect(edView, &QTreeWidget::itemDoubleClicked, this, [this] { addEditEditor(false); });
+  connect(c<QPushButton>("AddEditorButton"), &QPushButton::clicked, this, [this] { addEditEditor(true); });
+  connect(c<QPushButton>("EditEditorButton"), &QPushButton::clicked, this, [this] { addEditEditor(false); });
+  connect(c<QPushButton>("RemoveEditorButton"), &QPushButton::clicked, this, [this, edView] {
+    const int i = edView->indexOfTopLevelItem(edView->currentItem());
+    if (i < 0) return;
+    FEditorList.removeAt(i);
+    updateEditorList(i);
+    updateControls();
+  });
+  for (const char * name : {"UpEditorButton", "DownEditorButton"})
+    connect(c<QPushButton>(name), &QPushButton::clicked, this, [this, edView, up = qstrcmp(name, "UpEditorButton") == 0] {
+      const int i = edView->indexOfTopLevelItem(edView->currentItem());
+      const int j = up ? i - 1 : i + 1;
+      if (i < 0 || j < 0 || j >= FEditorList.size()) return;
+      FEditorList.swapItemsAt(i, j);
+      updateEditorList(j);
+      updateControls();
+    });
   // Strona Polecenia (TPreferencesDialog: AddCommandButtonClick, RemoveCommandButtonClick, ...)
   c<QWidget>("ConfigureCommandButton")->hide();   // rozszerzenia – jeszcze nie
   auto * ccView = c<QTreeWidget>("CustomCommandsView");
@@ -134,6 +162,28 @@ PreferencesDialog::PreferencesDialog(QWidget * parent, const QString & startShee
   for (const char * r : {"ResumeOnButton", "ResumeSmartButton", "ResumeOffButton"})
     connect(c<QRadioButton>(r), &QRadioButton::toggled, this, &PreferencesDialog::updateControls);
   connect(c<QCheckBox>("EditorWarnLargeFileCheck"), &QCheckBox::toggled, this, &PreferencesDialog::updateControls);
+  // Kolor tekstu i tła edytora: menu "Domyślny" / "Więcej kolorów..." (CreateColorPopupMenu)
+  for (const char * name : {"EditorFontColorButton", "EditorBackgroundColorButton"})
+    connect(c<QPushButton>(name), &QPushButton::clicked, this, [this, font = qstrcmp(name, "EditorFontColorButton") == 0, name] {
+      int & color = font ? FEditorFontColor : FEditorBackgroundColor;
+      QMenu menu(this);
+      QAction * def = menu.addAction(tr("&Default"));
+      def->setCheckable(true);
+      def->setChecked(color == 0);
+      QAction * more = menu.addAction(tr("&More Colors..."));
+      auto * b = c<QPushButton>(name);
+      QAction * chosen = menu.exec(b->mapToGlobal(QPoint(0, b->height())));
+      if (chosen == def)
+        color = 0;
+      else if (chosen == more)
+      {
+        const QColor q = QColorDialog::getColor(color ? QColor(color & 0xFF, (color >> 8) & 0xFF, (color >> 16) & 0xFF)
+                                                     : (font ? QColor(Qt::black) : QColor(Qt::white)), this);
+        if (q.isValid())
+          color = q.red() | (q.green() << 8) | (q.blue() << 16) | (q.rgb() == 0xff000000 ? 0x010101 : 0);
+      }
+      updateEditorFontLabel();
+    });
   connect(c<QPushButton>("EditorFontButton"), &QPushButton::clicked, this, [this] {
     bool ok = false;
     QFont f(FEditorFont.isEmpty() ? QFontDatabase::systemFont(QFontDatabase::FixedFont).family() : FEditorFont,
@@ -210,6 +260,16 @@ void PreferencesDialog::loadConfiguration()
   c<QSpinBox>("EditorLargeFileSizeEdit")->setValue(cfg.EditorLargeFileSize);
   FEditorFont = cfg.EditorFontName;
   FEditorFontSize = cfg.EditorFontSize;
+  FEditorFontColor = cfg.EditorFontColor;
+  FEditorBackgroundColor = cfg.EditorBackgroundColor;
+  {
+    // EditorEncodingCombo: DefaultEncodingName() i UTF-8
+    auto * enc = c<QComboBox>("EditorEncodingCombo");
+    enc->clear();
+    enc->addItem(tr("Default (%1)").arg(QString(QStringConverter::nameForEncoding(QStringConverter::System))));
+    enc->addItem(tr("UTF-8"));
+    enc->setCurrentIndex(cfg.EditorEncoding == 65001 ? 1 : 0);
+  }
   updateEditorFontLabel();
   c<QRadioButton>("QueueViewShowButton")->setChecked(cfg.QueueViewShow == 0);
   c<QRadioButton>("QueueViewHideWhenEmptyButton")->setChecked(cfg.QueueViewShow == 1);
@@ -240,6 +300,8 @@ void PreferencesDialog::loadConfiguration()
   FCopyParamList = cfg.CopyParamList;
   FCopyParamListDefaults = cfg.CopyParamListDefaults;
   updateCopyParamList(0);
+  FEditorList = cfg.EditorList;
+  updateEditorList(0);
   FCustomCommands = cfg.CustomCommandList;
   FCustomCommandsDefaults = cfg.CustomCommandsDefaults;
   updateCustomCommandsView(0);
@@ -248,8 +310,6 @@ void PreferencesDialog::loadConfiguration()
   c<QRadioButton>("CommanderInterfaceButton2")->setChecked(true);
   c<QRadioButton>("AutomaticIniFileStorageButton")->setChecked(true);
   c<QRadioButton>("DDSystemTemporaryDirectoryButton")->setChecked(true);
-  auto * editors = c<QTreeWidget>("EditorListView3");
-  new QTreeWidgetItem(editors, {tr("Internal editor"), QString()});
   // Języki: angielski (wbudowany) i tłumaczenia z upstream/translations
   auto * languages = c<QTreeWidget>("LanguagesView");
   const int current = cfg.LocaleSafe ? cfg.LocaleSafe : DictTranslator::systemLcid();
@@ -265,6 +325,9 @@ void PreferencesDialog::loadConfiguration()
 
 void PreferencesDialog::saveConfiguration()
 {
+  config().EditorEncoding = c<QComboBox>("EditorEncodingCombo")->currentIndex() == 1 ? 65001 : 0;
+  config().EditorFontColor = FEditorFontColor;
+  config().EditorBackgroundColor = FEditorBackgroundColor;
   Configuration & cfg = config();
   cfg.ConfirmOverwriting = c<QCheckBox>("ConfirmOverwritingCheck")->isChecked();
   cfg.ConfirmDeleting = c<QCheckBox>("ConfirmDeletingCheck")->isChecked();
@@ -318,6 +381,7 @@ void PreferencesDialog::saveConfiguration()
   cfg.ActionsLogFileName = c<BrowseEdit>("ActionsLogFileNameEdit")->text().trimmed();
   cfg.CopyParamList = FCopyParamList;
   cfg.CopyParamListDefaults = FCopyParamListDefaults;
+  cfg.EditorList = FEditorList;
   cfg.CustomCommandList = FCustomCommands;
   cfg.CustomCommandsDefaults = FCustomCommandsDefaults;
   bool currentExists = cfg.CopyParamCurrent.isEmpty();
@@ -359,6 +423,15 @@ void PreferencesDialog::disableUnsupported()
 
 void PreferencesDialog::updateControls()
 {
+  {
+    // Strona Edytory
+    auto * view = c<QTreeWidget>("EditorListView3");
+    const int i = view->indexOfTopLevelItem(view->currentItem());
+    c<QWidget>("EditEditorButton")->setEnabled(i >= 0);
+    c<QWidget>("RemoveEditorButton")->setEnabled(i >= 0);
+    c<QWidget>("UpEditorButton")->setEnabled(i > 0);
+    c<QWidget>("DownEditorButton")->setEnabled(i >= 0 && i < view->topLevelItemCount() - 1);
+  }
   {
     // Strona Polecenia
     auto * view = c<QTreeWidget>("CustomCommandsView");
@@ -408,6 +481,13 @@ void PreferencesDialog::updateEditorFontLabel()
   QFont f = FEditorFont.isEmpty() ? QFontDatabase::systemFont(QFontDatabase::FixedFont) : QFont(FEditorFont);
   f.setPointSize(FEditorFontSize);
   label->setFont(f);
+  // Podgląd z kolorami tekstu i tła edytora
+  auto tcolor = [](int v) { return QColor(v & 0xFF, (v >> 8) & 0xFF, (v >> 16) & 0xFF); };
+  label->setAutoFillBackground(true);
+  QPalette p = QApplication::palette(label);
+  if (FEditorFontColor) p.setColor(QPalette::WindowText, tcolor(FEditorFontColor));
+  p.setColor(QPalette::Window, FEditorBackgroundColor ? tcolor(FEditorBackgroundColor) : p.color(QPalette::Base));
+  label->setPalette(p);
   label->setWordWrap(true);
   label->setText(QString("%1, %2 pt\nThe Quick Brown Fox Jumps Over The Lazy Dog").arg(f.family()).arg(FEditorFontSize));
 }
@@ -484,5 +564,40 @@ void PreferencesDialog::addEditCommand(bool add)
     FCustomCommands[index] = cmd;
   FCustomCommandsDefaults = false;
   updateCustomCommandsView(at);
+  updateControls();
+}
+
+// UpdateEditorListView: nazwa, maska, tryb tekstowy (tylko dla edytora zewnętrznego)
+void PreferencesDialog::updateEditorList(int select)
+{
+  auto * view = c<QTreeWidget>("EditorListView3");
+  view->clear();
+  for (const EditorPreference & e : std::as_const(FEditorList))
+    new QTreeWidgetItem(view, {e.name(), e.FileMask,
+                               e.Editor == EditorPreference::External ? (e.ExternalEditorText ? tr("Yes") : tr("No")) : QString()});
+  if (view->topLevelItemCount() > 0)
+    view->setCurrentItem(view->topLevelItem(qBound(0, select, view->topLevelItemCount() - 1)));
+}
+
+void PreferencesDialog::addEditEditor(bool add)
+{
+  auto * view = c<QTreeWidget>("EditorListView3");
+  const int index = view->indexOfTopLevelItem(view->currentItem());
+  if (!add && index < 0)
+    return;
+  EditorPreference e = add ? EditorPreference() : FEditorList[index];
+  if (!EditorPrefsDialog::edit(this, e, add ? EditorPrefsDialog::Add : EditorPrefsDialog::Edit))
+    return;
+  int at = index;
+  if (!add)
+    FEditorList[index] = e;
+  else if (index < 0)
+  {
+    at = int(FEditorList.size());
+    FEditorList << e;
+  }
+  else
+    FEditorList.insert(index, e);   // przed zaznaczonym (FEditorList->Insert)
+  updateEditorList(at);
   updateControls();
 }

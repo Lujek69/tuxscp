@@ -32,6 +32,7 @@ protected:
   void closeEvent(QCloseEvent * e) override;
 
 private:
+  void applyColors();
   bool load(const QByteArray & encoding);
   bool save();
   void reload();

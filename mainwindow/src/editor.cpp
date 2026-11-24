@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "editor.h"
+#include <QApplication>
 #include "mainwindow.h"
 #include "config.h"
 #include "preferences.h"
@@ -47,6 +48,10 @@ EditorWindow::EditorWindow(const QString & localFile, const QString & caption, Q
                                                  : QFont(config().EditorFontName);
   mono.setPointSize(config().EditorFontSize);
   FEdit->setFont(mono);
+  applyColors();
+  // Kodowanie domyślne (Preferencje > Wewnętrzny edytor)
+  if (config().EditorEncoding != 65001)
+    FEncoding = QStringConverter::nameForEncoding(QStringConverter::System);
   FEdit->setTabStopDistance(FEdit->fontMetrics().horizontalAdvance(' ') * config().EditorTabSize);
   FEdit->setFrameShape(QFrame::NoFrame);
   setCentralWidget(FEdit);
@@ -104,6 +109,7 @@ EditorWindow::EditorWindow(const QString & localFile, const QString & caption, Q
                                                   : QFont(config().EditorFontName);
       f.setPointSize(config().EditorFontSize);
       FEdit->setFont(f);
+      applyColors();
       FEdit->setTabStopDistance(FEdit->fontMetrics().horizontalAdvance(' ') * config().EditorTabSize);
     }
   });
@@ -428,4 +434,16 @@ FindDialog::FindDialog(EditorWindow * editor, bool replace, const QString & init
   buttons->addStretch();
   grid->addLayout(buttons, 0, 2, row + 1, 1);
   FWhat->selectAll();
+}
+
+// Editor.FontColor / Editor.BackgroundColor (0 = kolory domyślne)
+void EditorWindow::applyColors()
+{
+  auto tcolor = [](int c) { return QColor(c & 0xFF, (c >> 8) & 0xFF, (c >> 16) & 0xFF); };
+  QPalette p = QApplication::palette(FEdit);
+  if (config().EditorFontColor)
+    p.setColor(QPalette::Text, tcolor(config().EditorFontColor));
+  if (config().EditorBackgroundColor)
+    p.setColor(QPalette::Base, tcolor(config().EditorBackgroundColor));
+  FEdit->setPalette(p);
 }

@@ -281,6 +281,22 @@ int main(int argc, char ** argv)
     p.HasRule = false;
     CHECK(!p.ruleMatches("h", "jan", "/srv/dane", "/home/ewa/projekty/a"), "preset bez reguły nie jest wybierany");
   }
+  // Lista edytorów (Preferencje > Edytory): [Configuration\Interface\Editor\N]
+  {
+    Configuration & c = config();
+    c.EditorList = {{"*.py; *.sh", EditorPreference::External, "gnome-text-editor", true, false},
+                    {"*.pdf", EditorPreference::Open, QString(), false, false},
+                    {"*.*", EditorPreference::Internal, QString(), false, false}};
+    c.save();
+    c.EditorList.clear();
+    c.load();
+    QStringList got;
+    for (const auto & e : c.EditorList) got << e.FileMask + "/" + QString::number(e.Editor);
+    CHECK(got == QStringList({"*.py; *.sh/1", "*.pdf/2", "*.*/0"}), qPrintable("lista edytorów: " + got.join(" | ")));
+    CHECK(c.editorFor("skrypt.sh").Editor == EditorPreference::External && c.editorFor("a.pdf").Editor == EditorPreference::Open &&
+            c.editorFor("x.txt").Editor == EditorPreference::Internal && c.EditorList[0].name() == "Gnome-text-editor",
+          "wybór edytora według maski");
+  }
   std::printf("\n%s (%d błędów)\n", failures ? "NIEUDANE" : "WSZYSTKO OK", failures);
   return failures ? 1 : 0;
 }

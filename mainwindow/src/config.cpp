@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "config.h"
+#include <QCoreApplication>
+#include <QProcess>
+#include "filemasks.h"
 #include <QUrl>
 #include "passwords.h"
 #include "sessiondata.h"
@@ -200,6 +203,26 @@ void Configuration::load()
   CompareByTime = b(ini, Interface + "\\Commander", "CompareByTime", true);
   CompareBySize = b(ini, Interface + "\\Commander", "CompareBySize", false);
   EditorFontName = ini.value(Editor, "FontName2");
+  EditorEncoding = n(ini, Editor, "Encoding", 65001);
+  EditorFontColor = n(ini, Editor, "FontColor", 0);
+  EditorBackgroundColor = n(ini, Editor, "BackgroundColor", 0);
+  // TEditorList::Load: podklucze 0, 1, …; bez listy – jeden edytor wewnętrzny dla wszystkich plików
+  EditorList.clear();
+  for (int i = 0;; ++i)
+  {
+    const QString sec = Editor + "\\" + QString::number(i);
+    if (!ini.sections().contains(sec))
+      break;
+    EditorPreference e;
+    e.FileMask = ini.value(sec, "FileMask", "*.*");
+    e.Editor = n(ini, sec, "Editor", EditorPreference::Internal);
+    e.ExternalEditor = ini.value(sec, "ExternalEditor");
+    e.ExternalEditorText = b(ini, sec, "ExternalEditorText", false);
+    e.SDIExternalEditor = b(ini, sec, "SDIExternalEditor", false);
+    EditorList << e;
+  }
+  if (EditorList.isEmpty())
+    EditorList << EditorPreference();
   EditorFontSize = n(ini, Editor, "FontSize", 10);
   EditorWordWrap = b(ini, Editor, "WordWrap", false);
   EditorTabSize = n(ini, Editor, "TabSize", 8);
@@ -275,6 +298,21 @@ bool Configuration::save()
   sb(Interface + "\\Commander", "CompareByTime", CompareByTime);
   sb(Interface + "\\Commander", "CompareBySize", CompareBySize);
   ini.setValue(Editor, "FontName2", EditorFontName);
+  sn(Editor, "Encoding", EditorEncoding);
+  sn(Editor, "FontColor", EditorFontColor);
+  sn(Editor, "BackgroundColor", EditorBackgroundColor);
+  ini.removeSectionsWithPrefix(Editor + "\\");
+  for (int i = 0; i < EditorList.size(); ++i)
+  {
+    const QString sec = Editor + "\\" + QString::number(i);
+    const EditorPreference & e = EditorList[i];
+    ini.setValue(sec, "FileMask", e.FileMask);
+    sn(sec, "Editor", e.Editor);
+    ini.setValue(sec, "ExternalEditor", e.ExternalEditor);
+    sb(sec, "ExternalEditorText", e.ExternalEditorText);
+    sb(sec, "SDIExternalEditor", e.SDIExternalEditor);
+    sb(sec, "DetectMDIExternalEditor", false);
+  }
   sn(Editor, "FontSize", EditorFontSize);
   sb(Editor, "WordWrap", EditorWordWrap);
   sn(Editor, "TabSize", EditorTabSize);
@@ -366,4 +404,30 @@ bool Configuration::changeMasterPassword(const QString & newPassword, QStringLis
     s.storePasswords(s.hasPassword(), newPassword);
   const bool ok = SiteStore::save(sites);
   return save() && ok;
+}
+
+// TEditorPreferences::GetName: "Wewnętrzny edytor", "Aplikacja skojarzona" albo nazwa programu
+QString EditorPreference::name() const
+{
+  if (Editor == Internal)
+    return QCoreApplication::translate("Configuration", "&Internal editor").remove('&');
+  if (Editor == Open)
+    return QCoreApplication::translate("Configuration", "&Associated application").remove('&');
+  const QStringList parts = QProcess::splitCommand(ExternalEditor);
+  QString n = parts.isEmpty() ? ExternalEditor : QFileInfo(parts.first()).fileName();
+  if (n.endsWith(".desktop"))
+    n.chop(8);
+  if (!n.isEmpty())
+    n[0] = n[0].toUpper();
+  return n;
+}
+
+// TWinConfiguration::FindEditor: pierwszy edytor z pasującą maską
+const EditorPreference & Configuration::editorFor(const QString & fileName) const
+{
+  static const EditorPreference fallback;
+  for (const EditorPreference & e : EditorList)
+    if (FileMasks(e.FileMask).matches(fileName, false, QString(), 0, 0))
+      return e;
+  return fallback;
 }

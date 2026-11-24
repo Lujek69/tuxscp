@@ -37,6 +37,18 @@ private:
   QList<Section> FSections;
 };
 
+// Edytor z listy Preferencje > Edytory (TEditorData): pierwszy z pasującą maską jest używany przy F4
+struct EditorPreference
+{
+  enum Kind { Internal = 0, External = 1, Open = 2 };   // TEditor: edInternal, edExternal, edOpen
+  QString FileMask = QStringLiteral("*.*");
+  int Editor = Internal;
+  QString ExternalEditor;          // polecenie; "!.!" = plik, inaczej plik dopisany na końcu
+  bool ExternalEditorText = false; // tryb tekstowy przy edycji plików zdalnych
+  bool SDIExternalEditor = false;
+  QString name() const;            // TEditorPreferences::GetName
+};
+
 class Configuration : public QObject
 {
   Q_OBJECT
@@ -72,6 +84,11 @@ public:
   int EditorTabSize = 8;
   bool EditorWarnLargeFile = true;  // WarnOrLargeFileSize
   int EditorLargeFileSize = 10 * 1024;   // KB
+  int EditorEncoding = 65001;            // Encoding: 65001 = UTF-8 (CP_UTF8), 0 = domyślne systemu
+  int EditorFontColor = 0;               // TColor (0x00BBGGRR); 0 = domyślny
+  int EditorBackgroundColor = 0;
+  QList<EditorPreference> EditorList;    // [Configuration\Interface\Editor\0..n]
+  const EditorPreference & editorFor(const QString & fileName) const;
   // [Configuration\Interface\QueueView]
   int QueueViewShow = 1;            // qvShow = 0, qvHideWhenEmpty = 1, qvHide = 2
   // [Configuration\Interface\CopyParam]: ustawienia domyślne i presety (TGUIConfiguration)

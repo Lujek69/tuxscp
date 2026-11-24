@@ -381,7 +381,7 @@ void MainWindow::connectActions()
     on(a, [this] { copyFiles(FRemote); });
   // Edycja: F4 = edytor wbudowany (Editor = edInternal); podmenu "Edytuj" jak w WinSCP
   on("CurrentEditAction", [this] { editFiles(FActive); });
-  on("CurrentEditInternalAction", [this] { editFiles(FActive); });
+  on("CurrentEditInternalAction", [this] { editFiles(FActive, QString()); });
   on("CurrentEditWithAction", [this] { editWith(FActive); });
   on("EditorListCustomizeAction", [this] { showPreferences("EditorSheet"); });
   on("LocalEditAction2", [this] { editFiles(FLocal); });
@@ -981,9 +981,11 @@ void MainWindow::showLogin()
 // Odpowiednik okna TAuthenticateForm: log postępu łączenia + przycisk Abort
 // Edycja (F4): bieżące ustawienia transferu bez maski, "tylko nowszych" i pomijania ukrytych –
 // edytowany plik jest zawsze przesyłany (jak cpaNoIncludeMask/cpaNoNewerOnly w WinSCP)
-CopyParam MainWindow::editCopyParam()
+CopyParam MainWindow::editCopyParam(bool text)
 {
   CopyParam p = config().currentCopyParam();
+  if (text)
+    p.Mode = tmAscii;   // ExternalEditorText
   p.IncludeFileMask.clear();
   p.NewerOnly = false;
   p.ExcludeHiddenFiles = false;
@@ -1504,15 +1506,29 @@ void MainWindow::editFiles(FilePanel * panel, const QString & editor)
     if (e.IsDir)
       continue;   // jak WinSCP: edytuje się tylko pliki
     const QString path = FileSystem::join(panel->model()->path(), e.Name);
+    // F4: pierwszy edytor z listy, którego maska pasuje do nazwy (TWinConfiguration::FindEditor)
+    QString use = editor;
+    bool text = false;
+    if (editor == "auto")
+    {
+      const EditorPreference & pref = config().editorFor(e.Name);
+      use = pref.Editor == EditorPreference::Open ? QStringLiteral("open")
+            : pref.Editor == EditorPreference::External ? "cmd:" + pref.ExternalEditor : QString();
+      text = pref.Editor == EditorPreference::External && pref.ExternalEditorText;
+    }
+    else if (editor.startsWith("cmd:"))
+      for (const EditorPreference & pref : std::as_const(config().EditorList))
+        if (pref.Editor == EditorPreference::External && "cmd:" + pref.ExternalEditor == editor)
+          text = pref.ExternalEditorText;
     if (panel->fileSystem() && panel->fileSystem()->isLocal())
     {
-      if (editor.isEmpty())
+      if (use.isEmpty())
         (new EditorWindow(path, path))->show();
       else
-        launchExternal(editor, path);
+        launchExternal(use, path);
     }
     else
-      editRemote(path, editor, false);
+      editRemote(path, use, false, text);
   }
 }
 
@@ -1522,6 +1538,16 @@ bool MainWindow::launchExternal(const QString & editor, const QString & file)
   QString name = tr("Associated application").remove('&');
   if (editor == "open")
     ok = QDesktopServices::openUrl(QUrl::fromLocalFile(file));
+  else if (editor.startsWith("cmd:"))
+  {
+    // Edytor zewnętrzny: "!.!" zastępowane nazwą pliku, inaczej nazwa dopisana na końcu
+    QString cmd = editor.mid(4);
+    QStringList args = QProcess::splitCommand(cmd.contains("!.!") ? cmd : cmd + " \"!.!\"");
+    for (QString & a : args)
+      a.replace("!.!", file);
+    name = args.value(0);
+    ok = !args.isEmpty() && QProcess::startDetached(args.takeFirst(), args);
+  }
   else
     for (const DesktopApp & app : XdgApps::textEditors())
       if (app.Id == editor)
@@ -1546,9 +1572,18 @@ void MainWindow::fillEditMenu(QMenu * menu, FilePanel * panel)
   menu->addSeparator();
   QAction * internal = menu->addAction(FUi->action("CurrentEditInternalAction")->text());
   internal->setShortcut(QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_F4));
-  connect(internal, &QAction::triggered, this, [this, target] { editFiles(target()); });
+  connect(internal, &QAction::triggered, this, [this, target] { editFiles(target(), QString()); });
   connect(menu->addAction(tr("&Associated application")), &QAction::triggered, this,
           [this, target] { editFiles(target(), "open"); });
+  // Edytory zewnętrzne z listy Preferencje > Edytory (EditorMenu: unikalne nazwy)
+  QStringList seen;
+  for (const EditorPreference & e : std::as_const(config().EditorList))
+    if (e.Editor == EditorPreference::External && !seen.contains(e.ExternalEditor))
+    {
+      seen << e.ExternalEditor;
+      connect(menu->addAction(e.name()), &QAction::triggered, this,
+              [this, target, cmd = e.ExternalEditor] { editFiles(target(), "cmd:" + cmd); });
+    }
   const QList<DesktopApp> apps = XdgApps::textEditors();
   for (int i = 0; i < apps.size() && i < 6; ++i)
   {
@@ -1604,7 +1639,7 @@ void MainWindow::newFile(FilePanel * panel)
     editRemote(path, QString(), panel->model()->rowOf(name) < 0);
 }
 
-void MainWindow::editRemote(const QString & remotePath, const QString & editor, bool isNew)
+void MainWindow::editRemote(const QString & remotePath, const QString & editor, bool isNew, bool text)
 {
   if (!FQueue || !FSftp)
     return;
@@ -1616,13 +1651,15 @@ void MainWindow::editRemote(const QString & remotePath, const QString & editor, 
   const QString remoteDir = FileSystem::parentOf(remotePath);
   const QString local = dir + "/" + name;
   FEditQueues.insert(local, FQueue);
+  if (text)
+    FEditTextMode.insert(local);
   if (isNew)
   {
     QFile f(local);
     if (f.open(QIODevice::WriteOnly))
       f.close();
   }
-  else if (const CopyParam params = editCopyParam(); !runModal(FQueue->add(false, {remotePath}, dir, false, false, &params)))
+  else if (const CopyParam params = editCopyParam(text); !runModal(FQueue->add(false, {remotePath}, dir, false, false, &params)))
     return;
 
   if (!editor.isEmpty())
@@ -1662,7 +1699,7 @@ void MainWindow::uploadEdited(const QString & localFile, const QString & remoteD
                           tr("Cannot upload file '%1': the session was closed.").arg(QFileInfo(localFile).fileName()));
     return;
   }
-  const CopyParam params = editCopyParam();
+  const CopyParam params = editCopyParam(FEditTextMode.contains(localFile));
   const int id = queue->add(true, {localFile}, remoteDir, false, true, &params);
   QPointer<EditorWindow> ed(editor);
   if (ed)

@@ -4,6 +4,7 @@
 #include "logindialog.h"
 #include "bookmarkdialogs.h"
 #include "editmask.h"
+#include "editorprefsdialog.h"
 #include "customcommanddialogs.h"
 #include <QAbstractButton>
 #include <QPushButton>
@@ -176,6 +177,11 @@ int main(int argc, char ** argv)
         QString error;
         if (!LoginDialog::createDesktopShortcut(which.mid(8), error))
           qWarning("%s", qPrintable(error));
+      }
+      else if (which == "editorprefs")
+      {
+        EditorPreference e = config().EditorList.value(0);
+        EditorPrefsDialog::edit(&w, e, EditorPrefsDialog::Edit);
       }
       else if (which == "editmask")
       {

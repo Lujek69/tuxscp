@@ -3,6 +3,7 @@
 #pragma once
 
 #include "copyparam.h"
+#include "config.h"
 #include "customcommand.h"
 
 #include <QDialog>
@@ -41,5 +42,9 @@ private:
   QList<CustomCommandType> FCustomCommands;
   bool FCustomCommandsDefaults = true;
   void updateCustomCommandsView(int select);
+  QList<EditorPreference> FEditorList;
+  int FEditorFontColor = 0, FEditorBackgroundColor = 0;
+  void updateEditorList(int select);
+  void addEditEditor(bool add);
   void addEditCommand(bool add);
 };

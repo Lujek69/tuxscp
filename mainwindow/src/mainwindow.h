@@ -11,6 +11,7 @@
 #include "customcommand.h"
 #include <QMainWindow>
 #include <QPointer>
+#include <QSet>
 
 class FilePanel;
 class LocalFileSystem;
@@ -47,7 +48,7 @@ public:
   void updateCustomCommandShortcuts();
   void updateBookmarkShortcuts();   // skróty zakładek wspólnych (FindByShortCut w KeyDown)
   void transferPresetAutoSelect();
-  static CopyParam editCopyParam();
+  static CopyParam editCopyParam(bool text = false);
   void closeSession();
   void showPreferences(const QString & sheet = QString());
   void synchronize();          // Polecenia > Synchronizuj (TCustomScpExplorerForm::FullSynchronizeDirectories)
@@ -72,9 +73,11 @@ private:
   QList<QUrl> downloadForDrag(const QStringList & remotePaths);
   // Edycja (F4): lokalnie od razu, zdalnie przez kopię w ~/.cache/LinuxSCP/edit i odsyłanie po zapisie
   // editor: "" = edytor wbudowany, "open" = aplikacja skojarzona, inaczej identyfikator pliku .desktop
-  void editFiles(FilePanel * panel, const QString & editor = QString());
+  // editor: "auto" = według listy Preferencje > Edytory (F4), "" = wewnętrzny, "open" = skojarzony,
+  // "cmd:polecenie" = edytor zewnętrzny, inaczej identyfikator pliku .desktop
+  void editFiles(FilePanel * panel, const QString & editor = QStringLiteral("auto"));
   void newFile(FilePanel * panel);
-  void editRemote(const QString & remotePath, const QString & editor, bool isNew);
+  void editRemote(const QString & remotePath, const QString & editor, bool isNew, bool text = false);
   bool launchExternal(const QString & editor, const QString & file);
   void fillEditMenu(QMenu * menu, FilePanel * panel);   // podmenu "Edytuj" jak w WinSCP; panel = nullptr – aktywny
   void editWith(FilePanel * panel);
@@ -109,7 +112,8 @@ private:
   void closeSessionTab(SessionTab * s);
   void rebuildTabs();
   void applySessionLook();   // karta, kolory, pasek stanu dla bieżącej sesji (albo trybu lokalnego)
-  QHash<QString, QPointer<TransferQueue>> FEditQueues;   // edytowany plik -> kolejka jego sesji
+  QHash<QString, QPointer<TransferQueue>> FEditQueues;
+  QSet<QString> FEditTextMode;   // pliki edytowane w trybie tekstowym (ExternalEditorText)   // edytowany plik -> kolejka jego sesji
   RemoteFileSystem * FSftp = nullptr;
   class FileFindDialog * FFindDialog = nullptr;
   QString FCopyParamAutoSelected, FCopyParamDefault;   // TCustomScpExplorerForm: ostatni wybrany automatycznie / "domyślny"
