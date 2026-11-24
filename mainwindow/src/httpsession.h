@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Wspólne połączenie HTTP(S) dla WebDAV i S3 (libcurl): uwierzytelnianie, certyfikat TLS
+// do zaakceptowania (jak w WinSCP), żądania z danymi w pamięci albo w pliku, postęp.
+#pragma once
+
+#include "backend.h"
+
+#include <QByteArray>
+#include <QList>
+#include <QPair>
+#include <QString>
+
+#ifdef HAVE_LIBCURL
+#include <curl/curl.h>
+
+class QFile;
+
+class HttpSession
+{
+public:
+  HttpSession();
+  ~HttpSession();
+
+  struct Request
+  {
+    QByteArray Method = "GET";
+    QString Url;
+    QList<QByteArray> Headers;
+    QByteArray Body;                 // treść żądania z pamięci
+    QFile * UploadFile = nullptr;    // albo z pliku (PUT)
+    qint64 UploadSize = -1;
+    QFile * DownloadFile = nullptr;  // odpowiedź do pliku zamiast do Response
+    RemoteBackend::Progress Progress;
+  };
+  struct Response
+  {
+    long Status = 0;
+    QByteArray Body;
+    CURLcode Code = CURLE_OK;
+    bool Canceled = false;
+  };
+
+  void setCredentials(const QString & user, const QString & password) { FUser = user.toUtf8(); FPass = password.toUtf8(); }
+  void setAwsSigV4(const QString & spec) { FSigV4 = spec.toUtf8(); }   // np. "aws:amz:us-east-1:s3"
+  void setInsecure(bool on) { FInsecure = on; }
+  Response perform(const Request & r);
+  QString certificateFingerprint(const QString & url);   // SHA-256 certyfikatu (połączenie bez weryfikacji)
+  static bool isCertificateError(CURLcode c)
+  {
+    return c == CURLE_PEER_FAILED_VERIFICATION || c == CURLE_SSL_CACERT_BADFILE;
+  }
+
+private:
+  CURL * FCurl;
+  QByteArray FUser, FPass, FSigV4, FUrl, FMethod;
+  bool FInsecure = false;
+  long FAuth = long(CURLAUTH_ANY);
+};
+
+// Komunikat błędu jak w WinSCP: kod i opis HTTP albo błąd sieci
+QString httpErrorText(const HttpSession::Response & r);
+#endif

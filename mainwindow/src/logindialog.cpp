@@ -376,6 +376,7 @@ void LoginDialog::loadSite(const SessionData & d)
   const QSignalBlocker b1(TransferProtocolCombo), b2(FtpsCombo), b3(WebDavsCombo);
   TransferProtocolCombo->setCurrentIndex(protocolToCombo(d.Protocol));
   FtpsCombo->setCurrentIndex(d.Ftps == 1 ? 1 : d.Ftps >= 2 ? 2 : 0);
+  WebDavsCombo->setCurrentIndex(d.Ftps != 0 ? 1 : 0);
   HostNameEdit->setText(d.HostName);
   PortNumberEdit->setValue(d.PortNumber);
   UserNameEdit->setText(d.UserName);
@@ -389,7 +390,9 @@ SessionData LoginDialog::fieldsToSession() const
   SessionData d = FCurrent;
   d.Protocol = comboToProtocol();
   // FtpsCombo: brak / TLS/SSL niejawne (ftpsImplicit = 1) / TLS/SSL jawne (ftpsExplicitTls = 3)
-  d.Ftps = d.Protocol == fsFTP ? QList<int>{0, 1, 3}.value(FtpsCombo->currentIndex()) : 0;
+  // WebDavsCombo: brak / TLS/SSL (ftpsImplicit = 1, czyli HTTPS)
+  d.Ftps = d.Protocol == fsFTP ? QList<int>{0, 1, 3}.value(FtpsCombo->currentIndex())
+         : d.Protocol == fsWebDAV || d.Protocol == fsS3 ? (WebDavsCombo->currentIndex() == 1 ? 1 : 0) : 0;
   d.HostName = HostNameEdit->text().trimmed();
   d.PortNumber = PortNumberEdit->value();
   d.UserName = UserNameEdit->text().trimmed();

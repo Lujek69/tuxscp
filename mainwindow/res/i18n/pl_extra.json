@@ -82,7 +82,7 @@
  "Speed:": "Prędkość:",
  "TLS certificate": "certyfikatu TLS",
  "Target:": "Cel:",
- "This protocol is not supported yet. For now, SFTP, SCP and FTP are available.": "Ten protokół nie jest jeszcze obsługiwany. Na razie dostępne są SFTP, SCP i FTP.",
+ "This protocol is not supported yet. For now, SFTP, SCP, FTP and WebDAV are available.": "Ten protokół nie jest jeszcze obsługiwany. Na razie dostępne są SFTP, SCP, FTP i WebDAV.",
  "This protocol is not supported yet. For now, only SFTP is available.": "Ten protokół nie jest jeszcze obsługiwany. Na razie dostępny jest tylko SFTP.",
  "Time elapsed:": "Czas, który upłynął:",
  "ToolBar": "Pasek narzędzi",

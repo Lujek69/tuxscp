@@ -73,8 +73,9 @@ public:
   virtual bool rename(const QString & from, const QString & to) = 0;
   virtual bool chmod(const QString & path, quint32 mode) = 0;
   virtual bool setModificationTime(const QString & path, qint64 mtime) = 0;
+  // mtime: czas modyfikacji źródła – protokoły, które ustawiają go przy wysyłaniu (WebDAV X-OC-Mtime)
   virtual IoResult upload(const QString & localFile, const QString & remoteFile, qint64 size, quint32 mode,
-                          const Progress & progress) = 0;
+                          qint64 mtime, const Progress & progress) = 0;
   virtual IoResult download(const QString & remoteFile, const QString & localFile, qint64 size,
                             const Progress & progress) = 0;
 

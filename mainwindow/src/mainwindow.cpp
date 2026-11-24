@@ -433,10 +433,10 @@ void MainWindow::openSession(const SessionData & data)
     showLogin();
     return;
   }
-  if (data.Protocol == fsWebDAV || data.Protocol == fsS3)
+  if (data.Protocol == fsS3)
   {
     QMessageBox::information(this, AppName,
-                             tr("This protocol is not supported yet. For now, SFTP, SCP and FTP are available."));
+                             tr("This protocol is not supported yet. For now, SFTP, SCP, FTP and WebDAV are available."));
     showLogin();
     return;
   }
@@ -497,7 +497,7 @@ void MainWindow::openSession(const SessionData & data)
     if (fs->isEncrypted())
     {
       FLockLabel->setPixmap(QIcon::fromTheme("dialog-password").pixmap(16, 16));
-      FLockLabel->setToolTip(fs->protocolName().startsWith("FTP") ? tr("Encryption: TLS") : tr("Encryption: SSH"));
+      FLockLabel->setToolTip(fs->protocolName().startsWith("S") ? tr("Encryption: SSH") : tr("Encryption: TLS"));
     }
     else
     {

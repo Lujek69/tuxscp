@@ -233,7 +233,7 @@ public:
     return true;
   }
 
-  IoResult upload(const QString & localFile, const QString & remoteFile, qint64 size, quint32,
+  IoResult upload(const QString & localFile, const QString & remoteFile, qint64 size, quint32, qint64,
                   const Progress & progress) override
   {
     QFile in(localFile);

@@ -37,11 +37,12 @@ bool SessionData::parseUrl(const QString & url, SessionData & out)
   else if (scheme == "ftps") { out.Protocol = fsFTP; out.Ftps = 1; }    // niejawne TLS, port 990
   else if (scheme == "ftpes") { out.Protocol = fsFTP; out.Ftps = 3; }   // jawne TLS (jak w WinSCP)
   else if (scheme == "dav" || scheme == "http") out.Protocol = fsWebDAV;
+  else if (scheme == "davs" || scheme == "https") { out.Protocol = fsWebDAV; out.Ftps = 1; }   // HTTPS, port 443
   else return false;
   if (u.host().isEmpty())
     return false;
   out.HostName = u.host();
-  out.PortNumber = u.port(out.Ftps == 1 ? 990 : defaultPort(out.Protocol));
+  out.PortNumber = u.port(out.Ftps == 1 ? (out.Protocol == fsWebDAV ? 443 : 990) : defaultPort(out.Protocol));
   out.UserName = u.userName();
   out.Password = u.password();
   if (!u.path().isEmpty() && u.path() != "/")

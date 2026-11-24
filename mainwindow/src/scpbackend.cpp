@@ -189,7 +189,7 @@ public:
     return run(QString("TZ=UTC touch -t %1 %2").arg(t, shellQuote(path)));
   }
 
-  IoResult upload(const QString & localFile, const QString & remoteFile, qint64 size, quint32 mode,
+  IoResult upload(const QString & localFile, const QString & remoteFile, qint64 size, quint32 mode, qint64,
                   const Progress & progress) override
   {
     FError.clear();

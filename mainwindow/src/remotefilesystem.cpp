@@ -23,6 +23,7 @@
 std::unique_ptr<RemoteBackend> createSftpBackend();
 std::unique_ptr<RemoteBackend> createScpBackend();
 std::unique_ptr<RemoteBackend> createFtpBackend();
+std::unique_ptr<RemoteBackend> createWebDavBackend();
 
 std::unique_ptr<RemoteBackend> RemoteBackend::create(int fsProtocol)
 {
@@ -30,6 +31,7 @@ std::unique_ptr<RemoteBackend> RemoteBackend::create(int fsProtocol)
   {
     case fsSCPonly: return createScpBackend();
     case fsFTP: return createFtpBackend();
+    case fsWebDAV: return createWebDavBackend();
     default: return createSftpBackend();
   }
 }
@@ -290,7 +292,7 @@ RemoteWorker::Result RemoteWorker::uploadFile(const PlanItem & item, QString & e
     if (!ok) return Skipped;
   }
   const QString tmpName = item.Size > g_ResumeThreshold.load() ? item.Dst + ".filepart" : item.Dst;
-  const auto r = FB->upload(item.Src, tmpName, item.Size, 0644, [this](qint64 delta) {
+  const auto r = FB->upload(item.Src, tmpName, item.Size, 0644, item.MTime, [this](qint64 delta) {
     FProgress.FileDone += delta;
     FProgress.Done += delta;
     reportProgress();
@@ -940,7 +942,7 @@ void RemoteFileSystem::onListed(const QString & path, const QVector<RemoteEntry>
     e.Modified = QDateTime::fromSecsSinceEpoch(r.MTime);
     e.ModifiedPrecision = r.MTimePrecision;
     e.Mode = r.Mode & 07777;
-    e.Rights = DirModel::rightsFromMode(r.Mode);
+    e.Rights = r.Mode ? DirModel::rightsFromMode(r.Mode) : QString();   // WebDAV: brak uprawnień
     e.Owner = r.Owner;
     e.Group = r.Group;
     e.LinkTarget = r.LinkTarget;

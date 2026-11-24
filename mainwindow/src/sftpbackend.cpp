@@ -201,7 +201,7 @@ public:
     return sftp_utimes(FSftp, path.toUtf8().constData(), times) == 0;
   }
 
-  IoResult upload(const QString & localFile, const QString & remoteFile, qint64, quint32 mode,
+  IoResult upload(const QString & localFile, const QString & remoteFile, qint64, quint32 mode, qint64,
                   const Progress & progress) override
   {
     FLocalError.clear();

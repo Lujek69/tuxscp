@@ -3,6 +3,7 @@
 // Użycie: transfer_test sftp://test@HOST /home/test/dane <klucz_prywatny>
 // Pobiera wybrane pliki/katalogi, wysyła je z powrotem do ~/upload_test
 // i porównuje sumy SHA-256 (lokalnie oraz przez ssh na serwerze).
+#include "filesystem.h"
 #include "sessiondata.h"
 #include "transferqueue.h"
 
@@ -13,7 +14,9 @@
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <QProcess>
+#include <QSet>
 #include <QTemporaryDir>
+#include <QThread>
 #include <QTimer>
 #include <QWidget>
 #include <cstdio>
@@ -103,6 +106,21 @@ int main(int argc, char ** argv)
           }
   });
   hostKeyResponder.start(200);
+  // Inne okna (np. błąd z Retry/Skip/Abort) – wypisz treść, żeby zawieszony test było widać
+  QTimer dialogLogger;
+  QObject::connect(&dialogLogger, &QTimer::timeout, [] {
+    static QSet<QWidget *> seen;
+    for (QWidget * w : QApplication::topLevelWidgets())
+      if (w->isVisible() && w->inherits("QMessageBox") && !seen.contains(w))
+      {
+        seen.insert(w);
+        if (QWidget * l = w->findChild<QWidget *>("qt_msgbox_label"))
+          std::printf("  [okno] %s\n", qPrintable(l->property("text").toString().replace('\n', " | ")));
+        if (QWidget * l = w->findChild<QWidget *>("qt_msgbox_informativelabel"))
+          std::printf("         %s\n", qPrintable(l->property("text").toString().replace('\n', " | ")));
+      }
+  });
+  dialogLogger.start(3000);
   if (argc < 4)
   {
     std::printf("Użycie: %s sftp://user@host /zdalny/katalog/dane klucz_prywatny\n", argv[0]);
@@ -113,7 +131,13 @@ int main(int argc, char ** argv)
   const QString data = QString::fromLocal8Bit(argv[2]);
   s.PublicKeyFile = QString::fromLocal8Bit(argv[3]);
   const QString sshHost = s.UserName + "@" + s.HostName;
-  const QString remoteUpload = QFileInfo(data).path() + "/upload_test";
+  // WebDAV: katalog główny serwera to podkatalog w systemie plików VM (np. /home/test/dav)
+  const QString fsRoot = qEnvironmentVariable("REMOTE_FS_ROOT");
+  auto srv = [&](const QString & p) { return fsRoot + p; };
+  const bool hasModes = s.Protocol != fsWebDAV;   // WebDAV nie ma uprawnień
+  // Serwer testowy WebDAV (rclone) trzyma listingi katalogów przez 1 s – po zmianach przez ssh odczekaj
+  auto settle = [&] { if (!hasModes) QThread::msleep(1500); };
+  const QString remoteUpload = FileSystem::join(QFileInfo(data).path(), "upload_test");
 
   QTemporaryDir tmp;
   TransferQueue q(nullptr, s);
@@ -126,11 +150,11 @@ int main(int argc, char ** argv)
     runItem(q, false, {data + "/100_MB.bin"}, tmp.path(), &error, -1, &mbps);
     std::printf("download 100 MB: %.1f MB/s %s\n", mbps, qPrintable(error));
     QProcess::execute("ssh", {"-i", s.PublicKeyFile, "-o", "BatchMode=yes", sshHost,
-                              QString("mkdir -p '%1'").arg(remoteUpload)});
+                              QString("mkdir -p '%1'").arg(srv(remoteUpload))});
     runItem(q, true, {tmp.path() + "/100_MB.bin"}, remoteUpload, &error, -1, &mbps);
     std::printf("upload 100 MB: %.1f MB/s %s\n", mbps, qPrintable(error));
     QProcess::execute("ssh", {"-i", s.PublicKeyFile, "-o", "BatchMode=yes", sshHost,
-                              QString("rm -rf '%1'").arg(remoteUpload)});
+                              QString("rm -rf '%1'").arg(srv(remoteUpload))});
     return 0;
   }
 
@@ -152,7 +176,8 @@ int main(int argc, char ** argv)
 
   std::printf("2. Wysyłanie (upload) do %s\n", qPrintable(remoteUpload));
   QProcess::execute("ssh", {"-i", s.PublicKeyFile, "-o", "BatchMode=yes", sshHost,
-                            QString("rm -rf '%1' && mkdir -p '%1'").arg(remoteUpload)});
+                            QString("rm -rf '%1' && mkdir -p '%1'").arg(srv(remoteUpload))});
+  settle();
   QStringList up;
   for (const QString & e : QDir(tmp.path()).entryList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden))
     up << tmp.path() + "/" + e;
@@ -161,7 +186,7 @@ int main(int argc, char ** argv)
 
   std::printf("3. Porównanie sum SHA-256 (lokalne kopie vs serwer)\n");
   const auto local = localTree(tmp.path());
-  const auto remote = remoteTree(sshHost, s.PublicKeyFile, remoteUpload);
+  const auto remote = remoteTree(sshHost, s.PublicKeyFile, srv(remoteUpload));
   CHECK(local.size() == remote.size(),
         QString("liczba plików: lokalnie %1, na serwerze %2").arg(local.size()).arg(remote.size()));
   int diff = 0;
@@ -171,7 +196,7 @@ int main(int argc, char ** argv)
       if (++diff <= 5) std::printf("    różnica: %s\n", qPrintable(it.key()));
     }
   CHECK(diff == 0, QString("zgodne sumy wszystkich plików (różnic: %1)").arg(diff));
-  const auto original = remoteTree(sshHost, s.PublicKeyFile, data + "/Ąę katalog");
+  const auto original = remoteTree(sshHost, s.PublicKeyFile, srv(data) + "/Ąę katalog");
   Q_UNUSED(original);
   CHECK(remote.value("zażółć gęślą jaźń.txt") == sha(tmp.path() + "/zażółć gęślą jaźń.txt"), "polskie znaki w nazwie");
 
@@ -197,7 +222,8 @@ int main(int argc, char ** argv)
       }
   });
   QTemporaryDir tmp3;
-  const bool r = runItem(q, false, {data + "/brak_dostepu"}, tmp3.path(), &error);
+  // rclone (WebDAV) pokazuje katalog bez dostępu jako pusty – tam sprawdzamy nieistniejący katalog
+  const bool r = runItem(q, false, {data + (hasModes ? "/brak_dostepu" : "/nie_istnieje")}, tmp3.path(), &error);
   CHECK(!r && error.contains("skipped"), "błąd zgłoszony i pominięty: " + error.section('\n', 0, 0));
 
   std::printf("5b. Przenoszenie (Move = Upload/Download and Delete)\n");
@@ -221,7 +247,7 @@ int main(int argc, char ** argv)
     CHECK(ok && QFile::exists(mv.path() + "/przenies/pod/b.txt"), "Download and Delete");
     QProcess pr;
     pr.start("ssh", {"-i", s.PublicKeyFile, "-o", "BatchMode=yes", sshHost,
-                     QString("test -e '%1/przenies' && echo jest || echo brak").arg(remoteUpload)});
+                     QString("test -e '%1/przenies' && echo jest || echo brak").arg(srv(remoteUpload))});
     pr.waitForFinished(30000);
     CHECK(QString::fromUtf8(pr.readAllStandardOutput()).trimmed() == "brak", "zdalny katalog źródłowy usunięty");
   }
@@ -246,20 +272,25 @@ int main(int argc, char ** argv)
       QProcess pr;
       pr.start("ssh", {"-i", s.PublicKeyFile, "-o", "BatchMode=yes", sshHost, cmd});
       pr.waitForFinished(30000);
+      settle();
       return QString::fromUtf8(pr.readAllStandardOutput()).trimmed();
     };
     const QString base = remoteUpload + "/ops";
     CHECK(wait(fs.createDirectory(base, -1)).isEmpty(), "Create folder");
     CHECK(wait(fs.createDirectory(base + "/Nowy katalog ąę", 0750)).isEmpty(), "Create folder z uprawnieniami 0750");
-    CHECK(remote(QString("stat -c %a '%1/Nowy katalog ąę'").arg(base)) == "750", "uprawnienia 750 na serwerze");
+    if (hasModes)
+      CHECK(remote(QString("stat -c %a '%1/Nowy katalog ąę'").arg(srv(base))) == "750", "uprawnienia 750 na serwerze");
     CHECK(!wait(fs.createDirectory(base + "/Nowy katalog ąę", -1)).isEmpty(), "błąd przy istniejącym katalogu");
-    remote(QString("printf abc > '%1/plik.txt'; mkdir -p '%1/drzewo/a/b'; touch '%1/drzewo/a/b/x'").arg(base));
+    remote(QString("printf abc > '%1/plik.txt'; mkdir -p '%1/drzewo/a/b'; touch '%1/drzewo/a/b/x'").arg(srv(base)));
     CHECK(wait(fs.rename(base + "/plik.txt", base + "/zmieniony ż.txt")).isEmpty(), "Rename");
-    CHECK(remote(QString("cat '%1/zmieniony ż.txt'").arg(base)) == "abc", "plik po zmianie nazwy");
+    CHECK(remote(QString("cat '%1/zmieniony ż.txt'").arg(srv(base))) == "abc", "plik po zmianie nazwy");
     CHECK(!wait(fs.rename(base + "/zmieniony ż.txt", base + "/drzewo")).isEmpty(), "Rename na istniejącą nazwę = błąd");
+    if (hasModes)
+    {
     CHECK(wait(fs.changeMode({base + "/drzewo"}, 0600, 0077, true, false)).isEmpty(), "chmod rekurencyjny");
-    CHECK(remote(QString("stat -c %a '%1/drzewo' '%1/drzewo/a/b/x'").arg(base)).split('\n').join(' ') == "700 600",
+    CHECK(remote(QString("stat -c %a '%1/drzewo' '%1/drzewo/a/b/x'").arg(srv(base))).split('\n').join(' ') == "700 600",
           "chmod: katalog 700, plik 600 (bity x pliku bez zmian)");
+    }
     {
       qint64 bytes = -1; int files = 0, dirs = 0;
       QEventLoop l;
@@ -271,7 +302,7 @@ int main(int argc, char ** argv)
       CHECK(bytes == 3 && files == 2 && dirs == 5, QString("Calculate: %1 B, %2 pliki, %3 katalogi").arg(bytes).arg(files).arg(dirs));
     }
     CHECK(wait(fs.remove({base})).isEmpty(), "Delete rekurencyjny");
-    CHECK(remote(QString("test -e '%1' && echo jest || echo brak").arg(base)) == "brak", "katalog usunięty z serwera");
+    CHECK(remote(QString("test -e '%1' && echo jest || echo brak").arg(srv(base))) == "brak", "katalog usunięty z serwera");
   }
 
   std::printf("7. Synchronizacja (algorytm z TTerminal::SynchronizeCollect)\n");
@@ -285,6 +316,7 @@ int main(int argc, char ** argv)
       QProcess pr;
       pr.start("ssh", {"-i", s.PublicKeyFile, "-o", "BatchMode=yes", sshHost, cmd});
       pr.waitForFinished(30000);
+      settle();
       return QString::fromUtf8(pr.readAllStandardOutput()).trimmed();
     };
     QTemporaryDir ld;
@@ -307,7 +339,7 @@ int main(int argc, char ** argv)
     remote(QString("rm -rf '%1'; mkdir -p '%1/sub'; cd '%1' && printf same > same.txt && printf 'remote v1' > newer_local.txt "
                    "&& printf 'remote v2' > newer_remote.txt && printf R > only_remote.txt && printf short > size_diff.txt "
                    "&& touch -d '2024-01-01 10:00:00' same.txt size_diff.txt && touch -d '2024-02-01 10:00:00' newer_local.txt "
-                   "&& touch -d '2024-03-01 10:00:00' newer_remote.txt && touch -d '2024-01-01' only_remote.txt").arg(R));
+                   "&& touch -d '2024-03-01 10:00:00' newer_remote.txt && touch -d '2024-01-01' only_remote.txt").arg(srv(R)));
     auto collect = [&](SyncParams p) {
       QVector<SyncItem> items;
       QEventLoop l;
@@ -359,11 +391,14 @@ int main(int argc, char ** argv)
       if (i == qid) { ok = e.isEmpty() && !c; if (!e.isEmpty()) std::printf("    %s\n", qPrintable(e)); l2.quit(); } });
     l2.exec();
     CHECK(ok, "wykonanie listy kontrolnej");
-    const QString after = remote(QString("cd '%1' && find . -type f | sort | tr '\\n' ' '; echo; cat newer_local.txt").arg(R));
+    const QString after = remote(QString("cd '%1' && find . -type f | sort | tr '\\n' ' '; echo; cat newer_local.txt").arg(srv(R)));
     CHECK(after.contains("./nowy katalog ą/plik.txt") && after.contains("./sub/x.txt") && !after.contains("only_remote") &&
             after.contains("./newer_remote.txt") && after.endsWith("local v2"),
           "po synchronizacji: nowe wysłane, zbędny zdalny usunięty, nowszy zdalny zostawiony");
-    CHECK(remote(QString("stat -c %Y '%1/newer_local.txt'").arg(R)) == QString::number(
+    if (!hasModes)
+      std::printf("  (WebDAV: czas wysłanego pliku zależy od obsługi X-OC-Mtime przez serwer – pominięte)\n");
+    else
+    CHECK(remote(QString("stat -c %Y '%1/newer_local.txt'").arg(srv(R))) == QString::number(
             QDateTime::fromString("2024-03-01T10:00:00", Qt::ISODate).toSecsSinceEpoch()),
           "zachowany czas modyfikacji wysłanego pliku");
     CHECK(collect(SyncParams()).first.size() == 0 || [&] {
@@ -386,7 +421,7 @@ int main(int argc, char ** argv)
   }
 
   QProcess::execute("ssh", {"-i", s.PublicKeyFile, "-o", "BatchMode=yes", sshHost,
-                            QString("rm -rf '%1'").arg(remoteUpload)});
+                            QString("rm -rf '%1'").arg(srv(remoteUpload))});
   std::printf("\n%s (%d błędów)\n", failures ? "NIEUDANE" : "WSZYSTKO OK", failures);
   return failures ? 1 : 0;
 }
