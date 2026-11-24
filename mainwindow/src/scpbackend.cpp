@@ -9,6 +9,7 @@
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QFile>
+#include <QSet>
 #include <QRegularExpression>
 #include <QTimeZone>
 
@@ -58,7 +59,17 @@ public:
     return true;
   }
 
-  void close() override { FSsh.close(); }
+  void close() override
+  {
+    closeUpload();
+    FSsh.close();
+  }
+  void beginOperation() override
+  {
+    closeUpload();
+    FNewDirs.clear();
+    FCreated.clear();
+  }
   bool isConnected() const override { return FSsh.isConnected(); }
   QString protocolName() const override { return "SCP"; }
   QString lastError() const override { return FError; }
@@ -141,6 +152,13 @@ public:
 
   bool statImpl(const QString & path, RemoteStat & st, bool follow)
   {
+    // W katalogu utworzonym w tej operacji plik, którego jeszcze nie wysłaliśmy, nie istnieje –
+    // bez pytania serwera (przy wysyłaniu drzewa oszczędza polecenie na każdy plik)
+    if (FNewDirs.contains(FileSystem::parentOf(path)) && !FCreated.contains(path))
+    {
+      FError = tr("No such file or directory.");
+      return false;
+    }
     QByteArray o;
     if (!run(QString("LC_ALL=C stat %1 -c '%F|%s|%Y|%a' -- %2").arg(follow ? "-L" : "", shellQuote(path)), &o))
       return false;
@@ -167,13 +185,25 @@ public:
 
   bool mkdir(const QString & path, int mode) override
   {
-    return run(mode < 0 ? QString("mkdir %1").arg(shellQuote(path))
-                        : QString("mkdir %1 && chmod %2 %1").arg(shellQuote(path)).arg(mode, 4, 8, QChar('0')));
+    const bool ok = run(mode < 0 ? QString("mkdir %1").arg(shellQuote(path))
+                                 : QString("mkdir %1 && chmod %2 %1").arg(shellQuote(path)).arg(mode, 4, 8, QChar('0')));
+    if (ok)
+    {
+      FNewDirs.insert(path);
+      FCreated.insert(path);
+    }
+    return ok;
   }
   bool rmdir(const QString & path) override { return run(QString("rmdir %1").arg(shellQuote(path))); }
-  bool unlink(const QString & path) override { return run(QString("rm -f %1").arg(shellQuote(path))); }
+  bool unlink(const QString & path) override
+  {
+    FCreated.remove(path);
+    return run(QString("rm -f %1").arg(shellQuote(path)));
+  }
   bool rename(const QString & from, const QString & to) override
   {
+    // Pamięć istnienia plików w nowych katalogach: nazwa docelowa istnieje (np. po .filepart)
+    FCreated.insert(to);
     return run(QString("mv -f %1 %2").arg(shellQuote(from), shellQuote(to)));
   }
   bool chmod(const QString & path, quint32 mode) override
@@ -201,17 +231,38 @@ public:
     }
     const QString dir = FileSystem::parentOf(remoteFile);
     const QString name = remoteFile.mid(remoteFile.lastIndexOf('/') + 1);
-    ssh_scp scp = ssh_scp_new(FSsh.session(), SSH_SCP_WRITE, dir.toUtf8().constData());
-    if (!scp || ssh_scp_init(scp) != SSH_OK ||
-        ssh_scp_push_file64(scp, name.toUtf8().constData(), quint64(size), int(mode & 0777)) != SSH_OK)
+    // Kanał "scp -t katalog" zostaje otwarty dla kolejnych plików w tym samym katalogu (jak scp -r)
+    if (FUpload && FUploadDir != dir)
+      closeUpload();
+    if (!FUpload)
+    {
+      FUpload = ssh_scp_new(FSsh.session(), SSH_SCP_WRITE, dir.toUtf8().constData());
+      if (!FUpload || ssh_scp_init(FUpload) != SSH_OK)
+      {
+        FError = FSsh.sshError();
+        closeUpload();
+        return IoFailed;
+      }
+      FUploadDir = dir;
+    }
+    ssh_scp scp = FUpload;
+    if (ssh_scp_push_file64(scp, name.toUtf8().constData(), quint64(size), int(mode & 0777)) != SSH_OK)
     {
       FError = FSsh.sshError();
-      if (scp) ssh_scp_free(scp);
+      closeUpload();
       return IoFailed;
     }
+    FCreated.insert(remoteFile);
     QByteArray buf(65536, Qt::Uninitialized);
     IoResult result = IoOk;
     qint64 sent = 0;
+    // Pusty plik: libssh potwierdza koniec pliku (i wraca do stanu na następny plik w tym samym
+    // kanale) dopiero przy zapisie – zapis zera bajtów
+    if (size == 0 && ssh_scp_write(scp, "", 0) != SSH_OK)
+    {
+      FError = FSsh.sshError();
+      result = IoFailed;
+    }
     while (sent < size)
     {
       const qint64 n = in.read(buf.data(), qMin<qint64>(buf.size(), size - sent));
@@ -234,14 +285,15 @@ public:
         break;
       }
     }
-    ssh_scp_close(scp);
-    ssh_scp_free(scp);
+    if (result != IoOk)
+      closeUpload();   // przerwany plik – kanał w połowie danych nie nadaje się do następnego
     return result;
   }
 
   IoResult download(const QString & remoteFile, const QString & localFile, qint64, const Progress & progress, qint64) override
   {
     FError.clear();
+    closeUpload();
     ssh_scp scp = ssh_scp_new(FSsh.session(), SSH_SCP_READ, remoteFile.toUtf8().constData());
     if (!scp || ssh_scp_init(scp) != SSH_OK)
     {
@@ -299,6 +351,21 @@ public:
   }
 
 private:
+  void closeUpload()
+  {
+    if (FUpload)
+    {
+      ssh_scp_close(FUpload);
+      ssh_scp_free(FUpload);
+      FUpload = nullptr;
+    }
+    FUploadDir.clear();
+  }
+
+  ssh_scp FUpload = nullptr;
+  QString FUploadDir;
+  QSet<QString> FNewDirs, FCreated;
+
   // Polecenie; przy niezerowym kodzie wyjścia FError = polecenie + jego wyjście (jak WinSCP)
   bool run(const QString & command, QByteArray * out = nullptr)
   {

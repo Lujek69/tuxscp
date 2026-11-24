@@ -169,6 +169,27 @@ int main(int argc, char ** argv)
     q.setLog(sessionLog, QString());   // nagłówek sesji dopisuje kolejka przy łączeniu
   }
 
+  if (qEnvironmentVariableIsSet("SMALL_FILES"))
+  {
+    // Wiele małych plików: katalog duzo_plikow (2000 plików) w obie strony, czas i pliki/s
+    QString error;
+    QElapsedTimer t;
+    t.start();
+    runItem(q, false, {data + "/duzo_plikow"}, tmp.path(), &error);
+    const double down = t.elapsed() / 1000.0;
+    std::printf("download 2000 plików: %.1f s (%.0f plików/s) %s\n", down, 2000 / down, qPrintable(error.section('\n', 0, 0)));
+    QProcess::execute("ssh", {"-i", s.PublicKeyFile, "-o", "BatchMode=yes", sshHost,
+                              QString("rm -rf '%1'; mkdir -p '%1'").arg(srv(remoteUpload))});
+    settle();
+    t.restart();
+    runItem(q, true, {tmp.path() + "/duzo_plikow"}, remoteUpload, &error);
+    const double up = t.elapsed() / 1000.0;
+    std::printf("upload 2000 plików: %.1f s (%.0f plików/s) %s\n", up, 2000 / up, qPrintable(error.section('\n', 0, 0)));
+    QProcess::execute("ssh", {"-i", s.PublicKeyFile, "-o", "BatchMode=yes", sshHost,
+                              QString("rm -rf '%1'").arg(srv(remoteUpload))});
+    return 0;
+  }
+
   if (qEnvironmentVariableIsSet("SPEED_ONLY"))
   {
     // Sam przepływ: jeden plik 100 MB w obie strony
@@ -248,7 +269,11 @@ int main(int argc, char ** argv)
       QEventLoop l;
       QString e;
       bool c = false;
-      const int id = q.add(false, {data + "/100_MB.bin"}, tmp4.path(), false, true);   // bez pytań: wznów
+      // Pierwszy raz z limitem prędkości, żeby szybki protokół (FTP bez TLS) nie skończył przed przerwaniem
+      CopyParam p;
+      if (cancelMs >= 0)
+        p.CPSLimit = 20 * 1024 * 1024;
+      const int id = q.add(false, {data + "/100_MB.bin"}, tmp4.path(), false, true, &p);   // bez pytań: wznów
       QObject::connect(&q, &TransferQueue::itemFinished, &l, [&](int i, bool, const QString &, const QString & err, bool cn, bool) {
         if (i == id) { e = err; c = cn; l.quit(); } });
       if (cancelMs >= 0)
@@ -278,7 +303,10 @@ int main(int argc, char ** argv)
       QEventLoop l;
       QString e;
       bool c = false;
-      const int id = q.add(true, {local}, R, false, true);
+      CopyParam p;
+      if (cancel)
+        p.CPSLimit = 20 * 1024 * 1024;
+      const int id = q.add(true, {local}, R, false, true, &p);
       QObject::connect(&q, &TransferQueue::itemFinished, &l, [&](int i, bool, const QString &, const QString & err, bool cn, bool) {
         if (i == id) { e = err; c = cn; l.quit(); } });
       if (cancel)

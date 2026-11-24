@@ -196,7 +196,7 @@ public:
 
   bool mkdir(const QString & path, int mode) override
   {
-    if (!quote({"MKD " + path}))
+    if (!quote({"MKD " + path}, FileSystem::parentOf(path)))
       return false;
     RemoteEntry e;
     e.IsDir = true;
@@ -206,11 +206,11 @@ public:
       chmod(path, quint32(mode));
     return true;
   }
-  bool rmdir(const QString & path) override { return quote({"RMD " + path}) && cacheUpdate(path, nullptr); }
-  bool unlink(const QString & path) override { return quote({"DELE " + path}) && cacheUpdate(path, nullptr); }
+  bool rmdir(const QString & path) override { return quote({"RMD " + path}, FileSystem::parentOf(path)) && cacheUpdate(path, nullptr); }
+  bool unlink(const QString & path) override { return quote({"DELE " + path}, FileSystem::parentOf(path)) && cacheUpdate(path, nullptr); }
   bool rename(const QString & from, const QString & to) override
   {
-    if (!quote({"RNFR " + from, "RNTO " + to}))
+    if (!quote({"RNFR " + from, "RNTO " + to}, FileSystem::parentOf(from)))
       return false;
     RemoteEntry moved;
     bool found = false;
@@ -225,13 +225,25 @@ public:
   }
   bool chmod(const QString & path, quint32 mode) override
   {
-    return quote({QString("SITE CHMOD %1 %2").arg(mode, 3, 8, QChar('0')).arg(path)});
+    return quote({QString("SITE CHMOD %1 %2").arg(mode, 3, 8, QChar('0')).arg(path)}, FileSystem::parentOf(path));
   }
   bool setModificationTime(const QString & path, qint64 mtime) override
   {
     const QString t = QDateTime::fromSecsSinceEpoch(mtime, QTimeZone::UTC).toString("yyyyMMddHHmmss");
     // MFMT (standard), a gdy serwer go nie zna – "MDTM czas ścieżka" (vsftpd z mdtm_write)
-    if (!(quote({"MFMT " + t + " " + path}) || quote({"MDTM " + t + " " + path})))
+    // MFMT (standard); serwer bez niego (vsftpd) zapamiętany – od razu "MDTM czas ścieżka"
+    bool ok = false;
+    if (FMfmt != 0)
+    {
+      ok = quote({"MFMT " + t + " " + path}, FileSystem::parentOf(path));
+      if (!ok && FLastCode >= 500 && FLastCode < 510)
+        FMfmt = 0;
+      else if (ok)
+        FMfmt = 1;
+    }
+    if (!ok && FMfmt != 1)
+      ok = quote({"MDTM " + t + " " + path}, FileSystem::parentOf(path));
+    if (!ok)
       return false;
     for (RemoteEntry & e : FCache[FileSystem::parentOf(path)])
       if (e.Name == path.mid(path.lastIndexOf('/') + 1)) { e.MTime = mtime; e.MTimePrecision = 0; }
@@ -377,17 +389,40 @@ private:
     return check(rc);
   }
 
-  bool quote(const QStringList & commands)
+  // Polecenia z prefiksem "*": nieudane polecenie nie zrywa połączenia sterującego (bez tego curl
+  // rozłącza się po każdej odpowiedzi 4xx/5xx i następne polecenie zaczyna od logowania);
+  // wynik każdego polecenia z jego odpowiedzi (debugCallback)
+  // dir: katalog, z którego wysłać polecenia – ten sam co przy przesyłaniu pliku, więc curl nie
+  // przechodzi między katalogami (CWD) przy każdym pliku; ścieżki w poleceniach są bezwzględne
+  bool quote(const QStringList & commands, const QString & dir = QString())
   {
-    prepare(FBase + "/");
+    prepare(dir.isEmpty() ? FBase + "/" : url(dir, true));
     curl_slist * list = nullptr;
     for (const QString & c : commands)
-      list = curl_slist_append(list, c.toUtf8().constData());
+      list = curl_slist_append(list, ("*" + c).toUtf8().constData());
     curl_easy_setopt(FCurl, CURLOPT_QUOTE, list);
     curl_easy_setopt(FCurl, CURLOPT_NOBODY, 1L);
+    FCommandResults.clear();
     const CURLcode rc = curl_easy_perform(FCurl);
     curl_slist_free_all(list);
-    return check(rc);
+    if (!check(rc))
+      return false;
+    for (const QString & c : commands)
+    {
+      const auto it = std::find_if(FCommandResults.cbegin(), FCommandResults.cend(),
+                                   [&](const QPair<QString, QString> & r) { return r.first == c; });
+      if (it == FCommandResults.cend())
+        continue;
+      const int code = it->second.left(3).toInt();
+      FLastCode = code;
+      if (code >= 400)
+      {
+        FLastResponse = it->second;
+        FError = it->second;
+        return false;
+      }
+    }
+    return true;
   }
 
   bool check(CURLcode rc)
@@ -446,7 +481,7 @@ private:
   // MDTM daje czas z dokładnością do sekundy (LIST tylko do minuty)
   void preciseTime(const QString & path, RemoteStat & st)
   {
-    if (quote({"MDTM " + path}))
+    if (quote({"MDTM " + path}, FileSystem::parentOf(path)))
     {
       static const QRegularExpression re("^213 (\\d{14})");
       for (const QString & r : std::as_const(FResponses))
@@ -612,6 +647,7 @@ private:
     if (type == CURLINFO_HEADER_OUT)
     {
       QString cmd = QString::fromUtf8(text, qsizetype(size)).trimmed();
+      static_cast<FtpBackend *>(data)->FPendingCommand = cmd;
       if (cmd.startsWith("PASS ", Qt::CaseInsensitive))
         cmd = "PASS " + (Log::channel().Log && Log::channel().Log->sensitive() ? cmd.mid(5) : QString("****"));
       Log::sent(cmd);
@@ -624,6 +660,12 @@ private:
     auto * self = static_cast<FtpBackend *>(data);
     const QString line = QString::fromUtf8(text, qsizetype(size)).trimmed();
     Log::received(line);
+    // Odpowiedź końcowa ("226 …", nie "226-…") na ostatnie wysłane polecenie
+    if (!self->FPendingCommand.isEmpty() && line.size() >= 4 && line[3] == ' ')
+    {
+      self->FCommandResults.append({self->FPendingCommand, line});
+      self->FPendingCommand.clear();
+    }
     self->FResponses << line;
     if (line.size() > 3 && (line[0] == '4' || line[0] == '5'))
       self->FLastResponse = line;
@@ -637,6 +679,9 @@ private:
   QByteArray FUrl, FUser, FPass, FCustom, FPinned;
   bool FTls = false, FImplicit = false, FInsecure = false, FConnected = false;
   int FMlsd = -1;   // -1 nieznane, 0 brak, 1 obsługiwane
+  int FMfmt = -1;   // jak wyżej, dla MFMT
+  QString FPendingCommand;
+  QList<QPair<QString, QString>> FCommandResults;   // polecenie -> odpowiedź (bieżące żądanie)
   int FListAll = 2;
   int FLastCode = 0;
   QHash<QString, QVector<RemoteEntry>> FCache;   // listingi katalogów w bieżącej operacji

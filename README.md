@@ -168,6 +168,8 @@ Testy bez serwera dla importu stron i klucze `.ppk` (klucze z puttygen na serwer
 HOME=$(mktemp -d) SSH_AUTH_SOCK= ./mainwindow/build/ppk_test test@SERWER KATALOG_Z_PPK PLIK_Z_HASŁEM
 ```
 
+Pomiar wielu małych plików (katalog `duzo_plikow`, 2000 plików w obie strony): `SMALL_FILES=1`.
+
 Ustawienia zaawansowane w teście przesyłania: `SESSION_OPTIONS="ProxyMethod=2;ProxyHost=…;ProxyPort=…"`
 (klucze jak w WinSCP.ini), pośrednik HTTP na serwerze testowym: `testenv/vm-setup-proxy.sh`.
 
