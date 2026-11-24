@@ -78,6 +78,7 @@ public:
   CopyParam DefaultCopyParam;
   QList<CopyParamPreset> CopyParamList;   // gdy CopyParamListDefaults – presety domyślne WinSCP
   bool CopyParamListDefaults = true;
+  bool CopyParamAutoSelectNotice = true;   // okno przy automatycznym wyborze presetu
   // Polecenia własne ([...\Interface\CustomCommands]); domyślne nie są zapisywane
   QList<CustomCommandType> CustomCommandList;
   bool CustomCommandsDefaults = true;

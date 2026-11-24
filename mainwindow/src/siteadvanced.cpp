@@ -178,6 +178,8 @@ const QSet<QString> & SiteAdvancedDialog::supportedControls()
     // Pośrednik (SSH, FTP, WebDAV/S3)
     "SshProxyMethodCombo", "FtpProxyMethodCombo", "NeonProxyMethodCombo", "ProxyHostEdit", "ProxyPortEdit",
     "ProxyUsernameEdit", "ProxyPasswordEdit", "ProxyLocalCommandEdit", "ProxyDNSCombo",
+    // SCP/Powłoka: polecenie powłoki (SCP i powłoka poleceń SFTP), aliasy, zmienne narodowe
+    "ShellEdit", "ClearAliasesCheck", "UnsetNationalVarsCheck",
     // FTP, TLS, S3
     "FtpPasvModeCheck", "FtpAccountEdit", "FtpUseMlsdCombo", "FtpListAllCombo",
     "MinTlsVersionCombo", "MaxTlsVersionCombo", "TlsCertificateFileEdit",

@@ -714,6 +714,13 @@ void RemoteWorker::transfer(int id, bool upload, const QStringList & sources, co
   }
   if (FParams.ExcludeEmptyDirectories)
     removeEmptyDirectories(plan);
+  if (!upload)
+  {
+    QStringList files;
+    for (const PlanItem & p : std::as_const(plan))
+      if (!p.Dir) files << p.Src;
+    FB->prefetchDownloads(files);
+  }
   Log::message(QString("Copying %1 files/directories to %2 directory \"%3\"")
                  .arg(sources.size()).arg(upload ? "remote" : "local", targetDir));
   Log::message("  " + FParams.infoStr("; "));

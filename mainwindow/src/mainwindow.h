@@ -44,6 +44,7 @@ public:
   void fillCustomCommandsMenu(QMenu * menu, bool fileCommands);
   void adHocCustomCommand();
   void updateCustomCommandShortcuts();
+  void transferPresetAutoSelect();
   static CopyParam editCopyParam();
   void closeSession();
   void showPreferences(const QString & sheet = QString());
@@ -92,6 +93,7 @@ private:
   LocalFileSystem * FOtherLocalFs = nullptr;
   RemoteFileSystem * FSftp = nullptr;
   class FileFindDialog * FFindDialog = nullptr;
+  QString FCopyParamAutoSelected, FCopyParamDefault;   // TCustomScpExplorerForm: ostatni wybrany automatycznie / "domyślny"
   CustomCommandType FLastCustomCommand;          // ostatnie polecenie ad hoc
   QList<QAction *> FCustomCommandShortcuts;
   bool runRemoteCommand(const RemoteCommandJob & job, QString & output);

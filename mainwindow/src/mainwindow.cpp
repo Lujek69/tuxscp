@@ -2,6 +2,7 @@
 #include "mainwindow.h"
 #include "bookmarkdialogs.h"
 #include "findfiles.h"
+#include "copyparamsframe.h"
 #include "customcommanddialogs.h"
 #include "filepanel.h"
 #include "filesystem.h"
@@ -114,6 +115,7 @@ MainWindow::MainWindow(UiDef * ui, QWidget * parent) : QMainWindow(parent), FUi(
   connect(FLocal, &FilePanel::activated, this, &MainWindow::setActivePanel);
   connect(FRemote, &FilePanel::activated, this, &MainWindow::setActivePanel);
   connect(FLocal, &FilePanel::pathChanged, this, &MainWindow::updateTitle);
+  connect(FLocal, &FilePanel::pathChanged, this, &MainWindow::transferPresetAutoSelect);
   for (FilePanel * p : {FLocal, FRemote})
     connect(p, &FilePanel::filesDropped, this,
             [this](FilePanel * target, int side, const QStringList & sources, const QString & dir, bool move) {
@@ -121,6 +123,7 @@ MainWindow::MainWindow(UiDef * ui, QWidget * parent) : QMainWindow(parent), FUi(
     });
   FRemote->setDragDownloader([this](const QStringList & paths) { return downloadForDrag(paths); });
   connect(FRemote, &FilePanel::pathChanged, this, &MainWindow::updateTitle);
+  connect(FRemote, &FilePanel::pathChanged, this, &MainWindow::transferPresetAutoSelect);
 
   FQueuePanel = buildQueue(central);
   v->addWidget(FQueuePanel);
@@ -201,7 +204,10 @@ void MainWindow::buildToolbars()
       c->setMinimumWidth(item.value("width").toInt(150));
       c->setToolTip(tr("Transfer Settings"));
       FTransferCombos << c;
-      connect(c, &QComboBox::activated, this, [c] {
+      connect(c, &QComboBox::activated, this, [this, c] {
+        // Wybór ręczny: gdy poprzedni nie był automatyczny, staje się "domyślnym" (powrót bez reguły)
+        if (FCopyParamAutoSelected.isEmpty())
+          FCopyParamDefault = c->currentData().toString();
         config().CopyParamCurrent = c->currentData().toString();
         config().save();
       });
@@ -463,6 +469,62 @@ void MainWindow::openDirectory(FilePanel * panel, bool addBookmark)
     FLocal->navigate(local);
   if (FSftp && !remoteDir.isEmpty() && remoteDir != FRemote->model()->path())
     FRemote->navigate(remoteDir);
+}
+
+// ---------------------------------------------------------------------------
+// TCustomScpExplorerForm::TransferPresetAutoSelect: pierwszy preset z pasującą regułą; bez
+// pasującego – powrót do presetu wybranego wcześniej ręcznie ("domyślnego")
+void MainWindow::transferPresetAutoSelect()
+{
+  if (!FSftp)
+    return;
+  const SessionData & d = FSftp->session();
+  const QList<CopyParamPreset> & list = config().CopyParamList;
+  int index = -1;
+  for (int i = 0; i < list.size() && index < 0; ++i)
+    if (list[i].ruleMatches(d.HostName, d.UserName, FRemote->model()->path(), FLocal->model()->path()))
+      index = i;
+  const QString previous = config().CopyParamCurrent;
+  if (index < 0)
+  {
+    FCopyParamAutoSelected.clear();
+    config().CopyParamCurrent = FCopyParamDefault;
+  }
+  else if (list[index].Name != FCopyParamAutoSelected)
+  {
+    FCopyParamAutoSelected = list[index].Name;
+    config().CopyParamCurrent = list[index].Name;
+  }
+  if (config().CopyParamCurrent == previous)
+    return;
+  config().save();
+  updateTransferCombos();
+  // COPY_PARAM_AUTOSELECTED / COPY_PARAM_DEFAULT_CUSTOM / COPY_PARAM_DEFAULT_NORM
+  const QString name = QString(config().CopyParamCurrent).remove('&');
+  const QString message = index >= 0 ? tr("Transfer settings preset '%1' was automatically selected.").arg(name)
+                          : config().CopyParamCurrent.isEmpty() ? tr("Returned back to default transfer settings.")
+                                                                : tr("Returned back to transfer settings preset '%1'.").arg(name);
+  if (!config().CopyParamAutoSelectNotice)
+  {
+    statusBar()->showMessage(message, 8000);   // WinSCP: notatka w rogu okna
+    return;
+  }
+  QString info = config().currentCopyParam().infoStr("\n", copyParamAttrs(true, FProtocol));
+  if (index >= 0)
+    info += "\n \n" + tr("Autoselection rule:\n%1").arg(list[index].ruleInfo("\n"));
+  QMessageBox box(QMessageBox::Information, AppName, "<b>" + message.toHtmlEscaped() + "</b>", QMessageBox::Ok, this);
+  box.setInformativeText(info);
+  QPushButton * configure = box.addButton(tr("&Configure..."), QMessageBox::ActionRole);
+  auto * never = new QCheckBox(tr("Never ask me a&gain"));
+  box.setCheckBox(never);
+  box.exec();
+  if (never->isChecked())
+  {
+    config().CopyParamAutoSelectNotice = false;
+    config().save();
+  }
+  if (box.clickedButton() == configure)
+    showPreferences("CopyParamListSheet");
 }
 
 // ---------------------------------------------------------------------------

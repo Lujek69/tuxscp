@@ -30,6 +30,11 @@ public:
   // koniec wyniku rozpoznawany po znaczniku z kodem wyjścia ("end-of-file:$?")
   bool startShell();
   int shell(const QString & command, QByteArray * out, QByteArray * err);
+  // Kanał stałej powłoki do własnego protokołu (scp przez polecenie powłoki z ustawień);
+  // bufor odpowiedzi musi być pusty. resetShell zamyka ją (następne polecenie otworzy nową).
+  ssh_channel rawShell();
+  void resetShell();
+  bool customShell() const { return !FShellCommand.isEmpty(); }
   // AnyCommand w powłoce: "cd" do katalogu, polecenie (stderr razem z stdout), potem "pwd"
   int anyCommand(QString & dir, const QString & command, QString & output);
 
@@ -44,6 +49,8 @@ private:
   ssh_channel FShell = nullptr;
   QByteArray FMarker;
   QByteArray FShellBuffer;
+  QString FShellCommand;
+  bool FClearAliases = true, FUnsetNationalVars = true;
   RemoteBackend::Callbacks FCb;
   std::unique_ptr<SshTunnel> FTunnel;
 };

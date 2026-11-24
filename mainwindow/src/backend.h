@@ -67,6 +67,8 @@ public:
   // Koniec przesyłania: dokończ odłożone potwierdzenia (SCP: zamknięcie kanału "scp -t"; libssh
   // nie czyta odpowiedzi po ostatnim pliku, więc bez tego czas pliku mógłby być ustawiony później)
   virtual void endOperation() {}
+  // Pliki, które operacja zaraz pobierze (w tej kolejności) – SCP pobiera je jednym "scp -f"
+  virtual void prefetchDownloads(const QStringList & remoteFiles) { Q_UNUSED(remoteFiles); }
 
   virtual bool list(const QString & dir, QVector<RemoteEntry> & out) = 0;   // dowiązania rozwiązane
   virtual bool stat(const QString & path, RemoteStat & st) = 0;             // podąża za dowiązaniami

@@ -79,9 +79,11 @@ struct CopyParamPreset
 {
   QString Name;
   CopyParam Params;
-  // Reguła automatycznego wyboru (TCopyParamRule) – zachowywana, jeszcze niestosowana
+  // Reguła automatycznego wyboru (TCopyParamRule): maski hosta, użytkownika i katalogów
   bool HasRule = false;
   QString RuleHostName, RuleUserName, RuleRemoteDirectory, RuleLocalDirectory;
+  bool ruleMatches(const QString & host, const QString & user, const QString & remoteDir, const QString & localDir) const;
+  QString ruleInfo(const QString & separator) const;   // TCopyParamRule::GetInfoStr
 };
 
 namespace CopyParams

@@ -5,6 +5,7 @@
 #include "backend.h"
 #include "filesystem.h"
 #include "sshconnection.h"
+#include "sessionlog.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -37,6 +38,173 @@ quint32 modeFromRights(const QString & r)
   return m;
 }
 
+// Kanał protokołu scp: osobny kanał exec ("scp -t"/"scp -f") albo stała powłoka, gdy w ustawieniach
+// strony jest polecenie powłoki (np. "sudo su -") – wtedy scp działa z jej uprawnieniami, jak w WinSCP
+class ScpChannel
+{
+public:
+  bool active() const { return FCh != nullptr; }
+  bool viaShell() const { return FShell; }
+
+  bool start(SshConnection & ssh, const QString & command, bool viaShell, QString & error)
+  {
+    FShell = viaShell;
+    FBuf.clear();
+    Log::sent(command);
+    if (viaShell)
+    {
+      // Powłoka (np. dash) czyta polecenia z potoku blokami i połknęłaby dane protokołu wysłane
+      // zaraz za poleceniem – dane dopiero po znaczniku wypisanym tuż przed uruchomieniem scp
+      FCh = ssh.rawShell();
+      if (!FCh || !write("echo LinuxSCP-scp-ready; " + command.toUtf8() + "\n"))
+      {
+        error = ssh.sshError();
+        FCh = nullptr;
+        return false;
+      }
+      QByteArray line;
+      do
+      {
+        if (!readLine(line))
+        {
+          error = ssh.sshError();
+          abort(ssh);
+          return false;
+        }
+      } while (line.trimmed() != "LinuxSCP-scp-ready");
+      return true;
+    }
+    FCh = ssh_channel_new(ssh.session());
+    if (!FCh || ssh_channel_open_session(FCh) != SSH_OK || ssh_channel_request_exec(FCh, command.toUtf8().constData()) != SSH_OK)
+    {
+      error = ssh.sshError();
+      if (FCh) ssh_channel_free(FCh);
+      FCh = nullptr;
+      return false;
+    }
+    return true;
+  }
+
+  bool write(const char * data, int size)
+  {
+    while (FCh && size > 0)
+    {
+      const int n = ssh_channel_write(FCh, data, uint32_t(size));
+      if (n <= 0)
+        return false;
+      data += n;
+      size -= n;
+    }
+    return FCh != nullptr;
+  }
+  bool write(const QByteArray & d) { return write(d.constData(), int(d.size())); }
+
+  // Najwyżej max bajtów (najpierw z bufora); <= 0 = błąd albo koniec kanału
+  int read(char * out, int max)
+  {
+    if (!FBuf.isEmpty())
+    {
+      const int n = qMin(max, int(FBuf.size()));
+      memcpy(out, FBuf.constData(), size_t(n));
+      FBuf.remove(0, n);
+      return n;
+    }
+    if (!FCh)
+      return -1;
+    for (int waited = 0; waited < 120; ++waited)
+    {
+      const int n = ssh_channel_read_timeout(FCh, out, uint32_t(max), 0, 500);
+      if (n != 0)
+        return n;
+      if (ssh_channel_is_eof(FCh) || ssh_channel_is_closed(FCh))
+        return -1;
+    }
+    return -1;   // 60 s bez danych
+  }
+
+  // Linia protokołu (bez "\n"); czyta po kawałku do bufora – za linią nadawca czeka na odpowiedź
+  bool readLine(QByteArray & line)
+  {
+    for (;;)
+    {
+      const int eol = int(FBuf.indexOf('\n'));
+      if (eol >= 0)
+      {
+        line = FBuf.left(eol);
+        FBuf.remove(0, eol + 1);
+        return true;
+      }
+      char tmp[4096];
+      if (!FCh)
+        return false;
+      int n = 0;
+      for (int waited = 0; waited < 120 && n == 0; ++waited)
+      {
+        n = ssh_channel_read_timeout(FCh, tmp, sizeof tmp, 0, 500);
+        if (n == 0 && (ssh_channel_is_eof(FCh) || ssh_channel_is_closed(FCh)))
+          return false;
+      }
+      if (n <= 0)
+        return false;
+      FBuf.append(tmp, n);
+    }
+  }
+
+  // Odpowiedź drugiej strony: 0 = OK, 1 = ostrzeżenie, 2 = błąd krytyczny (z komunikatem), -1 = kanał
+  int ack(QString & message)
+  {
+    message.clear();
+    char c;
+    if (read(&c, 1) != 1)
+      return -1;
+    if (c == 0)
+      return 0;
+    QByteArray line;
+    if (c != 1 && c != 2)
+    {
+      readLine(line);
+      message = QString::fromUtf8(QByteArray(1, c) + line).trimmed();
+      return 2;
+    }
+    readLine(line);
+    message = QString::fromUtf8(line).trimmed();
+    Log::received(message);
+    return c;
+  }
+
+  // Normalne zakończenie: kanał exec zamknięty (scp kończy po EOF), powłoka zostaje
+  void close(SshConnection &)
+  {
+    if (FCh && !FShell)
+    {
+      ssh_channel_send_eof(FCh);
+      ssh_channel_close(FCh);
+      ssh_channel_free(FCh);
+    }
+    FCh = nullptr;
+    FBuf.clear();
+  }
+
+  // Przerwanie w połowie: kanał exec zamknięty, powłoka zamknięta (następne polecenie otworzy nową)
+  void abort(SshConnection & ssh)
+  {
+    if (FCh && FShell)
+      ssh.resetShell();
+    else if (FCh)
+    {
+      ssh_channel_close(FCh);
+      ssh_channel_free(FCh);
+    }
+    FCh = nullptr;
+    FBuf.clear();
+  }
+
+private:
+  ssh_channel FCh = nullptr;
+  bool FShell = false;
+  QByteArray FBuf;
+};
+
 class ScpBackend : public RemoteBackend
 {
 public:
@@ -61,14 +229,21 @@ public:
 
   void close() override
   {
-    closeUpload();
+    FDownload.abort(FSsh);
+    FUpload.abort(FSsh);
+    FDownloadQueue.clear();
     FSsh.close();
   }
-  void endOperation() override { closeUpload(); }
+  void endOperation() override
+  {
+    finishDownload();
+    closeUpload();
+  }
   bool canExecute() const override { return true; }
   int execute(QString & dir, const QString & command, QString & output) override
   {
     FError.clear();
+    releaseShell();
     const int status = FSsh.anyCommand(dir, command, output);
     if (status < 0)
       FError = output.isEmpty() ? FSsh.sshError() : output;
@@ -76,7 +251,9 @@ public:
   }
   void beginOperation() override
   {
+    finishDownload();
     closeUpload();
+    FPrefetch.clear();
     FNewDirs.clear();
     FCreated.clear();
   }
@@ -225,7 +402,7 @@ public:
     // Plik wysłany otwartym kanałem "scp -t": libssh nie czeka na potwierdzenie zapisu, więc
     // zdalny scp może jeszcze pisać – "touch" teraz zostałby nadpisany. Czas ustawiany po
     // zamknięciu kanału, wszystkie naraz (flushTimes).
-    if (FUpload && FileSystem::parentOf(path) == FUploadDir)
+    if (FUpload.active() && FileSystem::parentOf(path) == FUploadDir)
     {
       FPendingTimes.append({path, mtime});
       return true;
@@ -237,6 +414,7 @@ public:
                   const Progress & progress, qint64) override
   {
     FError.clear();
+    finishDownload();
     QFile in(localFile);
     if (!in.open(QIODevice::ReadOnly))
     {
@@ -245,136 +423,246 @@ public:
     }
     const QString dir = FileSystem::parentOf(remoteFile);
     const QString name = remoteFile.mid(remoteFile.lastIndexOf('/') + 1);
-    // Kanał "scp -t katalog" zostaje otwarty dla kolejnych plików w tym samym katalogu (jak scp -r)
-    if (FUpload && FUploadDir != dir)
+    // Kanał "scp -r -t katalog" zostaje otwarty dla kolejnych plików w tym samym katalogu
+    // (jak TSCPFileSystem::CopyToRemote); zamykany przez "E" na koniec
+    if (FUpload.active() && FUploadDir != dir)
       closeUpload();
-    if (!FUpload)
+    if (!FUpload.active())
     {
-      FUpload = ssh_scp_new(FSsh.session(), SSH_SCP_WRITE, dir.toUtf8().constData());
-      if (!FUpload || ssh_scp_init(FUpload) != SSH_OK)
+      QString msg;
+      if (!FUpload.start(FSsh, "scp -r -t -- " + shellQuote(dir), FSsh.customShell(), FError) || FUpload.ack(msg) != 0)
       {
-        FError = FSsh.sshError();
-        closeUpload();
+        if (FError.isEmpty()) FError = msg.isEmpty() ? FSsh.sshError() : msg;
+        FUpload.abort(FSsh);
         return IoFailed;
       }
       FUploadDir = dir;
     }
-    ssh_scp scp = FUpload;
-    if (ssh_scp_push_file64(scp, name.toUtf8().constData(), quint64(size), int(mode & 0777)) != SSH_OK)
+    QString msg;
+    const QByteArray header = QString("C%1 %2 %3\n").arg(mode & 07777, 4, 8, QChar('0')).arg(size).arg(name).toUtf8();
+    int a = FUpload.write(header) ? FUpload.ack(msg) : -1;
+    if (a != 0)
     {
-      FError = FSsh.sshError();
-      closeUpload();
+      FError = msg.isEmpty() ? FSsh.sshError() : msg;
+      if (a != 1)   // 1 = ostrzeżenie (np. brak uprawnień) – kanał działa dalej
+        FUpload.abort(FSsh);
       return IoFailed;
     }
     FCreated.insert(remoteFile);
     QByteArray buf(65536, Qt::Uninitialized);
-    IoResult result = IoOk;
     qint64 sent = 0;
-    // Pusty plik: libssh potwierdza koniec pliku (i wraca do stanu na następny plik w tym samym
-    // kanale) dopiero przy zapisie – zapis zera bajtów
-    if (size == 0 && ssh_scp_write(scp, "", 0) != SSH_OK)
-    {
-      FError = FSsh.sshError();
-      result = IoFailed;
-    }
     while (sent < size)
     {
       const qint64 n = in.read(buf.data(), qMin<qint64>(buf.size(), size - sent));
-      if (n <= 0)
+      if (n <= 0 || !FUpload.write(buf.constData(), int(n)))
       {
-        FError = tr("Unexpected end of file.");
-        result = IoFailed;
-        break;
-      }
-      if (ssh_scp_write(scp, buf.constData(), size_t(n)) != SSH_OK)
-      {
-        FError = FSsh.sshError();
-        result = IoFailed;
-        break;
+        FError = n <= 0 ? tr("Unexpected end of file.") : FSsh.sshError();
+        FUpload.abort(FSsh);   // w połowie danych kanał nie nadaje się do następnego pliku
+        return IoFailed;
       }
       sent += n;
       if (!progress(n))
       {
-        result = IoCanceled;
-        break;
+        FUpload.abort(FSsh);
+        return IoCanceled;
       }
     }
-    if (result != IoOk)
-      closeUpload();   // przerwany plik – kanał w połowie danych nie nadaje się do następnego
-    return result;
+    a = FUpload.write(QByteArray(1, '\0')) ? FUpload.ack(msg) : -1;
+    if (a != 0)
+    {
+      FError = msg.isEmpty() ? FSsh.sshError() : msg;
+      if (a != 1)
+        FUpload.abort(FSsh);
+      return IoFailed;
+    }
+    return IoOk;
   }
+
+  // Pliki z planu pobierania: kolejne download() biorą je z jednego "scp -f a b c ..."
+  void prefetchDownloads(const QStringList & files) override { FPrefetch = files; }
 
   IoResult download(const QString & remoteFile, const QString & localFile, qint64, const Progress & progress, qint64) override
   {
     FError.clear();
     closeUpload();
-    ssh_scp scp = ssh_scp_new(FSsh.session(), SSH_SCP_READ, remoteFile.toUtf8().constData());
-    if (!scp || ssh_scp_init(scp) != SSH_OK)
+    if (!FDownloadQueue.contains(remoteFile))
     {
-      FError = FSsh.sshError();
-      if (scp) ssh_scp_free(scp);
+      finishDownload();
+      // Następne pliki z planu w tym samym strumieniu (limit długości polecenia)
+      QStringList files{remoteFile};
+      int length = remoteFile.size();
+      const int at = int(FPrefetch.indexOf(remoteFile));
+      for (int i = at + 1; at >= 0 && i < FPrefetch.size() && files.size() < 500 && length < 60000; ++i)
+      {
+        files << FPrefetch[i];
+        length += int(FPrefetch[i].size()) + 3;
+      }
+      QStringList quoted;
+      for (const QString & f : files) quoted << shellQuote(f);
+      if (!FDownload.start(FSsh, "scp -f -- " + quoted.join(' '), FSsh.customShell(), FError) ||
+          !FDownload.write(QByteArray(1, '\0')))
+      {
+        if (FError.isEmpty()) FError = FSsh.sshError();
+        FDownload.abort(FSsh);
+        return IoFailed;
+      }
+      FDownloadQueue = files;
+    }
+    // Pliki pominięte przez wykonawcę (np. "nie nadpisuj") – odrzucane bez danych
+    while (!FDownloadQueue.isEmpty() && FDownloadQueue.first() != remoteFile)
+      if (!skipNext())
+        return IoFailed;
+    FDownloadQueue.removeFirst();
+    QByteArray line;
+    for (;;)
+    {
+      if (!FDownload.readLine(line))
+      {
+        FError = FSsh.sshError();
+        FDownload.abort(FSsh);
+        FDownloadQueue.clear();
+        return IoFailed;
+      }
+      if (line.startsWith('T'))   // czasy (-p) – nieużywane, ale potwierdzane
+      {
+        FDownload.write(QByteArray(1, '\0'));
+        continue;
+      }
+      break;
+    }
+    if (line.startsWith('\x01') || line.startsWith('\x02'))
+    {
+      // Błąd źródła dla tego pliku (np. brak dostępu); "\x02" kończy scp
+      FError = QString::fromUtf8(line.mid(1)).trimmed();
+      if (line.startsWith('\x02'))
+      {
+        FDownload.abort(FSsh);
+        FDownloadQueue.clear();
+      }
       return IoFailed;
     }
-    const int rc = ssh_scp_pull_request(scp);
-    if (rc != SSH_SCP_REQUEST_NEWFILE)
+    // "C0644 1234 nazwa"
+    const QList<QByteArray> parts = line.mid(1).split(' ');
+    bool ok = false;
+    const qint64 size = parts.value(1).toLongLong(&ok);
+    if (!line.startsWith('C') || !ok)
     {
-      FError = rc == SSH_SCP_REQUEST_WARNING ? QString::fromUtf8(ssh_scp_request_get_warning(scp)) : FSsh.sshError();
-      ssh_scp_free(scp);
+      // SCP_INVALID_CONTROL_RECORD
+      FError = tr("SCP protocol error: Invalid control record (%1; %2)").arg(QString::fromUtf8(line), remoteFile);
+      FDownload.abort(FSsh);
+      FDownloadQueue.clear();
       return IoFailed;
     }
-    const quint64 size = ssh_scp_request_get_size64(scp);
     QFile out(localFile);
     if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate))
     {
       FError = out.errorString();
-      ssh_scp_deny_request(scp, "local error");
-      ssh_scp_free(scp);
+      FDownload.write("\x01" + out.errorString().toUtf8() + "\n");   // źródło pomija dane
       return IoFailed;
     }
-    ssh_scp_accept_request(scp);
+    FDownload.write(QByteArray(1, '\0'));
     QByteArray buf(65536, Qt::Uninitialized);
-    IoResult result = IoOk;
-    quint64 got = 0;
+    qint64 got = 0;
     while (got < size)
     {
-      const int n = ssh_scp_read(scp, buf.data(), size_t(qMin<quint64>(quint64(buf.size()), size - got)));
+      const int n = FDownload.read(buf.data(), int(qMin<qint64>(buf.size(), size - got)));
       if (n <= 0)
       {
         FError = FSsh.sshError();
-        result = IoFailed;
-        break;
+        FDownload.abort(FSsh);
+        FDownloadQueue.clear();
+        return IoFailed;
       }
       if (out.write(buf.constData(), n) != n)
       {
         FError = out.errorString();
-        result = IoFailed;
-        break;
+        FDownload.abort(FSsh);
+        FDownloadQueue.clear();
+        return IoFailed;
       }
-      got += quint64(n);
+      got += n;
       if (!progress(n))
       {
-        result = IoCanceled;
-        break;
+        FDownload.abort(FSsh);
+        FDownloadQueue.clear();
+        return IoCanceled;
       }
     }
-    if (result == IoOk)
-      ssh_scp_pull_request(scp);   // potwierdzenie końca pliku
-    ssh_scp_close(scp);
-    ssh_scp_free(scp);
-    return result;
+    QString msg;
+    const int a = FDownload.ack(msg);   // koniec danych od źródła
+    if (a != 0)
+    {
+      FError = msg.isEmpty() ? FSsh.sshError() : msg;
+      FDownload.abort(FSsh);
+      FDownloadQueue.clear();
+      return IoFailed;
+    }
+    FDownload.write(QByteArray(1, '\0'));
+    if (FDownloadQueue.isEmpty())
+      FDownload.close(FSsh);   // źródło kończy po ostatnim pliku
+    return IoOk;
   }
 
 private:
+  // Koniec wysyłania: "E" kończy "scp -r -t", potem odłożone czasy plików
   void closeUpload()
   {
-    if (FUpload)
+    if (FUpload.active())
     {
-      ssh_scp_close(FUpload);
-      ssh_scp_free(FUpload);
-      FUpload = nullptr;
+      QString msg;
+      if (!FUpload.write("E\n") || FUpload.ack(msg) != 0)
+        FUpload.abort(FSsh);
+      else
+        FUpload.close(FSsh);
     }
     FUploadDir.clear();
     flushTimes();
+  }
+
+  // Następny plik strumienia pobierania odrzucony bez danych
+  bool skipNext()
+  {
+    QByteArray line;
+    for (;;)
+    {
+      if (!FDownload.readLine(line))
+      {
+        FError = FSsh.sshError();
+        FDownload.abort(FSsh);
+        FDownloadQueue.clear();
+        return false;
+      }
+      if (line.startsWith('T'))
+      {
+        FDownload.write(QByteArray(1, '\0'));
+        continue;
+      }
+      break;
+    }
+    FDownloadQueue.removeFirst();
+    if (line.startsWith('C'))
+      FDownload.write("\x01skipped\n");
+    else if (line.startsWith('\x02'))
+    {
+      FDownload.abort(FSsh);
+      FDownloadQueue.clear();
+    }
+    if (FDownloadQueue.isEmpty() && FDownload.active())
+      FDownload.close(FSsh);
+    return true;
+  }
+
+  // Strumień pobierania niepotrzebny: na kanale exec zamknięcie (kończy scp), w powłoce
+  // odrzucenie pozostałych plików, żeby scp skończył się sam
+  void finishDownload()
+  {
+    if (FDownload.active() && FDownload.viaShell())
+      while (!FDownloadQueue.isEmpty() && FDownload.active())
+        if (!skipNext())
+          break;
+    if (FDownload.active())
+      FDownload.close(FSsh);
+    FDownloadQueue.clear();
   }
 
   // GNU touch: -d @epoch; inaczej -t w UTC
@@ -382,6 +670,22 @@ private:
   {
     const QString t = QDateTime::fromSecsSinceEpoch(mtime, QTimeZone::UTC).toString("yyyyMMddHHmm.ss");
     return QString("touch -d @%1 %2 2>/dev/null || TZ=UTC touch -t %3 %2").arg(mtime).arg(shellQuote(path), t);
+  }
+
+  // Powłoka z ustawień przenosi też scp – przed zwykłym poleceniem musi być wolna
+  void releaseShell()
+  {
+    if (!FSsh.customShell())
+      return;
+    if (FDownload.active())
+      finishDownload();
+    if (FUpload.active())
+    {
+      // Odłożone czasy zostają na liście – closeUpload by je od razu wysłał (rekurencja w run)
+      auto pending = std::exchange(FPendingTimes, {});
+      closeUpload();
+      FPendingTimes = pending;
+    }
   }
 
   void flushTimes()
@@ -397,14 +701,17 @@ private:
     }
   }
 
-  ssh_scp FUpload = nullptr;
+  ScpChannel FUpload, FDownload;
   QString FUploadDir;
+  QStringList FDownloadQueue;   // pliki pozostałe w strumieniu "scp -f"
+  QStringList FPrefetch;        // pliki z planu pobierania bieżącej operacji
   QList<QPair<QString, qint64>> FPendingTimes;   // czasy plików wysłanych otwartym kanałem
   QSet<QString> FNewDirs, FCreated;
 
   // Polecenie; przy niezerowym kodzie wyjścia FError = polecenie + jego wyjście (jak WinSCP)
   bool run(const QString & command, QByteArray * out = nullptr)
   {
+    releaseShell();
     QByteArray o, e;
     const int rc = FSsh.shell(command, &o, &e);
     if (out) *out = o;

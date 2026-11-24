@@ -154,7 +154,13 @@ Skrypt można uruchamiać wielokrotnie – `~/dane` jest odtwarzany od zera.
   `!K`, `!?pytanie?domyślna!`, `` !`polecenie` ``, `!^!`, `!\`; polecenia zdalne na plikach, liście plików
   i rekurencyjnie, lokalne na plikach lokalnych, zdalnych (pobranych do katalogu tymczasowego) albo
   na nazwach zdalnych; wynik w terminalu albo w schowku; zapis w `[Configuration\Interface\CustomCommands]`.
-- Do zrobienia: powłoka SCP z ustawień, reguły automatycznego wyboru presetu, skróty klawiszowe zakładek,
+- SCP: własna implementacja protokołu scp (zamiast `ssh_scp` z libssh) – potwierdzenia czytane po
+  każdym pliku, pobieranie wielu plików jednym `scp -f`; polecenie powłoki ze strony SCP/Powłoka
+  (np. `sudo su -`) obsługuje polecenia, konsolę i przesyłanie (jak w WinSCP), czyszczenie aliasów
+  i zmiennych narodowych.
+- Automatyczny wybór presetu ustawień transferu według reguł (host, użytkownik, katalog zdalny
+  i lokalny) z komunikatem jak w WinSCP; bez pasującej reguły powrót do presetu wybranego ręcznie.
+- Do zrobienia: zmienna kodu powrotu, polecenie listy i grupy użytkowników na stronie SCP, skróty klawiszowe zakładek,
   rozszerzenia WinSCP (polecenia z opcjami), pasek przycisków poleceń własnych, suma kontrolna przy porównaniu, pozostałe okna z `.dfm`,
   docelowo przeniesiony rdzeń WinSCP.
 

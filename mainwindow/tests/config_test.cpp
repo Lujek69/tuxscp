@@ -259,6 +259,26 @@ int main(int argc, char ** argv)
             CustomCommand::toShortCut(Qt::CTRL | Qt::SHIFT | Qt::ALT | Qt::Key_G) == (0x2000 | 0x4000 | 0x8000 | 'G'),
           "skróty klawiszowe TShortCut");
   }
+  // Reguły automatycznego wyboru presetu (TCopyParamRule::Matches)
+  {
+    CopyParamPreset p;
+    p.HasRule = true;
+    p.RuleHostName = "*.example.com";
+    p.RuleRemoteDirectory = "/var/www/*";
+    CHECK(p.ruleMatches("srv.example.com", "jan", "/var/www/html", "/home/jan"), "reguła: host i podkatalog");
+    CHECK(p.ruleMatches("srv.example.com", "jan", "/var/www/html/img", "/home/jan"), "reguła: głębszy podkatalog");
+    CHECK(!p.ruleMatches("srv.example.com", "jan", "/var/www", "/home/jan"), "reguła: sam katalog nadrzędny nie pasuje");
+    CHECK(!p.ruleMatches("example.org", "jan", "/var/www/html", "/home/jan"), "reguła: inny host");
+    p.RuleHostName.clear();
+    p.RuleRemoteDirectory = "/srv/dane";
+    p.RuleLocalDirectory = "*/projekty/*";
+    p.RuleUserName = "jan;ewa";
+    CHECK(p.ruleMatches("h", "ewa", "/srv/dane", "/home/ewa/projekty/a") && p.ruleMatches("h", "jan", "/srv/dane/x", "/home/ewa/projekty/a/b"),
+          "reguła: katalog z podkatalogami, lista użytkowników, katalog lokalny");
+    CHECK(!p.ruleMatches("h", "adam", "/srv/dane", "/home/ewa/projekty/a"), "reguła: inny użytkownik");
+    p.HasRule = false;
+    CHECK(!p.ruleMatches("h", "jan", "/srv/dane", "/home/ewa/projekty/a"), "preset bez reguły nie jest wybierany");
+  }
   std::printf("\n%s (%d błędów)\n", failures ? "NIEUDANE" : "WSZYSTKO OK", failures);
   return failures ? 1 : 0;
 }

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "copyparam.h"
+#include "filemasks.h"
 #include "config.h"
 
 #include <QCoreApplication>
@@ -296,4 +297,44 @@ QList<CopyParamPreset> CopyParams::defaultPresets(const CopyParam & defaults)
   p.Name = tr("Exclude &directories");
   l << p;
   return l;
+}
+
+// TCopyParamRule::Match: pusta maska pasuje zawsze; nazwy – maską pliku, katalogi – maskami
+// katalogów (ForceDirectoryMasks), także podkatalogi pasującego katalogu
+static bool ruleMatch(const QString & mask, const QString & value, bool path)
+{
+  if (mask.trimmed().isEmpty())
+    return true;
+  if (!path)
+    return FileMasks(mask).matches(value, false, QString(), 0, 0);
+  QStringList lists[4];
+  FileMasks::split(mask, lists);
+  lists[2] += lists[0];
+  lists[3] += lists[1];
+  lists[0].clear();
+  lists[1].clear();
+  QString v = value;
+  while (v.size() > 1 && v.endsWith('/'))
+    v.chop(1);
+  const int slash = int(v.lastIndexOf('/'));
+  const QString name = v.mid(slash + 1);
+  const QString parent = slash <= 0 ? QStringLiteral("/") : v.left(slash);
+  return FileMasks(FileMasks::compose(lists)).matches(name.isEmpty() ? QStringLiteral("/") : name, true, parent, 0, 0);
+}
+
+bool CopyParamPreset::ruleMatches(const QString & host, const QString & user, const QString & remoteDir,
+                                  const QString & localDir) const
+{
+  return HasRule && ruleMatch(RuleHostName, host, false) && ruleMatch(RuleUserName, user, false) &&
+         ruleMatch(RuleRemoteDirectory, remoteDir, true) && ruleMatch(RuleLocalDirectory, localDir, true);
+}
+
+QString CopyParamPreset::ruleInfo(const QString & separator) const
+{
+  QStringList out;
+  if (!RuleHostName.isEmpty()) out << QCoreApplication::translate("CopyParam", "Hostname: %1").arg(RuleHostName);
+  if (!RuleUserName.isEmpty()) out << QCoreApplication::translate("CopyParam", "Username: %1").arg(RuleUserName);
+  if (!RuleRemoteDirectory.isEmpty()) out << QCoreApplication::translate("CopyParam", "Remote directory: %1").arg(RuleRemoteDirectory);
+  if (!RuleLocalDirectory.isEmpty()) out << QCoreApplication::translate("CopyParam", "Local directory: %1").arg(RuleLocalDirectory);
+  return out.join(separator);
 }

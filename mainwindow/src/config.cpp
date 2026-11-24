@@ -192,6 +192,7 @@ void Configuration::load()
   UseLocationProfiles = b(ini, Interface, "UseLocationProfiles", false);
   UseSharedBookmarks = b(ini, Interface, "UseSharedBookmarks", false);
   SelectMask = ini.value(Interface, "SelectMask", "*.*");
+  CopyParamAutoSelectNotice = b(ini, Interface, "CopyParamAutoSelectNotice", true);
   AutoReadDirectoryAfterOp = b(ini, Interface, "AutoReadDirectoryAfterOp", true);
   LocaleSafe = n(ini, Interface, "LocaleSafe", 0);
   SynchronizeParams = n(ini, Interface, "SynchronizeParams", 0x42);
@@ -265,6 +266,7 @@ bool Configuration::save()
   sb(Interface, "UseLocationProfiles", UseLocationProfiles);
   sb(Interface, "UseSharedBookmarks", UseSharedBookmarks);
   ini.setValue(Interface, "SelectMask", SelectMask);
+  sb(Interface, "CopyParamAutoSelectNotice", CopyParamAutoSelectNotice);
   sb(Interface, "AutoReadDirectoryAfterOp", AutoReadDirectoryAfterOp);
   if (LocaleSafe)
     sn(Interface, "LocaleSafe", LocaleSafe);

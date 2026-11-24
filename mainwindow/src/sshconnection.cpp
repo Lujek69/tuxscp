@@ -61,6 +61,10 @@ bool SshConnection::open(const SessionData & d, const RemoteBackend::Callbacks &
 {
   close();
   FCb = cb;
+  // Strona SCP/Powłoka: polecenie powłoki (np. "sudo su -") i przygotowanie jej jak TSCPFileSystem::DoStartup
+  FShellCommand = d.option("Shell").trimmed();
+  FClearAliases = d.optionBool("ClearAliases", true);
+  FUnsetNationalVars = d.optionBool("UnsetNationalVars", true);
   FCb.Progress(tr("Searching for host..."));
   FSsh = ssh_new();
   // Poziomy Debug 1/2: komunikaty libssh w dzienniku (wywołania w wątku tej sesji – ten sam kanał)
@@ -490,26 +494,60 @@ bool SshConnection::startShell()
   FShell = ssh_channel_new(FSsh);
   if (!FShell)
     return false;
-  // /bin/sh bez terminala: bez MOTD i znaków sterujących, jak "Shell" w ustawieniach SCP WinSCP
-  if (ssh_channel_open_session(FShell) != SSH_OK || ssh_channel_request_exec(FShell, "/bin/sh") != SSH_OK)
+  // Bez terminala (bez MOTD i znaków sterujących): domyślnie /bin/sh, albo polecenie powłoki
+  // z ustawień strony (WinSCP: CONF_remote_cmd = Shell), np. "sudo su -"
+  const QString command = FShellCommand.isEmpty() ? QStringLiteral("/bin/sh") : FShellCommand;
+  if (ssh_channel_open_session(FShell) != SSH_OK || ssh_channel_request_exec(FShell, command.toUtf8().constData()) != SSH_OK)
   {
     ssh_channel_free(FShell);
     FShell = nullptr;
     return false;
   }
+  FShellBuffer.clear();
   FMarker = QString("LinuxSCP: this is end-of-file %1:").arg(QRandomGenerator::global()->generate64(), 0, 16).toUtf8();
-  return true;
+  if (!FShellCommand.isEmpty())
+    Log::message(QString("Shell: %1").arg(FShellCommand));
+  // ClearAliases / UnsetNationalVars (błędy pomijane, jak w WinSCP)
+  if (FClearAliases)
+  {
+    Log::message("Clearing all aliases.");
+    shell("for a in ls rm mv cp mkdir rmdir chmod chgrp chown ln touch cd pwd echo scp groups printenv unset; "
+          "do unalias \"$a\" 2>/dev/null; done; true", nullptr, nullptr);
+  }
+  if (FUnsetNationalVars)
+  {
+    Log::message("Clearing national user variables.");
+    shell("unset LANG LANGUAGE LC_CTYPE LC_COLLATE LC_MONETARY LC_NUMERIC LC_TIME LC_MESSAGES LC_ALL "
+          "HUMAN_BLOCKS BLOCK_SIZE LS_BLOCK_SIZE 2>/dev/null; true", nullptr, nullptr);
+  }
+  return FShell != nullptr;
+}
+
+ssh_channel SshConnection::rawShell()
+{
+  if (FShell && (ssh_channel_is_closed(FShell) || ssh_channel_is_eof(FShell)))
+    resetShell();
+  if (!FShell && !startShell())
+    return nullptr;
+  return FShell;
+}
+
+void SshConnection::resetShell()
+{
+  if (FShell)
+  {
+    ssh_channel_close(FShell);
+    ssh_channel_free(FShell);
+    FShell = nullptr;
+  }
+  FShellBuffer.clear();
 }
 
 int SshConnection::shell(const QString & command, QByteArray * out, QByteArray * err)
 {
   // Powłoka zakończona (np. "exit" w konsoli) – nowa w miejsce starej
   if (FShell && (ssh_channel_is_closed(FShell) || ssh_channel_is_eof(FShell)))
-  {
-    ssh_channel_free(FShell);
-    FShell = nullptr;
-    FShellBuffer.clear();
-  }
+    resetShell();
   if (!FShell && !startShell())
     return -1;
   // Polecenie nie może czytać ze standardowego wejścia (to nasz kanał poleceń)
