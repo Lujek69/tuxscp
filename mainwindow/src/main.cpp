@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "mainwindow.h"
+#include "bookmarkdialogs.h"
+#include "editmask.h"
+#include <QAbstractButton>
 #include "siteadvanced.h"
 #include "importsessions.h"
 #include "passworddialogs.h"
@@ -111,6 +114,36 @@ int main(int argc, char ** argv)
         CopyParamCustomDialog d(&w, p, copyParamAttrs(true, fsSFTP));
         d.exec();
       }
+      else if (which == "opendir" || which == "profiles" || which == "addbookmark")
+      {
+        // Zrzuty okien zakładek: sesja test@serwer, katalogi przykładowe
+        SessionData d;
+        SessionData::parseUrl("sftp://test@serwer", d);
+        config().UseLocationProfiles = which == "profiles";
+        QString l = "/home/user/projekty", r = "/var/www/html";
+        BookmarkDialogs::openDirectory(&w, d, true, which == "addbookmark", l, r);
+      }
+      else if (which == "editmask")
+      {
+        QString m = "*.txt; *.html; photo??.png | *.bak; .git/; node_modules/";
+        EditMask::edit(&w, m);
+      }
+      else if (which == "rights")
+      {
+        CopyParam p = config().DefaultCopyParam;
+        p.PreserveRights = true;
+        CopyParamCustomDialog d(&w, p, copyParamAttrs(true, fsSFTP));
+        QTimer::singleShot(100, &d, [&d] {
+          if (auto * e = d.findChild<QWidget *>("RightsEdit"))
+            for (auto * b : e->findChildren<QAbstractButton *>()) b->click();
+          // Rozwinięta ramka uprawnień to osobne okno – zrzut do pliku z LINUXSCP_POPUP_SHOT
+          QTimer::singleShot(50, [] {
+            if (QWidget * p = QApplication::activePopupWidget())
+              p->grab().save(qEnvironmentVariable("LINUXSCP_POPUP_SHOT"));
+          });
+        });
+        d.exec();
+      }
       else if (which == "save") PasswordDialogs::saveSession(&w, name, save, true, true, {"Praca"});
       else if (which == "master") PasswordDialogs::askMasterPassword(&w);
       else PasswordDialogs::changeMasterPassword(&w, p);
@@ -187,10 +220,10 @@ int main(int argc, char ** argv)
       pm.save(cli.value(shot));
       // Otwarte okna edytora – osobny zrzut
       for (QWidget * t : QApplication::topLevelWidgets())
-        if (t->isVisible() && t->inherits("EditorWindow"))
+        if (t->isVisible() && (t->inherits("EditorWindow") || t->inherits("FileFindDialog")))
         {
           QString f = cli.value(shot);
-          f.insert(f.lastIndexOf('.'), "-editor");
+          f.insert(f.lastIndexOf('.'), t->inherits("EditorWindow") ? "-editor" : "-find");
           t->grab().save(f);
         }
       // Otwarte okno modalne (błąd, pytanie) – osobny zrzut obok
@@ -208,7 +241,7 @@ int main(int argc, char ** argv)
       QObject::connect(&w, &MainWindow::sessionOpened, &w, [&] {
         if (cli.isSet(copy))
           QTimer::singleShot(800, &w, [&] { w.debugCopy(cli.value(copy)); });
-        QTimer::singleShot(cli.value(copy).startsWith("editsave") ? 5000 : cli.value(copy).startsWith("keepuptodate") ? 14000 : 1500, &w, takeShot);
+        QTimer::singleShot(cli.value(copy).startsWith("editsave") ? 5000 : cli.value(copy).startsWith("keepuptodate") ? 14000 : cli.value(copy).startsWith("find") ? 6000 : 1500, &w, takeShot);
       });
       QTimer::singleShot(30000, &app, [&] { qWarning("Przekroczono czas połączenia"); takeShot(); });
     }

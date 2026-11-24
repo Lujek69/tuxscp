@@ -22,6 +22,9 @@ public:
 private:
   template<class T> T * c(const char * name) const;
   void updateControls();
+  void dropDownRights();
+  static QString rightsText(quint32 mode, bool addX);
+  static bool parseRightsText(const QString & text, quint32 & mode, bool & addX);
 
   QWidget * FHost;
   CopyParam FParams;

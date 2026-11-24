@@ -169,6 +169,9 @@ void Configuration::load()
   AlwaysSortDirectoriesByName = b(ini, Interface, "AlwaysSortDirectoriesByName", false);
   FullRowSelect = b(ini, Interface, "FullRowSelect", false);
   ShowLoginWhenNoSession = b(ini, Interface, "ShowLoginWhenNoSession", true);
+  UseLocationProfiles = b(ini, Interface, "UseLocationProfiles", false);
+  UseSharedBookmarks = b(ini, Interface, "UseSharedBookmarks", false);
+  SelectMask = ini.value(Interface, "SelectMask", "*.*");
   AutoReadDirectoryAfterOp = b(ini, Interface, "AutoReadDirectoryAfterOp", true);
   LocaleSafe = n(ini, Interface, "LocaleSafe", 0);
   SynchronizeParams = n(ini, Interface, "SynchronizeParams", 0x42);
@@ -238,6 +241,9 @@ bool Configuration::save()
   sb(Interface, "AlwaysSortDirectoriesByName", AlwaysSortDirectoriesByName);
   sb(Interface, "FullRowSelect", FullRowSelect);
   sb(Interface, "ShowLoginWhenNoSession", ShowLoginWhenNoSession);
+  sb(Interface, "UseLocationProfiles", UseLocationProfiles);
+  sb(Interface, "UseSharedBookmarks", UseSharedBookmarks);
+  ini.setValue(Interface, "SelectMask", SelectMask);
   sb(Interface, "AutoReadDirectoryAfterOp", AutoReadDirectoryAfterOp);
   if (LocaleSafe)
     sn(Interface, "LocaleSafe", LocaleSafe);

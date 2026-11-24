@@ -34,6 +34,8 @@ public:
   void fillDemoQueue();
   void showLogin();
   void openSession(const SessionData & data);
+  void openDirectory(FilePanel * panel, bool addBookmark);
+  void findFiles();
   static CopyParam editCopyParam();
   void closeSession();
   void showPreferences(const QString & sheet = QString());
@@ -81,6 +83,7 @@ private:
   LocalFileSystem * FLocalFs = nullptr;
   LocalFileSystem * FOtherLocalFs = nullptr;
   RemoteFileSystem * FSftp = nullptr;
+  class FileFindDialog * FFindDialog = nullptr;
   TransferQueue * FQueue = nullptr;
   QLabel * FProtocolLabel = nullptr;
   int FProtocol = fsSFTP;

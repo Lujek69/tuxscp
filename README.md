@@ -138,7 +138,15 @@ Skrypt można uruchamiać wielokrotnie – `~/dane` jest odtwarzany od zera.
   połączenia SSH (wersje, wymiana kluczy, szyfry, odcisk klucza, uwierzytelnianie; na Debug także
   libssh), polecenia SCP, polecenia i odpowiedzi FTP, żądania HTTP (WebDAV, S3), operacje i transfery;
   połączenie kolejki z przedrostkiem `[Background 1]`. Jak współczesny WinSCP – bez okna dziennika.
-- Do zrobienia: powłoka SCP z ustawień, reguły automatycznego wyboru presetu, okno edycji maski, suma kontrolna przy porównaniu, pozostałe okna z `.dfm`,
+- Zakładki katalogów: „Otwórz katalog/zakładkę” (Ctrl+O) i „Profile lokalizacji” (przełączane jak w
+  WinSCP, `UseLocationProfiles`), Ctrl+B dodaje bieżący katalog; zakładki strony i wspólne, foldery
+  profili, zapis w `[Configuration\Bookmarks\Local|Remote\<użytkownik@host>]` jak w WinSCP.ini.
+- Wyszukiwanie plików (Alt+F7, okno „Znajdź”): rekurencyjnie w wątku połączenia, maski jak w WinSCP
+  (katalogi `/`, wykluczanie, rozmiar, czas), wykrywanie pętli dowiązań, przerywanie; z wyników:
+  Fokus, Edytuj, Pobierz, Usuń, Kopiuj wyniki.
+- Okno „Edytuj maskę plików” (maski plików i katalogów, „Wszystkie (nie rekursywnie)”) w ustawieniach
+  transferu i w wyszukiwaniu; rozwijana ramka uprawnień przy „Ustaw prawa dostępu” z „Nadaj X katalogom”.
+- Do zrobienia: powłoka SCP z ustawień, reguły automatycznego wyboru presetu, skróty klawiszowe zakładek, suma kontrolna przy porównaniu, pozostałe okna z `.dfm`,
   docelowo przeniesiony rdzeń WinSCP.
 
 Test konfiguracji (bez serwera; nie rusza prawdziwych ustawień):

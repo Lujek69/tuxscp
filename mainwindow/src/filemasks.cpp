@@ -209,3 +209,80 @@ bool FileMasks::matches(const QString & name, bool directory, const QString & pa
   const bool included = inc.isEmpty() || matchesList(inc, name, directory, path, size, mtime, true);
   return included && !matchesList(exc, name, directory, path, size, mtime, false);
 }
+
+bool FileMasks::matchesFind(const QString & name, bool directory, const QString & path, qint64 size, qint64 mtime,
+                            bool & implicit) const
+{
+  const int base = directory ? 2 : 0;
+  const QList<Mask> & inc = FMasks[base];
+  const QList<Mask> & exc = FMasks[base + 1];
+  const bool implicitInclude = directory || inc.isEmpty();
+  const bool explicitInclude = matchesList(inc, name, directory, path, size, mtime, false);
+  const bool result = (implicitInclude || explicitInclude) && !matchesList(exc, name, directory, path, size, mtime, false);
+  implicit = result && implicitInclude && !explicitInclude && (directory || exc.isEmpty());
+  return result;
+}
+
+void FileMasks::split(const QString & masks, QStringList out[4])
+{
+  for (int i = 0; i < 4; ++i)
+    out[i].clear();
+  bool include = true;
+  QString part;
+  int bracket = 0;
+  auto flush = [&] {
+    QString m = part.trimmed();
+    part.clear();
+    if (m.isEmpty())
+      return;
+    int cond = 0;
+    while (cond < m.size() && m[cond] != '<' && m[cond] != '>') ++cond;
+    bool directory = cond > 0 && m[cond - 1] == '/';
+    if (directory)
+    {
+      int end = cond;
+      while (end > 1 && m[end - 1] == '/') --end;
+      m.remove(end, cond - end);
+    }
+    out[(directory ? 2 : 0) + (include ? 0 : 1)] << m;
+  };
+  for (const QChar c : masks)
+  {
+    if (c == '[') ++bracket;
+    else if (c == ']' && bracket > 0) --bracket;
+    if (bracket == 0 && (c == ';' || c == ','))
+      flush();
+    else if (bracket == 0 && c == '|')
+    {
+      flush();
+      include = false;
+    }
+    else
+      part += c;
+  }
+  flush();
+}
+
+QString FileMasks::compose(const QStringList lists[4])
+{
+  auto join = [&](int file, int dir) {
+    QStringList all;
+    for (const QString & m : lists[file])
+    {
+      QString t = m.trimmed();
+      while (t.endsWith('/') && t.size() > 1) t.chop(1);
+      if (!t.isEmpty()) all << t;
+    }
+    for (const QString & m : lists[dir])
+    {
+      const QString t = m.trimmed();
+      if (!t.isEmpty()) all << (t.endsWith('/') ? t : t + '/');
+    }
+    return all.join("; ");
+  };
+  QString result = join(0, 2);
+  const QString exclude = join(1, 3);
+  if (!exclude.isEmpty())
+    result += (result.isEmpty() ? QString() : QStringLiteral(" ")) + "| " + exclude;
+  return result;
+}

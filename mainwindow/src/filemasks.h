@@ -24,6 +24,15 @@ public:
 
   // name – nazwa, path – ścieżka katalogu nadrzędnego (z "/"), size/mtime – dla warunków
   bool matches(const QString & name, bool directory, const QString & path, qint64 size, qint64 mtime) const;
+  // Jak TFileMasks::DoMatches w TTerminal::FilesFind (bez rekurencji włączania,
+  // AllDirsAreImplicitlyIncluded, NoImplicitMatchWithDirExcludeMask): implicit = pasuje tylko
+  // niejawnie – katalog przeszukiwany, ale nie zgłaszany jako wynik
+  bool matchesFind(const QString & name, bool directory, const QString & path, qint64 size, qint64 mtime,
+                   bool & implicit) const;
+  // Okno "Edytuj maskę": podział na [pliki włączane, pliki wykluczane, katalogi włączane,
+  // katalogi wykluczane] (katalogi bez końcowego "/") i złożenie z powrotem (TFileMasks::ComposeMaskStr)
+  static void split(const QString & masks, QStringList out[4]);
+  static QString compose(const QStringList lists[4]);
   static bool matchesWildcard(const QString & mask, const QString & name);   // *, ?, [..], bez wielkości liter
 
 private:

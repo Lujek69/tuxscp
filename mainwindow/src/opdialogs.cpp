@@ -81,6 +81,7 @@ RightsFrame::RightsFrame(QWidget * parent) : QWidget(parent)
 
   FDirectoriesX = a->place(new QCheckBox(tr("Add &X to directories")), 10, 102, 200, 17);
   FDirectoriesX->setVisible(false);
+  connect(FDirectoriesX, &QCheckBox::toggled, this, [this] { if (!FUpdating) emit changed(); });
   setMinimumSize(273, 102);
 }
 
@@ -132,7 +133,12 @@ void RightsFrame::setDirectoriesXVisible(bool visible)
 
 bool RightsFrame::addXToDirectories() const
 {
-  return FDirectoriesX->isVisible() && FDirectoriesX->isChecked();
+  return !FDirectoriesX->isHidden() && FDirectoriesX->isChecked();
+}
+
+void RightsFrame::setAddXToDirectories(bool on)
+{
+  FDirectoriesX->setChecked(on);
 }
 
 void RightsFrame::syncOctal()

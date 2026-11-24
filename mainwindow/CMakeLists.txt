@@ -39,7 +39,7 @@ add_custom_command(
   COMMENT "Generowanie słownika tłumaczeń")
 
 # Okna budowane w całości z .dfm przez DfmForm (tools/gen_form.py)
-set(DFM_FORMS Preferences FullSynchronize SynchronizeChecklist Synchronize SiteAdvanced ImportSessions CopyParams CopyParamCustom CopyParamPreset)
+set(DFM_FORMS Preferences FullSynchronize SynchronizeChecklist Synchronize SiteAdvanced ImportSessions CopyParams CopyParamCustom CopyParamPreset OpenDirectory LocationProfiles FileFind EditMask)
 set(DFM_FORM_JSON)
 foreach(form ${DFM_FORMS})
   list(APPEND DFM_FORM_JSON res/forms/${form}.json)
@@ -64,7 +64,9 @@ qt_add_executable(linuxscp
   src/ppkkey.cpp src/ppkkey.h src/netconnect.cpp src/netconnect.h
   src/sftpbackend.cpp src/scpbackend.cpp src/ftpbackend.cpp
   src/httpsession.cpp src/httpsession.h src/tlscert.cpp src/tlscert.h src/webdavbackend.cpp src/s3backend.cpp
-  src/sessiondata.cpp src/sessiondata.h src/passwords.cpp src/passwords.h src/passworddialogs.cpp src/passworddialogs.h
+  src/sessiondata.cpp src/sessiondata.h src/passwords.cpp src/passwords.h src/passworddialogs.cpp src/passworddialogs.h src/customdialog.h
+  src/bookmarks.cpp src/bookmarks.h src/bookmarkdialogs.cpp src/bookmarkdialogs.h
+  src/findfiles.cpp src/findfiles.h src/editmask.cpp src/editmask.h
   src/logindialog.cpp src/logindialog.h
   src/siteadvanced.cpp src/siteadvanced.h
   src/importsessions.cpp src/importsessions.h
@@ -108,7 +110,7 @@ if(LIBCURL_FOUND)
 endif()
 
 # Test konfiguracji (bez serwera): XDG_CONFIG_HOME=<tmp> ./config_test
-qt_add_executable(config_test tests/config_test.cpp src/sessionlog.cpp src/config.cpp src/copyparam.cpp src/filemasks.cpp src/sessiondata.cpp src/passwords.cpp)
+qt_add_executable(config_test tests/config_test.cpp src/bookmarks.cpp src/sessionlog.cpp src/config.cpp src/copyparam.cpp src/filemasks.cpp src/sessiondata.cpp src/passwords.cpp)
 target_include_directories(config_test PRIVATE src)
 target_link_libraries(config_test PRIVATE Qt6::Core PkgConfig::OPENSSL)
 

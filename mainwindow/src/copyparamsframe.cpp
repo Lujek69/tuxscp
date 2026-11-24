@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "copyparamsframe.h"
 #include "dfmform.h"
+#include "editmask.h"
+#include "opdialogs.h"
 #include "sessiondata.h"
 
 #include <QAbstractButton>
@@ -12,6 +14,9 @@
 #include <QPushButton>
 #include <QRadioButton>
 #include <QRegularExpression>
+#include <QFrame>
+#include <QScreen>
+#include <QVBoxLayout>
 
 template<class T>
 T * CopyParamsFrame::c(const char * name) const
@@ -38,11 +43,21 @@ CopyParamsFrame::CopyParamsFrame(QWidget * host) : QWidget(host), FHost(host)
 {
   hide();   // obiekt pomocniczy; kontrolki są budowane bezpośrednio w host
   DfmForm::build(host, ":/forms/CopyParams.json");
-  // Pole uprawnień: tekst "rw-r--r--" albo ósemkowo; okienko z polami wyboru – jeszcze nie
+  // Pole uprawnień: tekst "rw-r--r--", ósemkowo albo z "(+x)"; "..." rozwija ramkę
+  // uprawnień (TRightsFrame z Popup = true, AllowAddXToDirectories)
   if (auto * rights = c<BrowseEdit>("RightsEdit"))
     for (QAbstractButton * b : rights->findChildren<QAbstractButton *>())
-      b->setEnabled(false);
-  c<QWidget>("IncludeFileMaskButton")->setEnabled(false);   // okno edycji maski – jeszcze nie
+    {
+      b->disconnect();
+      connect(b, &QAbstractButton::clicked, this, &CopyParamsFrame::dropDownRights);
+    }
+  connect(c<QPushButton>("IncludeFileMaskButton"), &QPushButton::clicked, this, [this] {
+    auto * combo = c<QComboBox>("IncludeFileMaskCombo");
+    QString mask = combo->currentText();
+    if (EditMask::edit(window(), mask))
+      combo->setEditText(mask);
+  });
+  EditMask::installHint(c<QLabel>("IncludeFileMaskHintText"), true);
   auto * speed = c<QComboBox>("SpeedCombo");
   speed->clear();
   speed->addItem(CopyParam::speedText(0));
@@ -64,7 +79,7 @@ void CopyParamsFrame::setParams(const CopyParam & v)
   (v.NameCase == ncLowerCase ? c<QRadioButton>("CCLowerCaseButton") : v.NameCase == ncUpperCase ? c<QRadioButton>("CCUpperCaseButton")
    : v.NameCase == ncLowerCaseShort ? c<QRadioButton>("CCLowerCaseShortButton") : c<QRadioButton>("CCNoChangeButton"))->setChecked(true);
   c<QCheckBox>("ReplaceInvalidCharsCheck")->setChecked(v.ReplaceInvalidChars);
-  c<BrowseEdit>("RightsEdit")->setText(CopyParam::rightsText(v.Rights));   // AddXToDirectories bez zmian
+  c<BrowseEdit>("RightsEdit")->setText(rightsText(v.Rights, v.AddXToDirectories));
   c<QCheckBox>("PreserveRightsCheck")->setChecked(v.PreserveRights);
   c<QCheckBox>("IgnorePermErrorsCheck")->setChecked(v.IgnorePermErrors);
   c<QCheckBox>("PreserveReadOnlyCheck")->setChecked(v.PreserveReadOnly);
@@ -92,7 +107,7 @@ CopyParam CopyParamsFrame::params() const
                : c<QRadioButton>("CCUpperCaseButton")->isChecked() ? ncUpperCase
                : c<QRadioButton>("CCLowerCaseShortButton")->isChecked() ? ncLowerCaseShort : ncNoChange;
   r.ReplaceInvalidChars = c<QCheckBox>("ReplaceInvalidCharsCheck")->isChecked();
-  CopyParam::parseRights(c<BrowseEdit>("RightsEdit")->text(), r.Rights);
+  parseRightsText(c<BrowseEdit>("RightsEdit")->text(), r.Rights, r.AddXToDirectories);
   r.PreserveRights = c<QCheckBox>("PreserveRightsCheck")->isChecked();
   r.IgnorePermErrors = c<QCheckBox>("IgnorePermErrorsCheck")->isChecked();
   r.PreserveReadOnly = c<QCheckBox>("PreserveReadOnlyCheck")->isChecked();
@@ -129,7 +144,8 @@ bool CopyParamsFrame::validate()
   }
   const QString rights = c<BrowseEdit>("RightsEdit")->text().trimmed();
   quint32 mode;
-  if (c<QCheckBox>("PreserveRightsCheck")->isChecked() && !CopyParam::parseRights(rights, mode))
+  bool addX;
+  if (c<QCheckBox>("PreserveRightsCheck")->isChecked() && !parseRightsText(rights, mode, addX))
   {
     QMessageBox::critical(window(), tr("Error"), tr("Invalid rights description '%1'").arg(rights));   // RIGHTS_ERROR
     return false;
@@ -268,4 +284,58 @@ bool CopyParamPresetDialog::save()
     FList.insert(FIndex, FPreset);
   }
   return true;
+}
+
+// TRightsFrame::GetText/SetText: "rw-r--r-- (+x)", gdy dodanie X do katalogów coś zmienia
+QString CopyParamsFrame::rightsText(quint32 mode, bool addX)
+{
+  QString t = CopyParam::rightsText(mode);
+  if (addX && (mode & 0111) != 0111)
+    t += " (+x)";
+  return t;
+}
+
+bool CopyParamsFrame::parseRightsText(const QString & text, quint32 & mode, bool & addX)
+{
+  QString t = text;
+  const int p = int(t.toLower().indexOf("+x"));
+  addX = p >= 0;
+  if (addX)
+    t.remove(p, 2);
+  t.remove('(').remove(')');
+  return CopyParam::parseRights(t.trimmed(), mode);
+}
+
+void CopyParamsFrame::dropDownRights()
+{
+  auto * edit = c<BrowseEdit>("RightsEdit");
+  quint32 mode = 0644;
+  bool addX = true;
+  if (!parseRightsText(edit->text(), mode, addX))
+    mode = FParams.Rights;
+  auto * popup = new QFrame(edit, Qt::Popup);
+  popup->setAttribute(Qt::WA_DeleteOnClose);
+  popup->setFrameShape(QFrame::Box);
+  popup->setBackgroundRole(QPalette::Base);   // Color = clWindow przy Popup
+  popup->setAutoFillBackground(true);
+  auto * layout = new QVBoxLayout(popup);
+  layout->setContentsMargins(1, 1, 1, 1);
+  auto * frame = new RightsFrame(popup);
+  frame->setModes({mode});
+  frame->setDirectoriesXVisible(true);
+  frame->setAddXToDirectories(addX);
+  frame->setMinimumHeight(126);
+  layout->addWidget(frame);
+  connect(frame, &RightsFrame::changed, edit, [edit, frame] {
+    edit->setText(rightsText(frame->setBits(), frame->addXToDirectories()));
+    edit->edit()->selectAll();
+  });
+  popup->adjustSize();
+  // Pod polem, wyrównane do prawej krawędzi, gdy nie mieści się na ekranie (DropDown)
+  QPoint pos = edit->mapToGlobal(QPoint(0, edit->height()));
+  if (const QScreen * scr = edit->screen())
+    if (pos.x() + popup->width() > scr->availableGeometry().right())
+      pos.rx() = edit->mapToGlobal(QPoint(edit->width() - popup->width(), 0)).x();
+  popup->move(pos);
+  popup->show();
 }

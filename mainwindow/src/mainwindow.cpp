@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "mainwindow.h"
+#include "bookmarkdialogs.h"
+#include "findfiles.h"
 #include "filepanel.h"
 #include "filesystem.h"
 #include "logindialog.h"
@@ -372,6 +374,13 @@ void MainWindow::connectActions()
     on(o.current, [this, fn = o.fn] { if (FActive) (FActive->*fn)(); });
   }
   on("NewDirAction", [this] { if (FActive) FActive->createDirectory(); });
+  // Zakładki: Ctrl+O = "Otwórz katalog/zakładkę", Ctrl+B = "Dodaj ścieżkę do zakładek"
+  on("LocalOpenDirAction", [this] { openDirectory(FLocal, false); });
+  on("RemoteOpenDirAction", [this] { openDirectory(FRemote, false); });
+  on("OpenDirAction", [this] { if (FActive) openDirectory(FActive, false); });
+  on("LocalAddBookmarkAction2", [this] { openDirectory(FLocal, true); });
+  on("RemoteAddBookmarkAction2", [this] { openDirectory(FRemote, true); });
+  on("RemoteFindFilesAction2", [this] { findFiles(); });
   // Skróty trybu Commander – TNonVisualDataModule::CommanderShortcuts() z NonVisual.cpp.
   // Local*/Remote* mają kontekst swojego panelu, więc F5/F6 działają według aktywnego panelu.
   // Akcje Current* i ich odpowiedniki Local*/Remote* nie mogą mieć tego samego skrótu
@@ -398,6 +407,7 @@ void MainWindow::connectActions()
     k("CopyAction", {Qt::Key_F5});
     k("MoveAction", {Qt::Key_F6});
     k("OpenDirAction", {QKeySequence(Qt::CTRL | Qt::Key_O)});
+    k("AddBookmarkAction2", {QKeySequence(Qt::CTRL | Qt::Key_B)});
     k("RefreshAction", {QKeySequence(Qt::CTRL | Qt::Key_R)});
     k("HomeDirAction", {QKeySequence(Qt::CTRL | Qt::Key_H)});
   }
@@ -415,6 +425,53 @@ void MainWindow::connectActions()
   for (auto it = FUi->actions().begin(); it != FUi->actions().end(); ++it)
     if (!it.key().startsWith("Local") && !it.key().startsWith("Remote"))
       addAction(it.value());
+}
+
+// TScpCommanderForm::OpenDirectory / AddBookmark: oba katalogi, bo profil lokalizacji
+// może zmienić katalog także w drugim panelu
+void MainWindow::openDirectory(FilePanel * panel, bool addBookmark)
+{
+  const bool remote = panel == FRemote;
+  if (remote && !FSftp)
+    return;
+  QString local = FLocal->model()->path();
+  QString remoteDir = FSftp ? FRemote->model()->path() : QString();
+  SessionData session = FSftp ? FSftp->session() : SessionData();
+  if (!BookmarkDialogs::openDirectory(this, session, remote, addBookmark, local, remoteDir))
+    return;
+  if (!local.isEmpty() && local != FLocal->model()->path())
+    FLocal->navigate(local);
+  if (FSftp && !remoteDir.isEmpty() && remoteDir != FRemote->model()->path())
+    FRemote->navigate(remoteDir);
+}
+
+// TCustomScpExplorerForm::RemoteFindFiles / ShowFileFindDialog: jedno niemodalne okno,
+// przy innej sesji wyniki są czyszczone
+void MainWindow::findFiles()
+{
+  if (!FSftp)
+    return;
+  if (!FFindDialog)
+  {
+    FFindDialog = new FileFindDialog(this, FSftp);
+    FFindDialog->OnFocusFile = [this](const QString & path) {
+      setActivePanel(FRemote);
+      FRemote->navigate(FileSystem::parentOf(path), true, path.mid(path.lastIndexOf('/') + 1));
+      activateWindow();
+      raise();
+    };
+    FFindDialog->OnDownloadFiles = [this](const QStringList & paths) {
+      transfer(false, paths, FLocal->model()->path(), false);
+    };
+    FFindDialog->OnEditFiles = [this](const QStringList & paths) {
+      for (const QString & p : paths)
+        editRemote(p, QString(), false);
+    };
+  }
+  FFindDialog->init(FSftp, FRemote->model()->path());
+  FFindDialog->show();
+  FFindDialog->raise();
+  FFindDialog->activateWindow();
 }
 
 void MainWindow::setActivePanel(FilePanel * panel)
@@ -576,6 +633,12 @@ void MainWindow::closeSession()
   if (!FSftp)
     return;
   FSessionTimer->stop();
+  // HideFileFindDialog: okno wyszukiwania dotyczy tej sesji
+  if (FFindDialog)
+  {
+    FFindDialog->init(nullptr, QString());
+    FFindDialog->hide();
+  }
   delete FQueue;
   FQueue = nullptr;
   rebuildQueueView();
@@ -708,6 +771,13 @@ void MainWindow::debugCopy(const QString & spec)
               a->trigger();
           qWarning("zapisano, odsyłanie...");
         }
+  }
+  else if (op == "find")
+  {
+    // Test: Alt+F7 z maską "name" i start wyszukiwania w bieżącym katalogu
+    findFiles();
+    FFindDialog->findChild<QComboBox *>("MaskEdit")->setEditText(name);
+    FFindDialog->findChild<QPushButton *>("StartStopButton")->click();
   }
   else if (op == "keepuptodate")
   {

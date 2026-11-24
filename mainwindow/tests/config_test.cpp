@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Test konfiguracji: zapis/odczyt WinSCP.ini, współistnienie ustawień i stron.
 // Uruchamiać z tymczasowym XDG_CONFIG_HOME (nie rusza prawdziwej konfiguracji).
+#include "bookmarks.h"
 #include "config.h"
 #include "passwords.h"
 #include "sessionlog.h"
@@ -167,6 +168,36 @@ int main(int argc, char ** argv)
     c.LogProtocol = 0;
     c.load();
     CHECK(c.Logging && c.LogProtocol == 1 && c.LogMaxSize == 300 && c.LogMaxCount == 2 && c.LogActions, "ustawienia dziennika zapisane");
+  }
+  // Zakładki / profile lokalizacji: zapis w [Configuration\Bookmarks\...] i odczyt
+  {
+    SessionData d;
+    SessionData::parseUrl("sftp://jan@example.com:2222", d);
+    const QString key = Bookmarks::sessionKey(d);
+    CHECK(key == "jan@example.com:2222", qPrintable("klucz sesji: " + key));
+    QList<Bookmark> in = {
+      {"/var/www", "", "", "/var/www", 0},
+      {"Projekt = ważny", "Praca", "/home/jan/projekt", "/srv/projekt", 0},
+      {"Kopie", "Praca", "/home/jan/kopie", "", 0},
+    };
+    Bookmarks::save(key, in);
+    Bookmarks::save(Bookmarks::sharedKey(), {{"/etc", "", "", "/etc", 0}});
+    const QList<Bookmark> out = Bookmarks::load(key);
+    bool same = out.size() == in.size();
+    for (int i = 0; same && i < in.size(); ++i)
+    {
+      const Bookmark * o = nullptr;
+      for (const Bookmark & b : out)
+        if (b.Name == in[i].Name && b.Node == in[i].Node) o = &b;
+      same = o && o->Local == in[i].Local && o->Remote == in[i].Remote;
+    }
+    CHECK(same, "zakładki: zapis i odczyt (folder, '=' i polskie znaki w nazwie)");
+    CHECK(Bookmarks::load(Bookmarks::sharedKey()).size() == 1, "zakładki wspólne osobno");
+    QFile ini(Configuration::iniPath());
+    const QString t = ini.open(QIODevice::ReadOnly) ? QString::fromUtf8(ini.readAll()) : QString();
+    CHECK(t.contains("[Configuration\\Bookmarks\\Remote\\jan@example.com%3A2222\\Praca]") &&
+            t.contains("Projekt %3D wa%C5%BCny=/srv/projekt"), "zakładki: format WinSCP.ini");
+    CHECK(!t.contains("Kopie=\n") && !t.contains("/var/www=\n"), "zakładki: puste strony pomijane");
   }
   std::printf("\n%s (%d błędów)\n", failures ? "NIEUDANE" : "WSZYSTKO OK", failures);
   return failures ? 1 : 0;

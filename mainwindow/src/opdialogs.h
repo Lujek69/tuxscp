@@ -27,6 +27,7 @@ public:
   bool isChanged() const;
   void setDirectoriesXVisible(bool visible);
   bool addXToDirectories() const;
+  void setAddXToDirectories(bool on);
 
 signals:
   void changed();

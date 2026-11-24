@@ -57,6 +57,9 @@ public:
   bool FullRowSelect = false;
   bool ShowLoginWhenNoSession = true;
   bool AutoReadDirectoryAfterOp = true;
+  bool UseLocationProfiles = false;
+  bool UseSharedBookmarks = false;
+  QString SelectMask = QStringLiteral("*.*");   // maska wyszukiwania/zaznaczania
   int LocaleSafe = 0;               // LCID języka; 0 = jak system (1045 polski, 1033 angielski)
   // [Configuration\Interface\Editor]
   QString EditorFontName;           // pusta = systemowa czcionka o stałej szerokości

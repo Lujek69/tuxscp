@@ -7,6 +7,7 @@
 #include "config.h"
 #include "mainwindow.h"
 #include "sync.h"
+#include "filemasks.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -65,6 +66,7 @@ public slots:
   void calcSize(int id, const QStringList & paths);
   void syncCollect(int id, const SyncParams & params, const QString & localDir, const QString & remoteDir);
   void syncExecute(int id, const QVector<SyncItem> & items, bool timestamp, const CopyParam & params);
+  void findFiles(int id, const QString & directory, const QString & mask);
 
 public:
   std::atomic<int> FCancelId{0};   // ustawiane bezpośrednio z wątku GUI
@@ -81,6 +83,9 @@ signals:
   void operationFinished(int id, const QString & error);
   void sizeCalculated(int id, qint64 bytes, int files, int directories);
   void syncCollected(int id, const QVector<SyncItem> & items, const QString & error, bool canceled);
+  void findingIn(int id, const QString & directory);
+  void filesFound(int id, const QString & directory, const QVector<RemoteEntry> & entries);
+  void findFinished(int id, const QString & error, bool canceled);
 
 private:
   struct PlanItem { QString Src, Dst; bool Dir = false; qint64 Size = 0; qint64 MTime = 0; quint32 Mode = 0; };
@@ -985,6 +990,68 @@ void RemoteWorker::syncCollect(int id, const SyncParams & params, const QString 
   emit syncCollected(id, items, ok ? QString() : error, !ok && canceled());
 }
 
+// ---------------------------------------------------------------------------
+// Wyszukiwanie plików (TTerminal::FilesFind / DoFilesFind / FileFind): rekurencyjnie, katalogi
+// przeszukiwane zawsze (chyba że wykluczone maską), dowiązania do katalogów z wykrywaniem pętli
+void RemoteWorker::findFiles(int id, const QString & directory, const QString & mask)
+{
+  if (FB) FB->beginOperation();
+  FTransferId = id;
+  const FileMasks masks(mask);
+  QSet<QString> visited{directory};
+  QString error;
+  std::function<void(const QString &, const QString &, int)> search = [&](const QString & dir, const QString & real, int depth) {
+    if (canceled() || depth > 64)
+      return;
+    emit findingIn(id, dir);
+    Log::message(QString("Searching directory \"%1\" (real path \"%2\")").arg(dir, real));
+    QVector<RemoteEntry> entries;
+    if (!FB->list(dir, entries))
+    {
+      // Błąd odczytu katalogu nie przerywa wyszukiwania (TTerminal::ProcessDirectory z FileFind)
+      Log::message(errorText(tr("Error listing directory '%1'."), dir).replace('\n', ' '));
+      return;
+    }
+    QVector<RemoteEntry> found;
+    QStringList subdirs, subreal;
+    const QString base = dir == "/" ? QString() : dir;
+    for (const RemoteEntry & e : std::as_const(entries))
+    {
+      if (e.Name == "." || e.Name == "..")
+        continue;
+      bool implicit = false;
+      if (!masks.matchesFind(e.Name, e.IsDir, dir, e.IsDir ? 0 : e.Size, e.MTime, implicit))
+        continue;
+      if (!implicit)
+        found.append(e);
+      if (e.IsDir)
+      {
+        const QString full = base + '/' + e.Name;
+        QString realDir = !e.IsLink || e.LinkTarget.isEmpty() ? (real == "/" ? QString() : real) + '/' + e.Name
+                          : e.LinkTarget.startsWith('/') ? QDir::cleanPath(e.LinkTarget)
+                                                         : QDir::cleanPath(real + '/' + e.LinkTarget);
+        if (visited.contains(realDir))
+          Log::message(QString("Already searched \"%1\" directory (real path \"%2\"), link loop detected").arg(full, realDir));
+        else
+        {
+          visited.insert(realDir);
+          subdirs << full;
+          subreal << realDir;
+        }
+      }
+    }
+    if (!found.isEmpty())
+      emit filesFound(id, dir, found);
+    for (int i = 0; i < subdirs.size() && !canceled(); ++i)
+      search(subdirs[i], subreal[i], depth + 1);
+  };
+  if (!connected())
+    error = tr("Connection has been unexpectedly closed.");
+  else
+    search(directory, directory, 0);
+  emit findFinished(id, error, canceled());
+}
+
 void RemoteWorker::syncExecute(int id, const QVector<SyncItem> & items, bool timestamp, const CopyParam & params)
 {
   startOperation(id);
@@ -1142,6 +1209,9 @@ RemoteFileSystem::RemoteFileSystem(QWidget * dialogParent, QObject * parent)
   connect(FWorker, &RemoteWorker::operationFinished, this, &FileSystem::operationFinished);
   connect(FWorker, &RemoteWorker::sizeCalculated, this, &FileSystem::sizeCalculated);
   connect(FWorker, &RemoteWorker::syncCollected, this, &RemoteFileSystem::syncCollected);
+  connect(FWorker, &RemoteWorker::findingIn, this, &RemoteFileSystem::findingIn);
+  connect(FWorker, &RemoteWorker::filesFound, this, &RemoteFileSystem::filesFound);
+  connect(FWorker, &RemoteWorker::findFinished, this, &RemoteFileSystem::findFinished);
   FThread->start();
 }
 
@@ -1231,6 +1301,14 @@ int RemoteFileSystem::synchronizeExecute(const QVector<SyncItem> & items, bool t
   const int id = FNextTransferId++;
   QMetaObject::invokeMethod(FWorker, "syncExecute", Qt::QueuedConnection, Q_ARG(int, id),
                             Q_ARG(QVector<SyncItem>, items), Q_ARG(bool, timestamp), Q_ARG(CopyParam, params));
+  return id;
+}
+
+int RemoteFileSystem::findFiles(const QString & directory, const QString & mask)
+{
+  const int id = FNextTransferId++;
+  QMetaObject::invokeMethod(FWorker, "findFiles", Qt::QueuedConnection, Q_ARG(int, id), Q_ARG(QString, directory),
+                            Q_ARG(QString, mask));
   return id;
 }
 
