@@ -425,6 +425,14 @@ int LoginDialog::defaultPort() const
 void LoginDialog::protocolChanged()
 {
   // TLoginDialog::TransferProtocolComboChange – podmień port tylko jeśli był domyślny
+  // Przełączenie na S3: domyślnie Amazon przez HTTPS (S3HostName, ftpsImplicit w WinSCP)
+  if (sender() == TransferProtocolCombo && TransferProtocolCombo->currentIndex() == ptS3)
+  {
+    const QSignalBlocker b(WebDavsCombo);
+    WebDavsCombo->setCurrentIndex(1);
+    if (HostNameEdit->text().trimmed().isEmpty())
+      HostNameEdit->setText("s3.amazonaws.com");
+  }
   const int port = defaultPort();
   if (PortNumberEdit->value() == FDefaultPort)
     PortNumberEdit->setValue(port);

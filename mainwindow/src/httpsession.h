@@ -6,6 +6,7 @@
 #include "backend.h"
 
 #include <QByteArray>
+#include <QHash>
 #include <QList>
 #include <QPair>
 #include <QString>
@@ -38,6 +39,8 @@ public:
     QByteArray Body;
     CURLcode Code = CURLE_OK;
     bool Canceled = false;
+    QHash<QByteArray, QByteArray> Headers;   // nagłówki odpowiedzi (nazwy małymi literami)
+    QByteArray header(const QByteArray & name) const { return Headers.value(name.toLower()); }
   };
 
   void setCredentials(const QString & user, const QString & password) { FUser = user.toUtf8(); FPass = password.toUtf8(); }

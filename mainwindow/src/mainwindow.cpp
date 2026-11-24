@@ -433,13 +433,6 @@ void MainWindow::openSession(const SessionData & data)
     showLogin();
     return;
   }
-  if (data.Protocol == fsS3)
-  {
-    QMessageBox::information(this, AppName,
-                             tr("This protocol is not supported yet. For now, SFTP, SCP, FTP and WebDAV are available."));
-    showLogin();
-    return;
-  }
   closeSession();
 
   auto * fs = new RemoteFileSystem(this, this);

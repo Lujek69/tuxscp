@@ -57,7 +57,7 @@ qt_add_executable(linuxscp
   src/remotefilesystem.cpp src/remotefilesystem.h src/backend.h
   src/sshconnection.cpp src/sshconnection.h
   src/sftpbackend.cpp src/scpbackend.cpp src/ftpbackend.cpp
-  src/httpsession.cpp src/httpsession.h src/webdavbackend.cpp
+  src/httpsession.cpp src/httpsession.h src/webdavbackend.cpp src/s3backend.cpp
   src/sessiondata.cpp src/sessiondata.h
   src/logindialog.cpp src/logindialog.h
   src/transferqueue.cpp src/transferqueue.h
@@ -88,7 +88,7 @@ endif()
 # Test integracyjny przesyłania (wymaga serwera testowego, zob. testenv/vm-setup.sh)
 qt_add_executable(transfer_test
   tests/transfer_test.cpp
-  src/transferqueue.cpp src/remotefilesystem.cpp src/sshconnection.cpp src/sftpbackend.cpp src/scpbackend.cpp src/ftpbackend.cpp src/httpsession.cpp src/webdavbackend.cpp src/filesystem.cpp src/dirmodel.cpp src/sessiondata.cpp
+  src/transferqueue.cpp src/remotefilesystem.cpp src/sshconnection.cpp src/sftpbackend.cpp src/scpbackend.cpp src/ftpbackend.cpp src/httpsession.cpp src/webdavbackend.cpp src/s3backend.cpp src/filesystem.cpp src/dirmodel.cpp src/sessiondata.cpp
   src/config.cpp src/translator.cpp src/sync.cpp)
 target_include_directories(transfer_test PRIVATE src)
 target_link_libraries(transfer_test PRIVATE Qt6::Widgets PkgConfig::LIBSSH)

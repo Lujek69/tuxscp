@@ -24,6 +24,7 @@ std::unique_ptr<RemoteBackend> createSftpBackend();
 std::unique_ptr<RemoteBackend> createScpBackend();
 std::unique_ptr<RemoteBackend> createFtpBackend();
 std::unique_ptr<RemoteBackend> createWebDavBackend();
+std::unique_ptr<RemoteBackend> createS3Backend();
 
 std::unique_ptr<RemoteBackend> RemoteBackend::create(int fsProtocol)
 {
@@ -32,6 +33,7 @@ std::unique_ptr<RemoteBackend> RemoteBackend::create(int fsProtocol)
     case fsSCPonly: return createScpBackend();
     case fsFTP: return createFtpBackend();
     case fsWebDAV: return createWebDavBackend();
+    case fsS3: return createS3Backend();
     default: return createSftpBackend();
   }
 }
@@ -117,7 +119,7 @@ void RemoteWorker::open(const SessionData & d)
   FB = RemoteBackend::create(d.Protocol);
   if (!FB)
   {
-    emit openFailed(tr("This protocol is not supported yet. For now, only SFTP is available."));
+    emit openFailed(tr("This protocol is not available: the program was built without libcurl."));
     return;
   }
   RemoteBackend::Callbacks cb;

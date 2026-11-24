@@ -35,6 +35,8 @@ FTP/FTPS na tym samym serwerze: `testenv/vm-setup-ftp.sh` (vsftpd, certyfikat
 samopodpisany; konto `test` dostaje hasło tylko do FTP – SSH dalej wyłącznie kluczem).
 WebDAV: `testenv/vm-setup-webdav.sh` (rclone z Debiana na portach 8080/HTTP i 8443/HTTPS,
 katalog `/home/test/dav` z kopią danych testowych).
+S3: `testenv/vm-setup-s3.sh` („rclone serve s3” z oficjalnego wydania rclone 1.76 – w Debianie go nie
+ma, MinIO nie udostępnia już plików do pobrania; porty 9000/HTTP i 9443/HTTPS, kubełek `testbucket`).
 
 
 `testenv/vm-setup.sh` przygotowuje serwer Debian do testów: konto `test`
@@ -108,8 +110,11 @@ Skrypt można uruchamiać wielokrotnie – `~/dane` jest odtwarzany od zera.
   polecenia jak `TSCPFileSystem`, `ls`/`stat`/`mv`/`chmod`/`touch`, przesyłanie
   protokołem scp), FTP/FTPS (libcurl: MLSD albo LIST z dokładnością czasu
   do minuty/dnia, MDTM, MFMT, SITE CHMOD; wymaga `libcurl-devel`), WebDAV/WebDAVS
-  (libcurl: PROPFIND, PUT z nagłówkiem `X-OC-Mtime`, MOVE, MKCOL; adresy `dav://`, `davs://`).
-- Do zrobienia: S3, suma kontrolna przy porównaniu, pozostałe okna z `.dfm`,
+  (libcurl: PROPFIND, PUT z nagłówkiem `X-OC-Mtime`, MOVE, MKCOL; adresy `dav://`, `davs://`),
+  Amazon S3 i zgodne (libcurl z podpisem AWS SigV4: kubełki, ListObjectsV2 z ogranicznikiem,
+  katalogi jako puste obiekty `katalog/`, czas w `x-amz-meta-mtime`, zmiana nazwy przez kopię;
+  adresy `s3://` i `s3plain://`). `LINUXSCP_HTTP_DEBUG=1` wypisuje żądania HTTP.
+- Do zrobienia: wysyłanie wieloczęściowe S3 (pliki > 5 GB), suma kontrolna przy porównaniu, pozostałe okna z `.dfm`,
   docelowo przeniesiony rdzeń WinSCP.
 
 Test konfiguracji (bez serwera; nie rusza prawdziwych ustawień):
@@ -129,6 +134,7 @@ Dla WebDAV ścieżki ssh w teście są liczone względem katalogu serwera (`REMO
 
 ```bash
 QT_QPA_PLATFORM=offscreen REMOTE_FS_ROOT=/home/test/dav ./mainwindow/build/transfer_test dav://test:HASŁO@SERWER:8080 /dane ~/.ssh/linuxscp_test_ed25519
+SSH_USER=test QT_QPA_PLATFORM=offscreen REMOTE_FS_ROOT=/home/test/s3 ./mainwindow/build/transfer_test s3plain://KLUCZ:SEKRET@SERWER:9000 /testbucket/dane ~/.ssh/linuxscp_test_ed25519
 ```
 
 Uruchomienie z adresem sesji (jak w WinSCP):

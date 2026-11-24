@@ -38,11 +38,13 @@ bool SessionData::parseUrl(const QString & url, SessionData & out)
   else if (scheme == "ftpes") { out.Protocol = fsFTP; out.Ftps = 3; }   // jawne TLS (jak w WinSCP)
   else if (scheme == "dav" || scheme == "http") out.Protocol = fsWebDAV;
   else if (scheme == "davs" || scheme == "https") { out.Protocol = fsWebDAV; out.Ftps = 1; }   // HTTPS, port 443
+  else if (scheme == "s3") { out.Protocol = fsS3; out.Ftps = 1; }                             // S3 domyślnie przez HTTPS
+  else if (scheme == "s3plain") out.Protocol = fsS3;                                           // S3 przez HTTP (jak WinSCP)
   else return false;
   if (u.host().isEmpty())
     return false;
   out.HostName = u.host();
-  out.PortNumber = u.port(out.Ftps == 1 ? (out.Protocol == fsWebDAV ? 443 : 990) : defaultPort(out.Protocol));
+  out.PortNumber = u.port(out.Ftps == 1 ? (out.Protocol == fsFTP ? 990 : 443) : out.Protocol == fsS3 ? 80 : defaultPort(out.Protocol));
   out.UserName = u.userName();
   out.Password = u.password();
   if (!u.path().isEmpty() && u.path() != "/")

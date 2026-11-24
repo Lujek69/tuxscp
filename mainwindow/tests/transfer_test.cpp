@@ -130,12 +130,13 @@ int main(int argc, char ** argv)
   SessionData::parseUrl(QString::fromLocal8Bit(argv[1]), s);
   const QString data = QString::fromLocal8Bit(argv[2]);
   s.PublicKeyFile = QString::fromLocal8Bit(argv[3]);
-  const QString sshHost = s.UserName + "@" + s.HostName;
+  // S3: login to klucz dostępu, więc konto ssh do sprawdzania plików podaje SSH_USER
+  const QString sshHost = qEnvironmentVariable("SSH_USER", s.UserName) + "@" + s.HostName;
   // WebDAV: katalog główny serwera to podkatalog w systemie plików VM (np. /home/test/dav)
   const QString fsRoot = qEnvironmentVariable("REMOTE_FS_ROOT");
   auto srv = [&](const QString & p) { return fsRoot + p; };
-  const bool hasModes = s.Protocol != fsWebDAV;   // WebDAV nie ma uprawnień
-  // Serwer testowy WebDAV (rclone) trzyma listingi katalogów przez 1 s – po zmianach przez ssh odczekaj
+  const bool hasModes = s.Protocol != fsWebDAV && s.Protocol != fsS3;   // WebDAV i S3 nie mają uprawnień
+  // Serwer testowy WebDAV/S3 (rclone) trzyma listingi katalogów przez 1 s – po zmianach przez ssh odczekaj
   auto settle = [&] { if (!hasModes) QThread::msleep(1500); };
   const QString remoteUpload = FileSystem::join(QFileInfo(data).path(), "upload_test");
 
@@ -222,7 +223,7 @@ int main(int argc, char ** argv)
       }
   });
   QTemporaryDir tmp3;
-  // rclone (WebDAV) pokazuje katalog bez dostępu jako pusty – tam sprawdzamy nieistniejący katalog
+  // rclone (WebDAV/S3) pokazuje katalog bez dostępu jako pusty – tam sprawdzamy nieistniejący katalog
   const bool r = runItem(q, false, {data + (hasModes ? "/brak_dostepu" : "/nie_istnieje")}, tmp3.path(), &error);
   CHECK(!r && error.contains("skipped"), "błąd zgłoszony i pominięty: " + error.section('\n', 0, 0));
 
@@ -301,6 +302,9 @@ int main(int argc, char ** argv)
       l.exec();
       CHECK(bytes == 3 && files == 2 && dirs == 5, QString("Calculate: %1 B, %2 pliki, %3 katalogi").arg(bytes).arg(files).arg(dirs));
     }
+    CHECK(wait(fs.rename(base + "/drzewo", base + "/drzewo ą")).isEmpty() &&
+            remote(QString("test -f '%1/drzewo ą/a/b/x' && test ! -e '%1/drzewo' && echo tak").arg(srv(base))) == "tak",
+          "Rename katalogu z zawartością");
     CHECK(wait(fs.remove({base})).isEmpty(), "Delete rekurencyjny");
     CHECK(remote(QString("test -e '%1' && echo jest || echo brak").arg(srv(base))) == "brak", "katalog usunięty z serwera");
   }
@@ -395,7 +399,7 @@ int main(int argc, char ** argv)
     CHECK(after.contains("./nowy katalog ą/plik.txt") && after.contains("./sub/x.txt") && !after.contains("only_remote") &&
             after.contains("./newer_remote.txt") && after.endsWith("local v2"),
           "po synchronizacji: nowe wysłane, zbędny zdalny usunięty, nowszy zdalny zostawiony");
-    if (!hasModes)
+    if (s.Protocol == fsWebDAV)
       std::printf("  (WebDAV: czas wysłanego pliku zależy od obsługi X-OC-Mtime przez serwer – pominięte)\n");
     else
     CHECK(remote(QString("stat -c %Y '%1/newer_local.txt'").arg(srv(R))) == QString::number(

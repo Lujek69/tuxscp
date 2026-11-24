@@ -6,6 +6,7 @@
 #include <QCryptographicHash>
 #include <QFile>
 #include <QHash>
+#include <cstdio>
 
 namespace {
 
@@ -19,15 +20,32 @@ struct Ctx
 {
   const HttpSession::Request * Req;
   HttpSession::Response * Resp;
+  CURL * Curl;
   curl_off_t Reported = 0;
 };
 
 size_t writeCb(char * p, size_t s, size_t n, void * d)
 {
   auto * c = static_cast<Ctx *>(d);
-  if (c->Req->DownloadFile)
+  long status = 0;
+  curl_easy_getinfo(c->Curl, CURLINFO_RESPONSE_CODE, &status);
+  if (c->Req->DownloadFile && status < 300)   // treść błędu (np. XML z S3) nie trafia do pliku
     return c->Req->DownloadFile->write(p, qint64(s * n)) == qint64(s * n) ? s * n : 0;
   c->Resp->Body.append(p, qsizetype(s * n));
+  return s * n;
+}
+
+size_t headerCb(char * p, size_t s, size_t n, void * d)
+{
+  auto * c = static_cast<Ctx *>(d);
+  const QByteArray line = QByteArray(p, qsizetype(s * n)).trimmed();
+  if (line.startsWith("HTTP/"))
+  {
+    c->Resp->Headers.clear();   // nowa odpowiedź (po 401 albo 100 Continue)
+    c->Resp->Body.clear();
+  }
+  else if (const qsizetype colon = line.indexOf(':'); colon > 0)
+    c->Resp->Headers.insert(line.left(colon).trimmed().toLower(), line.mid(colon + 1).trimmed());
   return s * n;
 }
 
@@ -81,7 +99,7 @@ HttpSession::~HttpSession()
 HttpSession::Response HttpSession::perform(const Request & r)
 {
   Response resp;
-  Ctx ctx{&r, &resp};
+  Ctx ctx{&r, &resp, FCurl};
   curl_easy_reset(FCurl);   // połączenie zostaje w pamięci podręcznej (keep-alive)
   FUrl = r.Url.toUtf8();
   FMethod = r.Method;
@@ -125,6 +143,8 @@ HttpSession::Response HttpSession::perform(const Request & r)
   curl_easy_setopt(FCurl, CURLOPT_HTTPHEADER, headers);
   curl_easy_setopt(FCurl, CURLOPT_WRITEFUNCTION, &writeCb);
   curl_easy_setopt(FCurl, CURLOPT_WRITEDATA, &ctx);
+  curl_easy_setopt(FCurl, CURLOPT_HEADERFUNCTION, &headerCb);
+  curl_easy_setopt(FCurl, CURLOPT_HEADERDATA, &ctx);
   curl_easy_setopt(FCurl, CURLOPT_NOPROGRESS, 0L);
   curl_easy_setopt(FCurl, CURLOPT_XFERINFOFUNCTION, &progressCb);
   curl_easy_setopt(FCurl, CURLOPT_XFERINFODATA, &ctx);
@@ -140,6 +160,9 @@ HttpSession::Response HttpSession::perform(const Request & r)
     if (avail == long(CURLAUTH_BASIC))
       FAuth = CURLAUTH_BASIC;
   }
+  static const bool debug = qEnvironmentVariableIsSet("LINUXSCP_HTTP_DEBUG");   // diagnostyka protokołu
+  if (debug)
+    std::fprintf(stderr, "HTTP %s %s -> %ld (%d)\n", r.Method.constData(), FUrl.constData(), resp.Status, int(resp.Code));
   if (resp.Code == CURLE_ABORTED_BY_CALLBACK)
     resp.Canceled = true;
   return resp;
