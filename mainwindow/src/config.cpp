@@ -196,6 +196,11 @@ void Configuration::load()
   UseSharedBookmarks = b(ini, Interface, "UseSharedBookmarks", false);
   SelectMask = ini.value(Interface, "SelectMask", "*.*");
   CopyParamAutoSelectNotice = b(ini, Interface, "CopyParamAutoSelectNotice", true);
+  QueueTransfersLimit = n(ini, Interface, "QueueTransfersLimit", 2);
+  QueueKeepDoneItems = b(ini, Interface, "QueueKeepDoneItems", true);
+  QueueKeepDoneItemsFor = n(ini, Interface, "QueueKeepDoneItemsFor", 15);
+  QueueByDefault = b(ini, CopyParamSec, "Queue", false);
+  QueueNoConfirmation = b(ini, CopyParamSec, "QueueNoConfirmation", true);
   AutoReadDirectoryAfterOp = b(ini, Interface, "AutoReadDirectoryAfterOp", true);
   LocaleSafe = n(ini, Interface, "LocaleSafe", 0);
   SynchronizeParams = n(ini, Interface, "SynchronizeParams", 0x42);
@@ -290,6 +295,9 @@ bool Configuration::save()
   sb(Interface, "UseSharedBookmarks", UseSharedBookmarks);
   ini.setValue(Interface, "SelectMask", SelectMask);
   sb(Interface, "CopyParamAutoSelectNotice", CopyParamAutoSelectNotice);
+  sn(Interface, "QueueTransfersLimit", QueueTransfersLimit);
+  sb(Interface, "QueueKeepDoneItems", QueueKeepDoneItems);
+  sn(Interface, "QueueKeepDoneItemsFor", QueueKeepDoneItemsFor);
   sb(Interface, "AutoReadDirectoryAfterOp", AutoReadDirectoryAfterOp);
   if (LocaleSafe)
     sn(Interface, "LocaleSafe", LocaleSafe);
@@ -320,6 +328,8 @@ bool Configuration::save()
   sn(Editor, "LargeFileSize", EditorLargeFileSize);
   sn(QueueView, "Show", QueueViewShow);
   DefaultCopyParam.save(ini, CopyParamSec);
+  sb(CopyParamSec, "Queue", QueueByDefault);
+  sb(CopyParamSec, "QueueNoConfirmation", QueueNoConfirmation);
   ini.setValue(Interface, "CopyParamCurrent", CopyParamCurrent);
   if (!CustomCommandsDefaults)
     CustomCommand::save(ini, CustomCommandList);

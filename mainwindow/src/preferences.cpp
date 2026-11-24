@@ -67,6 +67,7 @@ PreferencesDialog::PreferencesDialog(QWidget * parent, const QString & startShee
     "EditCopyParamButton", "DuplicateCopyParamButton",
     "CustomCommandsView", "AddCommandButton", "RemoveCommandButton", "UpCommandButton", "DownCommandButton",
     "EditCommandButton",
+    "QueueTransferLimitEdit", "QueueKeepDoneItemsForCombo", "QueueCheck", "QueueNoConfirmationCheck",
     "EditorListView3", "AddEditorButton", "EditEditorButton", "UpEditorButton", "DownEditorButton", "RemoveEditorButton",
   };
 
@@ -271,6 +272,19 @@ void PreferencesDialog::loadConfiguration()
     enc->setCurrentIndex(cfg.EditorEncoding == 65001 ? 1 : 0);
   }
   updateEditorFontLabel();
+  // W tle: liczba transferów, czas pokazywania zakończonych (Nigdy, 15 s, 1 min, 15 min, 1 h, Zawsze)
+  c<QSpinBox>("QueueTransferLimitEdit")->setRange(1, 9);
+  c<QSpinBox>("QueueTransferLimitEdit")->setValue(cfg.QueueTransfersLimit);
+  {
+    static const int keep[] = {0, 15, 60, 900, 3600, -1};
+    const int value = cfg.QueueKeepDoneItems ? cfg.QueueKeepDoneItemsFor : 0;
+    int index = 0;
+    for (int k = 0; k < 6; ++k)
+      if (keep[k] == value) index = k;
+    c<QComboBox>("QueueKeepDoneItemsForCombo")->setCurrentIndex(index);
+  }
+  c<QCheckBox>("QueueCheck")->setChecked(cfg.QueueByDefault);
+  c<QCheckBox>("QueueNoConfirmationCheck")->setChecked(cfg.QueueNoConfirmation);
   c<QRadioButton>("QueueViewShowButton")->setChecked(cfg.QueueViewShow == 0);
   c<QRadioButton>("QueueViewHideWhenEmptyButton")->setChecked(cfg.QueueViewShow == 1);
   c<QRadioButton>("QueueViewHideButton")->setChecked(cfg.QueueViewShow == 2);
@@ -325,6 +339,16 @@ void PreferencesDialog::loadConfiguration()
 
 void PreferencesDialog::saveConfiguration()
 {
+  {
+    static const int keep[] = {0, 15, 60, 900, 3600, -1};
+    const int k = keep[qBound(0, c<QComboBox>("QueueKeepDoneItemsForCombo")->currentIndex(), 5)];
+    config().QueueKeepDoneItems = k != 0;
+    if (k != 0)
+      config().QueueKeepDoneItemsFor = k;
+    config().QueueTransfersLimit = c<QSpinBox>("QueueTransferLimitEdit")->value();
+    config().QueueByDefault = c<QCheckBox>("QueueCheck")->isChecked();
+    config().QueueNoConfirmation = c<QCheckBox>("QueueNoConfirmationCheck")->isChecked();
+  }
   config().EditorEncoding = c<QComboBox>("EditorEncodingCombo")->currentIndex() == 1 ? 65001 : 0;
   config().EditorFontColor = FEditorFontColor;
   config().EditorBackgroundColor = FEditorBackgroundColor;

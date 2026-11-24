@@ -1304,14 +1304,15 @@ void MainWindow::updateQueueRow(int id)
     {
       case QueueItem::Pending: row->setText(3, tr("Waiting...")); break;
       case QueueItem::Connecting: row->setText(3, tr("Connecting...")); break;
+      case QueueItem::Done: row->setText(3, tr("Completed")); break;   // QUEUE_DONE
       default: row->setText(3, DirModel::formatBytes(p.Done)); break;
     }
-    const qint64 s = i->Timer.isValid() ? i->Timer.elapsed() / 1000 : 0;
+    const qint64 s = (i->ElapsedMs >= 0 ? i->ElapsedMs : i->Timer.isValid() ? i->Timer.elapsed() : 0) / 1000;
     row->setText(4, i->Timer.isValid() ? QString("%1:%2:%3").arg(s / 3600).arg(s / 60 % 60, 2, 10, QChar('0'))
                                            .arg(s % 60, 2, 10, QChar('0')) : QString());
-    row->setText(5, i->speed() > 0 ? DirModel::formatBytes(i->speed()) + "/s" : QString());
+    row->setText(5, i->St == QueueItem::Running && i->speed() > 0 ? DirModel::formatBytes(i->speed()) + "/s" : QString());
     if (auto * bar = qobject_cast<QProgressBar *>(FQueueView->itemWidget(row, 6)))
-      bar->setValue(p.Total > 0 ? int(p.Done * 100 / p.Total) : 0);
+      bar->setValue(i->St == QueueItem::Done ? 100 : p.Total > 0 ? int(p.Done * 100 / p.Total) : 0);
   }
 }
 

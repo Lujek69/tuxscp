@@ -2,6 +2,7 @@
 #include "transferqueue.h"
 #include "config.h"
 
+#include <QTimer>
 #include <QWidget>
 
 qint64 QueueItem::speed() const
@@ -26,8 +27,12 @@ TransferQueue::TransferQueue(QWidget * dialogParent, const SessionData & session
 
 TransferQueue::~TransferQueue()
 {
-  cancelAll();
-  delete FFs;
+  for (Connection * c : std::as_const(FConnections))
+  {
+    disconnect(c->Fs, nullptr, this, nullptr);
+    delete c->Fs;
+    delete c;
+  }
 }
 
 const QueueItem * TransferQueue::item(int id) const
@@ -38,10 +43,10 @@ const QueueItem * TransferQueue::item(int id) const
   return nullptr;
 }
 
-QueueItem * TransferQueue::byTransferId(int transferId)
+QueueItem * TransferQueue::byId(int id)
 {
   for (QueueItem & i : FItems)
-    if (i.TransferId == transferId)
+    if (i.Id == id)
       return &i;
   return nullptr;
 }
@@ -54,7 +59,7 @@ int TransferQueue::add(bool upload, const QStringList & sources, const QString &
   i.Id = FNextId++;
   i.Upload = upload;
   i.Move = move;
-  i.NoConfirm = noConfirm;
+  i.NoConfirm = noConfirm || config().QueueNoConfirmation;   // "Bez potwierdzeń dla transferów w tle"
   i.Sources = sources;
   i.Target = target;
   FItems.append(i);
@@ -87,14 +92,21 @@ void TransferQueue::cancel(int id)
     QueueItem & i = FItems[n];
     if (i.Id != id)
       continue;
-    if (i.St == QueueItem::Running && FFs)
-      FFs->cancelTransfer(i.TransferId);   // zakończy się sygnałem transferFinished
+    if (i.St == QueueItem::Running && i.Conn)
+      static_cast<Connection *>(i.Conn)->Fs->cancelTransfer(i.TransferId);   // koniec sygnałem transferFinished
     else if (i.St == QueueItem::Pending || i.St == QueueItem::Connecting)
     {
+      if (auto * c = static_cast<Connection *>(i.Conn))
+        c->Item = 0;
       const QueueItem copy = i;
       FItems.removeAt(n);
       emit changed();
       emit itemFinished(copy.Id, copy.Upload, copy.Target, QString(), true, copy.Move);
+    }
+    else
+    {
+      FItems.removeAt(n);   // zakończony – usunięcie z listy
+      emit changed();
     }
     return;
   }
@@ -104,87 +116,148 @@ void TransferQueue::cancelAll()
 {
   const QList<QueueItem> items = FItems;
   for (const QueueItem & i : items)
-    cancel(i.Id);
+    if (i.St == QueueItem::Pending || i.St == QueueItem::Connecting || i.St == QueueItem::Running)
+      cancel(i.Id);
 }
 
-// Pierwsze zadanie otwiera osobne połączenie (jak "background transfer" w WinSCP)
+// TTerminalQueue: wolne połączenie bierze następny element; nowe połączenia do QueueTransfersLimit
 void TransferQueue::startNext()
 {
-  if (FRunning || FConnecting)
-    return;
-  QueueItem * next = nullptr;
-  for (QueueItem & i : FItems)
-    if (i.St == QueueItem::Pending)
-    {
-      next = &i;
-      break;
-    }
-  if (!next)
-    return;
-
-  if (!FConnected)
+  const int limit = qMax(1, config().QueueTransfersLimit);
+  for (;;)
   {
-    FConnecting = true;
+    QueueItem * next = nullptr;
+    for (QueueItem & i : FItems)
+      if (i.St == QueueItem::Pending)
+      {
+        next = &i;
+        break;
+      }
+    if (!next)
+      return;
+    Connection * idle = nullptr;
+    for (Connection * c : std::as_const(FConnections))
+      if (c->Connected && c->Item == 0)
+      {
+        idle = c;
+        break;
+      }
+    if (idle)
+    {
+      startOn(idle, *next);
+      continue;
+    }
+    if (FConnections.size() >= limit)
+      return;
+    // Nowe połączenie dla tego elementu
+    auto * c = new Connection;
+    c->Fs = new RemoteFileSystem(FDialogParent, nullptr);
+    c->Item = next->Id;
     next->St = QueueItem::Connecting;
-    emit changed();
-    FFs = new RemoteFileSystem(FDialogParent, nullptr);
+    next->Conn = c;
+    FConnections << c;
+    const QString prefix = FConnections.size() == 1 ? FLogPrefix : QString(FLogPrefix).replace("1", QString::number(FConnections.size()));
     if (FLog)
     {
-      FFs->setLog(FLog, FLogPrefix);
-      FLog->addStartupInfo(FSession, FLogPrefix);
+      c->Fs->setLog(FLog, prefix);
+      FLog->addStartupInfo(FSession, prefix);
     }
-    connect(FFs, &RemoteFileSystem::transferProgress, this, &TransferQueue::onProgress);
-    connect(FFs, &RemoteFileSystem::transferFinished, this, &TransferQueue::onFinished);
-    connect(FFs, &RemoteFileSystem::opened, this, [this] {
-      FConnecting = false;
-      FConnected = true;
-      for (QueueItem & i : FItems)
-        if (i.St == QueueItem::Connecting)
-          i.St = QueueItem::Pending;
+    connect(c->Fs, &RemoteFileSystem::transferProgress, this, [this, c](const TransferProgress & p) { onProgress(c, p); });
+    connect(c->Fs, &RemoteFileSystem::transferFinished, this, [this, c](int id, const QString & e, bool cn) { onFinished(c, id, e, cn); });
+    connect(c->Fs, &RemoteFileSystem::opened, this, [this, c] {
+      c->Connected = true;
+      if (QueueItem * i = byId(c->Item); i && i->St == QueueItem::Connecting)
+      {
+        startOn(c, *i);
+        return;
+      }
+      c->Item = 0;
       startNext();
     });
-    connect(FFs, &RemoteFileSystem::openFailed, this, [this](const QString & msg) {
-      FConnecting = false;
-      FFs->deleteLater();
-      FFs = nullptr;
-      // Wszystkie oczekujące kończą się błędem połączenia
-      const QList<QueueItem> items = FItems;
-      FItems.clear();
+    connect(c->Fs, &RemoteFileSystem::openFailed, this, [this, c](const QString & msg) {
+      FConnections.removeAll(c);
+      c->Fs->deleteLater();
+      bool anyConnected = false;
+      for (Connection * o : std::as_const(FConnections))
+        anyConnected = anyConnected || o->Connected;
+      if (anyConnected)
+      {
+        // Inne połączenia działają – element czeka na nie
+        if (QueueItem * i = byId(c->Item))
+        {
+          i->St = QueueItem::Pending;
+          i->Conn = nullptr;
+        }
+        delete c;
+        emit changed();
+        startNext();
+        return;
+      }
+      delete c;
+      // Żadne połączenie nie działa: oczekujące kończą się błędem połączenia
+      QList<QueueItem> failed;
+      for (int n = FItems.size() - 1; n >= 0; --n)
+        if (FItems[n].St == QueueItem::Pending || FItems[n].St == QueueItem::Connecting)
+          failed.prepend(FItems.takeAt(n));
       emit changed();
-      for (const QueueItem & i : items)
+      for (const QueueItem & i : failed)
         emit itemFinished(i.Id, i.Upload, i.Target, msg, false, i.Move);
     });
-    FFs->open(FSession);
-    return;
+    c->Fs->open(FSession);
+    emit changed();
   }
+}
 
-  next->St = QueueItem::Running;
-  next->Timer.start();
-  next->TransferId = next->Sync ? FFs->synchronizeExecute(next->SyncItems, next->SyncTimestamp, next->Params)
-                                : FFs->transfer(next->Upload, next->Sources, next->Target, next->Move, next->NoConfirm,
-                                                next->Params);
-  FRunning = next->Id;
+void TransferQueue::startOn(Connection * c, QueueItem & item)
+{
+  c->Item = item.Id;
+  item.Conn = c;
+  item.St = QueueItem::Running;
+  item.Timer.start();
+  item.TransferId = item.Sync ? c->Fs->synchronizeExecute(item.SyncItems, item.SyncTimestamp, item.Params)
+                              : c->Fs->transfer(item.Upload, item.Sources, item.Target, item.Move, item.NoConfirm, item.Params);
   emit changed();
 }
 
-void TransferQueue::onProgress(const TransferProgress & p)
+void TransferQueue::onProgress(Connection * c, const TransferProgress & p)
 {
-  if (QueueItem * i = byTransferId(p.Id))
-  {
-    i->Progress = p;
-    emit itemProgress(i->Id);
-  }
+  for (QueueItem & i : FItems)
+    if (i.Conn == c && i.TransferId == p.Id && i.St == QueueItem::Running)
+    {
+      i.Progress = p;
+      emit itemProgress(i.Id);
+      return;
+    }
 }
 
-void TransferQueue::onFinished(int transferId, const QString & error, bool canceled)
+// Zakończony element: zostaje na liście QueueKeepDoneItemsFor sekund (-1 = zawsze, 0 = wcale)
+void TransferQueue::onFinished(Connection * c, int transferId, const QString & error, bool canceled)
 {
+  c->Item = 0;
   for (int n = 0; n < FItems.size(); ++n)
-    if (FItems[n].TransferId == transferId)
+    if (FItems[n].Conn == c && FItems[n].TransferId == transferId && FItems[n].St == QueueItem::Running)
     {
-      const QueueItem done = FItems[n];
-      // WinSCP domyślnie usuwa z kolejki zakończone elementy
-      FItems.removeAt(n);
-      FRunning = 0;
+      QueueItem & i = FItems[n];
+      const QueueItem done = i;
+      const int keep = config().QueueKeepDoneItems ? config().QueueKeepDoneItemsFor : 0;
+      if (keep == 0 || canceled || !error.isEmpty())
+        FItems.removeAt(n);
+      else
+      {
+        i.St = QueueItem::Done;
+        i.Conn = nullptr;
+        i.ElapsedMs = i.Timer.isValid() ? i.Timer.elapsed() : 0;
+        if (keep > 0)
+          QTimer::singleShot(keep * 1000, this, [this, id = done.Id] {
+            for (int k = 0; k < FItems.size(); ++k)
+              if (FItems[k].Id == id && FItems[k].St == QueueItem::Done)
+              {
+                FItems.removeAt(k);
+                emit changed();
+                return;
+              }
+          });
+      }
       emit changed();
       emit itemFinished(done.Id, done.Upload, done.Target, error, canceled, done.Move);
       break;

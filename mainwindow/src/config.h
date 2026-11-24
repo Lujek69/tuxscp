@@ -95,7 +95,13 @@ public:
   CopyParam DefaultCopyParam;
   QList<CopyParamPreset> CopyParamList;   // gdy CopyParamListDefaults – presety domyślne WinSCP
   bool CopyParamListDefaults = true;
-  bool CopyParamAutoSelectNotice = true;   // okno przy automatycznym wyborze presetu
+  bool CopyParamAutoSelectNotice = true;
+  // Preferencje > W tle (GUIConfiguration: QueueTransfersLimit, QueueKeepDoneItems[For]; CopyParam: Queue, QueueNoConfirmation)
+  int QueueTransfersLimit = 2;
+  bool QueueKeepDoneItems = true;
+  int QueueKeepDoneItemsFor = 15;   // sekundy, -1 = zawsze
+  bool QueueByDefault = false;      // "Przesyłaj domyślnie w tle"
+  bool QueueNoConfirmation = true;   // okno przy automatycznym wyborze presetu
   // Polecenia własne ([...\Interface\CustomCommands]); domyślne nie są zapisywane
   QList<CustomCommandType> CustomCommandList;
   bool CustomCommandsDefaults = true;

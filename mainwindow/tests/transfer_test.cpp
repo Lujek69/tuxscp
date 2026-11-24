@@ -663,6 +663,52 @@ int main(int argc, char ** argv)
     }
   }
 
+  std::printf("10. Kolejka: równoległe transfery i zakończone elementy\n");
+  {
+    QTemporaryDir ld;
+    for (int k = 0; k < 3; ++k)
+    {
+      QFile f(ld.path() + QString("/rownolegle_%1.bin").arg(k));
+      if (f.open(QIODevice::WriteOnly)) f.write(QByteArray(1024 * 1024, char('a' + k)));
+    }
+    config().QueueTransfersLimit = 2;
+    config().QueueKeepDoneItems = true;
+    config().QueueKeepDoneItemsFor = 60;
+    TransferQueue pq(nullptr, s);
+    CopyParam slow;
+    slow.CPSLimit = 400 * 1024;   // ok. 2,5 s na plik
+    QList<int> ids;
+    for (int k = 0; k < 3; ++k)
+      ids << pq.add(true, {ld.path() + QString("/rownolegle_%1.bin").arg(k)}, remoteUpload, false, true, &slow);
+    int maxRunning = 0, finished = 0;
+    QEventLoop l;
+    QTimer poll;
+    QObject::connect(&poll, &QTimer::timeout, &l, [&] {
+      int running = 0;
+      for (const QueueItem & i : pq.items())
+        if (i.St == QueueItem::Running) ++running;
+      maxRunning = qMax(maxRunning, running);
+    });
+    QObject::connect(&pq, &TransferQueue::itemFinished, &l, [&](int, bool, const QString &, const QString & e, bool, bool) {
+      if (!e.isEmpty()) std::printf("    %s\n", qPrintable(e));
+      if (++finished == 3) l.quit();
+    });
+    poll.start(100);
+    QTimer::singleShot(60000, &l, &QEventLoop::quit);
+    QElapsedTimer t;
+    t.start();
+    l.exec();
+    int done = 0;
+    for (const QueueItem & i : pq.items())
+      if (i.St == QueueItem::Done) ++done;
+    CHECK(finished == 3 && maxRunning == 2, QString("najwyżej 2 transfery naraz (było %1), wszystkie zakończone w %2 ms")
+                                              .arg(maxRunning).arg(t.elapsed()));
+    CHECK(done == 3, QString("zakończone elementy zostają na liście (%1)").arg(done));
+    pq.cancel(ids.first());
+    CHECK(pq.items().size() == 2, "usunięcie zakończonego elementu z listy");
+    config().QueueKeepDoneItemsFor = 15;
+  }
+
   std::printf("9. Polecenia (konsola i polecenia własne)\n");
   {
     RemoteFileSystem fs(nullptr);

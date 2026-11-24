@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Kolejka transferów (TTerminalQueue w WinSCP). Przesyła przez osobne połączenie
-// w tle, więc przeglądanie katalogów działa w trakcie transferu.
+// Kolejka transferów (TTerminalQueue w WinSCP). Przesyła przez osobne połączenia w tle (do
+// QueueTransfersLimit naraz, każde zadanie w swoim połączeniu), więc przeglądanie katalogów
+// działa w trakcie transferu. Zakończone elementy zostają na liście QueueKeepDoneItemsFor sekund.
 #pragma once
 
 #include "sessiondata.h"
@@ -18,6 +19,7 @@ struct QueueItem
 
   int Id = 0;
   int TransferId = 0;
+  void * Conn = nullptr;             // połączenie, które przesyła ten element
   bool Upload = true;
   bool Move = false;
   bool NoConfirm = false;
@@ -30,6 +32,7 @@ struct QueueItem
   State St = Pending;
   TransferProgress Progress;
   QElapsedTimer Timer;
+  qint64 ElapsedMs = -1;             // czas przesyłania zakończonego elementu
   QString Error;
 
   qint64 speed() const;              // B/s
@@ -62,19 +65,23 @@ signals:
   void itemFinished(int id, bool upload, const QString & target, const QString & error, bool canceled, bool move);
 
 private:
+  struct Connection
+  {
+    RemoteFileSystem * Fs = nullptr;
+    bool Connected = false;
+    int Item = 0;        // element przesyłany albo czekający na to połączenie (0 = wolne)
+  };
   void startNext();
-  void onProgress(const TransferProgress & p);
-  void onFinished(int transferId, const QString & error, bool canceled);
-  QueueItem * byTransferId(int transferId);
+  void startOn(Connection * c, QueueItem & item);
+  void onProgress(Connection * c, const TransferProgress & p);
+  void onFinished(Connection * c, int transferId, const QString & error, bool canceled);
+  QueueItem * byId(int id);
 
   QWidget * FDialogParent;
   SessionData FSession;
-  RemoteFileSystem * FFs = nullptr;
-  bool FConnected = false;
-  bool FConnecting = false;
+  QList<Connection *> FConnections;
   QList<QueueItem> FItems;
   int FNextId = 1;
-  int FRunning = 0;   // Id elementu w trakcie przesyłania
   std::shared_ptr<SessionLog> FLog;
   QString FLogPrefix;
 };
