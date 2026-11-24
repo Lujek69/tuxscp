@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Środowisko budowania paczek .deb i AppImage (Debian 13): podman build -t linuxscp-build-debian -f Containerfile.debian .
+FROM docker.io/library/debian:trixie
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      build-essential cmake ninja-build pkg-config python3 git file dpkg-dev ca-certificates \
+      qt6-base-dev qt6-base-dev-tools qt6-svg-plugins qt6-wayland libxcb-cursor0 \
+      libssh-dev libcurl4-openssl-dev libssl-dev libgl-dev \
+      adwaita-icon-theme-legacy fonts-liberation desktop-file-utils \
+    && rm -rf /var/lib/apt/lists/*

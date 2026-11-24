@@ -6,3 +6,7 @@ build/
 __pycache__/
 build-release/
 */build-release/
+*/build-debian/
+*/build-appimage/
+packaging/dist/
+*/packaging/dist/

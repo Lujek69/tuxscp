@@ -197,6 +197,19 @@ sudo dnf install ./mainwindow/build-release/linuxscp-0.1.0-1.fc45.x86_64.rpm
 ```
 
 Bez paczki (np. do katalogu domowego): `cmake --install mainwindow/build-release --prefix ~/.local`.
+
+Paczki `.deb` i AppImage budowane w kontenerze Debian 13 (podman; obraz z
+`packaging/container/Containerfile.debian`), wynik w `mainwindow/packaging/dist/`:
+
+```bash
+LINUXDEPLOY_DIR=~/narzedzia/linuxdeploy mainwindow/packaging/build-packages.sh
+```
+
+`LINUXDEPLOY_DIR` to katalog z `linuxdeploy-x86_64.AppImage` i `linuxdeploy-plugin-qt-x86_64.AppImage`
+(https://github.com/linuxdeploy). AppImage zawiera Qt (także wtyczkę `offscreen` dla trybu skryptowego),
+libssh, libcurl, ikony AdwaitaLegacy i czcionkę Liberation Sans; z systemu bierze tylko biblioteki
+każdego pulpitu (X11/Wayland, GL, fontconfig, freetype, harfbuzz). Działa na systemach z glibc ≥ 2.41
+(Debian 13, Ubuntu 25.04, Fedora 42 i nowsze).
 Instalowane są: program `linuxscp`, wpis w menu (`linuxscp.desktop`, także obsługa adresów `sftp://`,
 `scp://`, `ftp://`, `ftps://`, `ftpes://`, `dav://`, `davs://`, `s3://`), własna ikona
 (`packaging/linuxscp.svg` – ikony WinSCP nie są na licencji GPL) i metadane AppStream.

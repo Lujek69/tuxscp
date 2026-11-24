@@ -5,6 +5,8 @@
 #include <QApplication>
 #include <QColor>
 #include <QDir>
+#include <QFileInfo>
+#include <QFontDatabase>
 #include <QFont>
 #include <QIcon>
 #include <QPalette>
@@ -40,6 +42,11 @@ inline void apply(QApplication & app)
   p.setColor(QPalette::Disabled, QPalette::Base, BtnFace);   // wyłączone pole edycji: tło clBtnFace jak w Windows
   app.setPalette(p);
 
+  // Czcionki i ikony dołączone do programu (AppImage, archiwum .tar.gz): <prefiks>/share/…
+  const QString share = QDir::cleanPath(QCoreApplication::applicationDirPath() + "/../share");
+  for (const QFileInfo & font : QDir(share + "/fonts/linuxscp").entryInfoList({"*.ttf", "*.otf"}, QDir::Files))
+    QFontDatabase::addApplicationFont(font.absoluteFilePath());
+
   QFont f;
   // Liberation Sans ma szerokości najbliższe Segoe UI (zmierzone na etykietach z .dfm: +1%;
   // Open Sans +6%), więc napisy mieszczą się w kontrolkach o rozmiarach z oryginału
@@ -52,7 +59,7 @@ inline void apply(QApplication & app)
   // Bez wtyczki platformy (np. offscreen) Qt nie zna katalogów XDG – dodaj je jawnie
   QStringList paths = QIcon::themeSearchPaths();
   const QString xdg = qEnvironmentVariable("XDG_DATA_DIRS", "/usr/local/share:/usr/share");
-  paths << QDir::homePath() + "/.local/share/icons";
+  paths << share + "/icons" << QDir::homePath() + "/.local/share/icons";
   for (const QString & d : xdg.split(':', Qt::SkipEmptyParts))
     paths << d + "/icons";
   paths.removeDuplicates();
