@@ -35,7 +35,7 @@ add_custom_command(
   COMMENT "Generowanie słownika tłumaczeń")
 
 # Okna budowane w całości z .dfm przez DfmForm (tools/gen_form.py)
-set(DFM_FORMS Preferences FullSynchronize SynchronizeChecklist Synchronize SiteAdvanced)
+set(DFM_FORMS Preferences FullSynchronize SynchronizeChecklist Synchronize SiteAdvanced ImportSessions)
 set(DFM_FORM_JSON)
 foreach(form ${DFM_FORMS})
   list(APPEND DFM_FORM_JSON res/forms/${form}.json)
@@ -63,6 +63,7 @@ qt_add_executable(linuxscp
   src/sessiondata.cpp src/sessiondata.h
   src/logindialog.cpp src/logindialog.h
   src/siteadvanced.cpp src/siteadvanced.h
+  src/importsessions.cpp src/importsessions.h
   src/transferqueue.cpp src/transferqueue.h
   src/copydialog.cpp src/copydialog.h
   src/opdialogs.cpp src/opdialogs.h
@@ -109,3 +110,8 @@ target_link_libraries(config_test PRIVATE Qt6::Core)
 qt_add_executable(ppk_test tests/ppk_test.cpp src/ppkkey.cpp src/netconnect.cpp src/sshconnection.cpp src/sessiondata.cpp src/config.cpp)
 target_include_directories(ppk_test PRIVATE src)
 target_link_libraries(ppk_test PRIVATE Qt6::Core PkgConfig::LIBSSH PkgConfig::OPENSSL)
+
+# Import stron (bez serwera): ./import_test ../tests/import
+qt_add_executable(import_test tests/import_test.cpp src/importsessions.cpp src/sessiondata.cpp src/config.cpp src/dfmform.cpp src/translator.cpp)
+target_include_directories(import_test PRIVATE src)
+target_link_libraries(import_test PRIVATE Qt6::Widgets)

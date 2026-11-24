@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "mainwindow.h"
 #include "siteadvanced.h"
+#include "importsessions.h"
 #include <QTabWidget>
 #include <QTreeWidget>
 #include "uidef.h"
@@ -31,9 +32,10 @@ int main(int argc, char ** argv)
   QCommandLineOption noLogin("no-login", "Nie pokazuj okna logowania przy starcie.");
   QCommandLineOption login("login", "Pokaż okno logowania także w trybie --screenshot.");
   QCommandLineOption prefs("preferences", "Otwórz okno Preferences (opcjonalnie na stronie).", "sheet");
+  QCommandLineOption importSites("import-sites", "Otwórz okno Import Sites (do zrzutów ekranu).");
   QCommandLineOption siteAdv("site-advanced", "Otwórz okno Advanced Site Settings dla adresu sesji (np. sftp://h) na stronie.", "url:sheet");
   QCommandLineOption copy("copy", "Po połączeniu zaznacz ten plik w panelu zdalnym i otwórz okno Download.", "name");
-  cli.addOptions({shot, queue, menu, size, noLogin, login, copy, prefs, siteAdv});
+  cli.addOptions({shot, queue, menu, size, noLogin, login, copy, prefs, siteAdv, importSites});
   cli.addPositionalArgument("url", "Sesja do otwarcia, np. sftp://user@host/ścieżka.");
   cli.addPositionalArgument("-privatekey=<plik>", "Klucz prywatny (jak w linii poleceń WinSCP).");
   // WinSCP przyjmuje /privatekey=… – zamień na postać zrozumiałą dla parsera
@@ -75,6 +77,11 @@ int main(int argc, char ** argv)
   startSession.PublicKeyFile = privateKey;
   if (haveUrl)
     QTimer::singleShot(0, &w, [&] { w.openSession(startSession); });
+  else if (cli.isSet(importSites))
+    QTimer::singleShot(0, &w, [&] {
+      ImportSessionsDialog dlg(&w);
+      dlg.exec();
+    });
   else if (cli.isSet(siteAdv))
     QTimer::singleShot(0, &w, [&] {
       SessionData d;

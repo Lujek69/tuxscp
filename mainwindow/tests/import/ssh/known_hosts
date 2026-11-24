@@ -1,0 +1,5 @@
+github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl
+[git.example]:2222,1.2.3.4 ssh-rsa AAAAB3NzaC1yc2E
+|1|abc=|def= ssh-ed25519 AAAAC3
+# komentarz
+github.com ecdsa-sha2-nistp256 AAAAE2

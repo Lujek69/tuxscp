@@ -1,0 +1,9 @@
+HostName=jan@example.org
+PortNumber=2222
+Protocol=ssh
+PublicKeyFile=/home/jan/klucz.ppk
+ProxyMethod=2
+ProxyHost=proxy.lan
+ProxyPort=1080
+Compression=1
+Cipher=chacha20,aes,aesgcm,3des,WARN,des,blowfish,arcfour

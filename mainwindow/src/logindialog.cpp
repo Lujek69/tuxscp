@@ -4,6 +4,7 @@
 // widoczności z TLoginDialog::UpdateControls() w Login.cpp.
 #include "logindialog.h"
 #include "siteadvanced.h"
+#include "importsessions.h"
 #include "anchors.h"
 #include "config.h"
 #include "preferences.h"
@@ -133,7 +134,19 @@ void LoginDialog::buildSitesPanel(QWidget * p)
   });
 
   auto * toolsMenu = new QMenu(this);       // object ToolsPopupMenu
-  toolsMenu->addAction(tr("&Import Sites..."))->setEnabled(false);
+  // TLoginDialog::ImportActionExecute: wybrane strony dopisane (albo zastąpione) w WinSCP.ini
+  connect(toolsMenu->addAction(tr("&Import Sites...")), &QAction::triggered, this, [this] {
+    ImportSessionsDialog dlg(this);
+    if (dlg.exec() != QDialog::Accepted)
+      return;
+    QString last;
+    for (const SessionData & s : dlg.selectedSessions())
+    {
+      SiteStore::saveSite(s);
+      last = s.Name;
+    }
+    populateTree(last);
+  });
   toolsMenu->addSeparator();
   toolsMenu->addAction(tr("Import/&Restore Configuration..."))->setEnabled(false);
   toolsMenu->addAction(tr("&Export/Backup Configuration..."))->setEnabled(false);

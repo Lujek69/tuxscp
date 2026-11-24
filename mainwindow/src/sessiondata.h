@@ -50,7 +50,8 @@ class SiteStore
 {
 public:
   static QString path();
-  static QList<SessionData> load();
+  static QList<SessionData> load() { return loadFrom(path()); }
+  static QList<SessionData> loadFrom(const QString & iniPath);   // także cudzy WinSCP.ini (import)
   static bool save(const QList<SessionData> & sites);
   static bool saveSite(const SessionData & site);   // dodaj albo zastąp
   static bool removeSite(const QString & name);

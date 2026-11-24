@@ -47,6 +47,14 @@ bool SshConnection::open(const SessionData & d, const RemoteBackend::Callbacks &
 {
   close();
   FCb = cb;
+  if (d.optionBool("Tunnel", false))
+  {
+    // Tunel SSH (strona Tunel, np. z ProxyJump w imporcie OpenSSH) – jeszcze nie ma; nie łączymy
+    // się po cichu bezpośrednio
+    error = tr("Connecting through an SSH tunnel is not supported yet. Turn off the tunnel in the Advanced Site "
+               "Settings (Connection > Tunnel), or use a proxy command such as \"ssh -W %host:%port host\".");
+    return false;
+  }
   FCb.Progress(tr("Searching for host..."));
   FSsh = ssh_new();
   const QByteArray host = d.HostName.toUtf8();

@@ -1,0 +1,11 @@
+Host *
+  Compression yes
+Include conf.d/*.conf
+Host bastion
+  HostName bastion.example.com
+  User ops
+Host web1 web2 !web3
+  User deploy
+  ProxyJump ops@bastion:2200
+Host *.internal
+  User nobody

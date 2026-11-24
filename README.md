@@ -114,7 +114,15 @@ Skrypt można uruchamiać wielokrotnie – `~/dane` jest odtwarzany od zera.
   Amazon S3 i zgodne (libcurl z podpisem AWS SigV4: kubełki, ListObjectsV2 z ogranicznikiem,
   katalogi jako puste obiekty `katalog/`, czas w `x-amz-meta-mtime`, zmiana nazwy przez kopię;
   adresy `s3://` i `s3plain://`). `LINUXSCP_HTTP_DEBUG=1` wypisuje żądania HTTP.
-- Do zrobienia: wysyłanie wieloczęściowe S3 (pliki > 5 GB), suma kontrolna przy porównaniu, pozostałe okna z `.dfm`,
+- Logowanie i sesje: klucze PuTTY `.ppk` (wersje 2 i 3, z hasłem – Argon2/AES z OpenSSL),
+  zapamiętywanie certyfikatów TLS w `[FtpsCertificates]`/`[HttpsCertificates]` z przypięciem klucza
+  serwera, okno Zaawansowane ustawienia witryny z `SiteAdvanced.dfm` (wszystkie klucze WinSCP.ini są
+  zachowywane; działają: pośrednik SOCKS4/5, HTTP i polecenie lokalne, IPv4/IPv6, limit czasu,
+  kompresja, kolejność szyfrów i wymiany kluczy, opcje uwierzytelniania, własny serwer SFTP, FTP
+  aktywny/konto/MLSD, zakres TLS i certyfikat klienta, opcje S3; pozostałe pola są wyszarzone),
+  import stron z PuTTY, FileZilli, OpenSSH (`~/.ssh/config` z `Include`), innego WinSCP.ini i known_hosts.
+- Do zrobienia: tunel SSH, powłoka SCP z ustawień, hasła w WinSCP.ini, hasło główne,
+  wysyłanie wieloczęściowe S3 (pliki > 5 GB), suma kontrolna przy porównaniu, pozostałe okna z `.dfm`,
   docelowo przeniesiony rdzeń WinSCP.
 
 Test konfiguracji (bez serwera; nie rusza prawdziwych ustawień):
@@ -136,6 +144,16 @@ Dla WebDAV ścieżki ssh w teście są liczone względem katalogu serwera (`REMO
 QT_QPA_PLATFORM=offscreen REMOTE_FS_ROOT=/home/test/dav ./mainwindow/build/transfer_test dav://test:HASŁO@SERWER:8080 /dane ~/.ssh/linuxscp_test_ed25519
 SSH_USER=test QT_QPA_PLATFORM=offscreen REMOTE_FS_ROOT=/home/test/s3 ./mainwindow/build/transfer_test s3plain://KLUCZ:SEKRET@SERWER:9000 /testbucket/dane ~/.ssh/linuxscp_test_ed25519
 ```
+
+Testy bez serwera dla importu stron i klucze `.ppk` (klucze z puttygen na serwerze testowym):
+
+```bash
+./mainwindow/build/import_test mainwindow/tests/import
+HOME=$(mktemp -d) SSH_AUTH_SOCK= ./mainwindow/build/ppk_test test@SERWER KATALOG_Z_PPK PLIK_Z_HASŁEM
+```
+
+Ustawienia zaawansowane w teście przesyłania: `SESSION_OPTIONS="ProxyMethod=2;ProxyHost=…;ProxyPort=…"`
+(klucze jak w WinSCP.ini), pośrednik HTTP na serwerze testowym: `testenv/vm-setup-proxy.sh`.
 
 Uruchomienie z adresem sesji (jak w WinSCP):
 

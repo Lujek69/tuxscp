@@ -101,11 +101,11 @@ QString SiteStore::path()
   return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/LinuxSCP/WinSCP.ini";
 }
 
-QList<SessionData> SiteStore::load()
+QList<SessionData> SiteStore::loadFrom(const QString & iniPath)
 {
   QList<SessionData> out;
   IniFile ini;
-  ini.load(path());
+  ini.load(iniPath);
   for (const QString & section : ini.sections())
   {
     if (!section.startsWith("Sessions\\"))
