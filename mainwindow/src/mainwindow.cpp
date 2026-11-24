@@ -435,6 +435,25 @@ void MainWindow::openSession(const SessionData & data)
   }
   closeSession();
 
+  // Hasła zapisane w stronie (zaszyfrowane jak w WinSCP); przy haśle głównym – pytanie o nie
+  SessionData session = data;
+  {
+    const bool needMaster = session.needsMasterPassword();
+    const QString master = needMaster ? config().masterPassword(true) : QString();
+    if (needMaster && master.isEmpty())
+    {
+      showLogin();
+      return;
+    }
+    QString error;
+    if (!session.loadPasswords(master, error))
+    {
+      QMessageBox::critical(this, tr("Error"), error);
+      showLogin();
+      return;
+    }
+  }
+
   auto * fs = new RemoteFileSystem(this, this);
   auto * dlg = new QDialog(this);
   dlg->setWindowTitle(QString("%1 - %2").arg(data.sessionName(), AppName));
@@ -511,7 +530,7 @@ void MainWindow::openSession(const SessionData & data)
     showLogin();  // jak WinSCP: po nieudanym logowaniu wraca okno logowania
   });
   dlg->show();
-  fs->open(data);
+  fs->open(session);
 }
 
 void MainWindow::closeSession()

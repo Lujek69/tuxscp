@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "config.h"
+#include "passwords.h"
+#include "sessiondata.h"
 
 #include <QDir>
 #include <QFile>
@@ -183,6 +185,8 @@ void Configuration::load()
   ResumeSupport = n(ini, CopyParam, "ResumeSupport", 1);
   ResumeThreshold = ini.value(CopyParam, "ResumeThreshold", "102400").toLongLong();
   g_ResumeThreshold = resumeThresholdBytes();
+  UseMasterPassword = b(ini, "Configuration\\Security", "UseMasterPassword", false);
+  MasterPasswordVerifier = ini.value("Configuration\\Security", "MasterPasswordVerifier");
 }
 
 bool Configuration::save()
@@ -220,6 +224,8 @@ bool Configuration::save()
   sn(CopyParam, "ResumeSupport", ResumeSupport);
   sn(CopyParam, "ResumeThreshold", ResumeThreshold);
   g_ResumeThreshold = resumeThresholdBytes();
+  sb("Configuration\\Security", "UseMasterPassword", UseMasterPassword);
+  ini.setValue("Configuration\\Security", "MasterPasswordVerifier", MasterPasswordVerifier);
   const bool ok = ini.save(iniPath());
   emit changed();
   return ok;
@@ -233,4 +239,31 @@ qint64 Configuration::resumeThresholdBytes() const
     case 2: return std::numeric_limits<qint64>::max();   // rsOff
     default: return ResumeThreshold;
   }
+}
+
+QString Configuration::masterPassword(bool ask)
+{
+  if (FMasterPassword.isEmpty() && ask && MasterPasswordPrompt)
+    FMasterPassword = MasterPasswordPrompt();
+  return FMasterPassword;
+}
+
+bool Configuration::changeMasterPassword(const QString & newPassword, QStringList & errors)
+{
+  const QString oldPassword = FMasterPassword;
+  // Najpierw zmiana w pamięci, potem przeszyfrowanie stron (SiteStore odczytuje stare hasło sam)
+  QList<SessionData> sites = SiteStore::load();
+  for (SessionData & s : sites)
+  {
+    QString error;
+    if (!s.loadPasswords(oldPassword, error))
+      errors << s.Name + ": " + error;
+  }
+  UseMasterPassword = !newPassword.isEmpty();
+  MasterPasswordVerifier = UseMasterPassword ? QString::fromLatin1(Passwords::createVerifier(newPassword)) : QString();
+  FMasterPassword = newPassword;
+  for (SessionData & s : sites)
+    s.storePasswords(s.hasPassword(), newPassword);
+  const bool ok = SiteStore::save(sites);
+  return save() && ok;
 }

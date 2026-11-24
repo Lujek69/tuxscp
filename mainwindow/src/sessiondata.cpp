@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "sessiondata.h"
+#include "passwords.h"
+
+#include <QCoreApplication>
 #include "config.h"
 
 #include <QDir>
@@ -94,6 +97,86 @@ void SessionData::setOption(const QString & key, const QString & value, const QS
     Options.remove(key);
   else
     Options.insert(key, SiteStore::encodeName(value));
+}
+
+namespace {
+struct StoredPassword
+{
+  QString SessionData::* Field;
+  const char * Key;        // zaszyfrowane
+  const char * PlainKey;   // jawne (PasswordPlain – WinSCP z /nostrongencryption itp.)
+  bool AlwaysSaved;
+};
+const StoredPassword StoredPasswords[] = {
+  {&SessionData::Password, "Password", "PasswordPlain", false},
+  {&SessionData::ProxyPassword, "ProxyPasswordEnc", "ProxyPassword", true},
+  {&SessionData::TunnelPassword, "TunnelPassword", "TunnelPasswordPlain", false},
+};
+// Klucz zaciemnienia jak w TSessionData (GetSessionPasswordEncryptionKey itd.)
+QString passwordKey(const SessionData & d, const char * key)
+{
+  const QString k = QString::fromLatin1(key);
+  if (k == "ProxyPasswordEnc") return d.option("ProxyUsername") + d.option("ProxyHost");
+  if (k == "TunnelPassword") return d.option("TunnelUserName") + d.option("TunnelHostName");
+  return d.UserName + d.HostName;
+}
+} // namespace
+
+bool SessionData::needsMasterPassword() const
+{
+  for (const auto & p : StoredPasswords)
+    if (Passwords::isStrong(Options.value(p.Key).toLatin1()))
+      return true;
+  return false;
+}
+
+bool SessionData::loadPasswords(const QString & master, QString & error)
+{
+  bool ok = true;
+  for (const auto & p : StoredPasswords)
+  {
+    QString & field = this->*p.Field;
+    if (!field.isEmpty())
+      continue;
+    if (Options.contains(p.PlainKey))
+    {
+      field = option(p.PlainKey);
+      continue;
+    }
+    const QByteArray stored = Options.value(p.Key).toLatin1();
+    if (stored.isEmpty())
+      continue;
+    if (Passwords::isStrong(stored))
+    {
+      if (master.isEmpty() || !Passwords::strongDecrypt(stored, master, field))
+      {
+        error = QCoreApplication::translate("RemoteWorker", "The password cannot be decrypted.");
+        ok = false;
+      }
+    }
+    else
+      field = Passwords::decrypt(stored, passwordKey(*this, p.Key));
+  }
+  return ok;
+}
+
+void SessionData::storePasswords(bool save, const QString & master)
+{
+  for (const auto & p : StoredPasswords)
+  {
+    const QString & field = this->*p.Field;
+    if (!save && !p.AlwaysSaved)
+    {
+      Options.remove(p.Key);
+      Options.remove(p.PlainKey);
+    }
+    else if (!field.isEmpty())
+    {
+      Options.remove(p.PlainKey);
+      Options.insert(p.Key, QString::fromLatin1(master.isEmpty() ? Passwords::encrypt(field, passwordKey(*this, p.Key))
+                                                                 : Passwords::strongEncrypt(field, master)));
+    }
+  }
 }
 
 QString SiteStore::path()

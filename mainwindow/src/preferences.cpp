@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "preferences.h"
+#include "passworddialogs.h"
 #include "config.h"
 #include "dfmform.h"
 #include "translator.h"
@@ -46,10 +47,20 @@ PreferencesDialog::PreferencesDialog(QWidget * parent, const QString & startShee
     "QueueViewShowButton", "QueueViewHideWhenEmptyButton", "QueueViewHideButton",
     "ResumeOnButton", "ResumeSmartButton", "ResumeOffButton", "ResumeThresholdEdit",
     "OKButton", "CloseButton", "LanguagesView",
+    "UseMasterPasswordCheck", "SetMasterPasswordButton",
   };
 
   buildNavigation();
   loadConfiguration();
+  // Hasło główne działa od razu (jak w WinSCP – poza OK/Anuluj okna Preferencji)
+  connect(c<QCheckBox>("UseMasterPasswordCheck"), &QCheckBox::clicked, this, [this](bool on) {
+    PasswordDialogs::useMasterPassword(this, on);
+    c<QCheckBox>("UseMasterPasswordCheck")->setChecked(config().UseMasterPassword);
+    updateControls();
+  });
+  connect(c<QPushButton>("SetMasterPasswordButton"), &QPushButton::clicked, this, [this] {
+    PasswordDialogs::setMasterPassword(this);
+  });
   disableUnsupported();
   updateControls();
 
@@ -140,6 +151,7 @@ void PreferencesDialog::loadConfiguration()
   c<QRadioButton>("ResumeSmartButton")->setChecked(cfg.ResumeSupport == 1);
   c<QRadioButton>("ResumeOffButton")->setChecked(cfg.ResumeSupport == 2);
   c<QSpinBox>("ResumeThresholdEdit")->setValue(int(cfg.ResumeThreshold / 1024));
+  c<QCheckBox>("UseMasterPasswordCheck")->setChecked(cfg.UseMasterPassword);
 
   // Stan, który w tym porcie jest stały – pokazany jak w WinSCP, ale wyłączony
   c<QRadioButton>("CommanderInterfaceButton2")->setChecked(true);
@@ -219,6 +231,7 @@ void PreferencesDialog::disableUnsupported()
 
 void PreferencesDialog::updateControls()
 {
+  c<QPushButton>("SetMasterPasswordButton")->setEnabled(config().UseMasterPassword);
   c<QSpinBox>("ResumeThresholdEdit")->setEnabled(c<QRadioButton>("ResumeSmartButton")->isChecked());
   c<QSpinBox>("EditorLargeFileSizeEdit")->setEnabled(c<QCheckBox>("EditorWarnLargeFileCheck")->isChecked());
 }

@@ -37,6 +37,7 @@ inline void apply(QApplication & app)
   p.setColor(QPalette::Disabled, QPalette::Text, QColor(0x6d, 0x6d, 0x6d));
   p.setColor(QPalette::Disabled, QPalette::ButtonText, QColor(0x6d, 0x6d, 0x6d));
   p.setColor(QPalette::Disabled, QPalette::WindowText, QColor(0x6d, 0x6d, 0x6d));
+  p.setColor(QPalette::Disabled, QPalette::Base, BtnFace);   // wyłączone pole edycji: tło clBtnFace jak w Windows
   app.setPalette(p);
 
   QFont f;

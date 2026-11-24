@@ -2,6 +2,7 @@
 #include "mainwindow.h"
 #include "siteadvanced.h"
 #include "importsessions.h"
+#include "passworddialogs.h"
 #include <QTabWidget>
 #include <QTreeWidget>
 #include "uidef.h"
@@ -33,9 +34,10 @@ int main(int argc, char ** argv)
   QCommandLineOption login("login", "Pokaż okno logowania także w trybie --screenshot.");
   QCommandLineOption prefs("preferences", "Otwórz okno Preferences (opcjonalnie na stronie).", "sheet");
   QCommandLineOption importSites("import-sites", "Otwórz okno Import Sites (do zrzutów ekranu).");
+  QCommandLineOption pwDialog("password-dialog", "Otwórz okno haseł (save, master, change) – do zrzutów ekranu.", "name");
   QCommandLineOption siteAdv("site-advanced", "Otwórz okno Advanced Site Settings dla adresu sesji (np. sftp://h) na stronie.", "url:sheet");
   QCommandLineOption copy("copy", "Po połączeniu zaznacz ten plik w panelu zdalnym i otwórz okno Download.", "name");
-  cli.addOptions({shot, queue, menu, size, noLogin, login, copy, prefs, siteAdv, importSites});
+  cli.addOptions({shot, queue, menu, size, noLogin, login, copy, prefs, siteAdv, importSites, pwDialog});
   cli.addPositionalArgument("url", "Sesja do otwarcia, np. sftp://user@host/ścieżka.");
   cli.addPositionalArgument("-privatekey=<plik>", "Klucz prywatny (jak w linii poleceń WinSCP).");
   // WinSCP przyjmuje /privatekey=… – zamień na postać zrozumiałą dla parsera
@@ -57,6 +59,10 @@ int main(int argc, char ** argv)
     qFatal("Nie można wczytać :/mainwindow.json");
 
   MainWindow w(&ui);
+  // Hasło główne (TWinConfiguration::AskForMasterPassword) – okno nad aktywnym oknem programu
+  config().MasterPasswordPrompt = [&w] {
+    return PasswordDialogs::askMasterPassword(QApplication::activeWindow() ? QApplication::activeWindow() : &w);
+  };
   if (cli.isSet(size))
   {
     const auto wh = cli.value(size).split('x');
@@ -77,6 +83,15 @@ int main(int argc, char ** argv)
   startSession.PublicKeyFile = privateKey;
   if (haveUrl)
     QTimer::singleShot(0, &w, [&] { w.openSession(startSession); });
+  else if (cli.isSet(pwDialog))
+    QTimer::singleShot(0, &w, [&] {
+      const QString which = cli.value(pwDialog);
+      QString name = "Praca/test@serwer", p;
+      bool save = false;
+      if (which == "save") PasswordDialogs::saveSession(&w, name, save, true, true, {"Praca"});
+      else if (which == "master") PasswordDialogs::askMasterPassword(&w);
+      else PasswordDialogs::changeMasterPassword(&w, p);
+    });
   else if (cli.isSet(importSites))
     QTimer::singleShot(0, &w, [&] {
       ImportSessionsDialog dlg(&w);

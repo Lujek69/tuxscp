@@ -5,6 +5,8 @@
 #include "logindialog.h"
 #include "siteadvanced.h"
 #include "importsessions.h"
+#include "passworddialogs.h"
+#include "config.h"
 #include "anchors.h"
 #include "config.h"
 #include "preferences.h"
@@ -140,8 +142,14 @@ void LoginDialog::buildSitesPanel(QWidget * p)
     if (dlg.exec() != QDialog::Accepted)
       return;
     QString last;
-    for (const SessionData & s : dlg.selectedSessions())
+    for (SessionData s : dlg.selectedSessions())
     {
+      // Hasła z importu (FileZilla) zapisane jak w WinSCP – przy haśle głównym zaszyfrowane nim
+      if (s.hasPassword())
+      {
+        const QString master = config().UseMasterPassword ? config().masterPassword(true) : QString();
+        s.storePasswords(!config().UseMasterPassword || !master.isEmpty(), master);
+      }
       SiteStore::saveSite(s);
       last = s.Name;
     }
@@ -394,7 +402,15 @@ void LoginDialog::loadSite(const SessionData & d)
   HostNameEdit->setText(d.HostName);
   PortNumberEdit->setValue(d.PortNumber);
   UserNameEdit->setText(d.UserName);
-  PasswordEdit->setText(d.Password);
+  // Zapisane hasło w polu (jak WinSCP); zaszyfrowane hasłem głównym – dopiero gdy je znamy,
+  // inaczej odszyfrowanie przy połączeniu
+  SessionData withPasswords = d;
+  QString error;
+  if (!withPasswords.needsMasterPassword() || !config().masterPassword(false).isEmpty())
+    withPasswords.loadPasswords(config().masterPassword(false), error);
+  FCurrent.ProxyPassword = withPasswords.ProxyPassword;
+  FCurrent.TunnelPassword = withPasswords.TunnelPassword;
+  PasswordEdit->setText(withPasswords.Password);
   NoteMemo->setPlainText(d.Note);
   FDefaultPort = defaultPort();
 }
@@ -502,17 +518,26 @@ void LoginDialog::saveSession(bool saveAs)
     QMessageBox::warning(this, tr("Warning"), tr("Host name must be specified."));
     return;
   }
-  if (FNewSite || saveAs || d.Name.isEmpty())
+  // DoSaveSession: "Zapisz hasło" domyślnie, gdy strona już je miała albo jest hasło główne
+  // (bez niego zapis hasła jest "niezalecany"); anonimowe logowanie – zawsze
+  const bool notRecommended = !config().UseMasterPassword && d.UserName.compare("anonymous", Qt::CaseInsensitive) != 0;
+  const bool canSave = d.hasPassword() || d.hasStoredPassword();
+  bool savePassword = d.hasStoredPassword() || !notRecommended;
+  if (FNewSite || saveAs || d.Name.isEmpty() || (canSave && !savePassword))
   {
-    bool ok = false;
-    const QString name = QInputDialog::getText(this, tr("Save session as site"), tr("&Site name:"),
-                                               QLineEdit::Normal, d.Name.isEmpty() ? d.defaultName() : d.Name,
-                                               &ok).trimmed();
-    if (!ok || name.isEmpty())
+    QStringList folders;
+    for (const SessionData & s : SiteStore::load())
+      if (s.Name.contains('/') && !folders.contains(s.Name.section('/', 0, -2)))
+        folders << s.Name.section('/', 0, -2);
+    folders.sort(Qt::CaseInsensitive);
+    QString name = d.Name.isEmpty() ? d.defaultName() : d.Name;
+    if (!PasswordDialogs::saveSession(this, name, savePassword, canSave, notRecommended, folders))
       return;
     d.Name = name;
   }
-  d.Password.clear();  // hasła nie zapisujemy
+  if (savePassword && config().UseMasterPassword && config().masterPassword(true).isEmpty())
+    return;
+  d.storePasswords(savePassword, savePassword && config().UseMasterPassword ? config().masterPassword(false) : QString());
   if (!SiteStore::saveSite(d))
   {
     QMessageBox::critical(this, tr("Error"), tr("Cannot write to \"%1\".").arg(SiteStore::path()));

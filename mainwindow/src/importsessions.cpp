@@ -157,7 +157,7 @@ QString filezillaRemoteDir(QString s)
   return dir;
 }
 
-// <Server>: TSessionData::ImportFromFilezilla (hasła pomijamy – port nie zapisuje haseł na dysk)
+// <Server>: TSessionData::ImportFromFilezilla
 SessionData filezillaServer(QXmlStreamReader & x, const QString & path, bool settingsPasv)
 {
   SessionData d;
@@ -166,8 +166,11 @@ SessionData filezillaServer(QXmlStreamReader & x, const QString & path, bool set
   while (x.readNextStartElement())
   {
     const QString tag = x.name().toString();
+    const QString encoding = x.attributes().value("encoding").toString();
     const QString v = x.readElementText(QXmlStreamReader::SkipChildElements).trimmed();
-    if (tag == "Host") d.HostName = v;
+    if (tag == "Pass")   // zapisywane potem jak w WinSCP (zaciemnione albo hasłem głównym)
+      d.Password = encoding.compare("base64", Qt::CaseInsensitive) == 0 ? QString::fromUtf8(QByteArray::fromBase64(v.toLatin1())) : v;
+    else if (tag == "Host") d.HostName = v;
     else if (tag == "Port") d.PortNumber = v.toInt();
     else if (tag == "Protocol")
     {
@@ -191,7 +194,10 @@ SessionData filezillaServer(QXmlStreamReader & x, const QString & path, bool set
     else if (tag == "Name") d.Name = v;
   }
   if (logonType == "0")   // ANONYMOUS
+  {
     d.UserName = "anonymous";
+    d.Password = "anonymous@example.com";   // AnonymousPassword
+  }
   if (!pasvSet && !settingsPasv)
     d.setOptionBool("FtpPasvMode", false, true);
   d.Name = (path.isEmpty() ? QString() : path + '/') + d.Name.replace('/', '_');

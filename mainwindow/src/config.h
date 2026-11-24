@@ -5,6 +5,7 @@
 
 #include <QList>
 #include <QObject>
+#include <functional>
 #include <QPair>
 #include <QString>
 #include <QStringList>
@@ -76,13 +77,27 @@ public:
   bool CompareByTime = true;
   bool CompareBySize = false;
 
+  // [Configuration\Security]
+  bool UseMasterPassword = false;
+  QString MasterPasswordVerifier;   // AES256CreateVerifier (hex)
+
   qint64 resumeThresholdBytes() const;   // próg .filepart z uwzględnieniem ResumeSupport
+
+  // Hasło główne (tylko w pamięci, do końca działania programu). masterPassword(true) pyta przez
+  // MasterPasswordPrompt, gdy jeszcze go nie znamy; pusty wynik = anulowano.
+  QString masterPassword(bool ask);
+  void setMasterPassword(const QString & password) { FMasterPassword = password; }
+  std::function<QString()> MasterPasswordPrompt;
+  // Ustawienie/zmiana/usunięcie hasła głównego z przeszyfrowaniem haseł wszystkich stron
+  // (TWinConfiguration::ChangeMasterPassword / ClearMasterPassword); errors – strony z błędem
+  bool changeMasterPassword(const QString & newPassword, QStringList & errors);
 
 signals:
   void changed();
 
 private:
   Configuration() = default;
+  QString FMasterPassword;
 };
 
 inline Configuration & config() { return Configuration::instance(); }

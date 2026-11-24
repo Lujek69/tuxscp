@@ -35,9 +35,9 @@ int main(int argc, char ** argv)
   auto f = SiteImport::filezilla(dir + "/filezilla/sitemanager.xml", dir + "/filezilla/brak.xml");
   const SessionData * g = find(f, "Główny FTP");
   CHECK(f.Sessions.size() == 3, QString("trzy strony (jest %1)").arg(f.Sessions.size()));
-  CHECK(g && g->Protocol == fsFTP && g->Ftps == 3 && g->UserName == "anna" && g->Password.isEmpty() &&
+  CHECK(g && g->Protocol == fsFTP && g->Ftps == 3 && g->UserName == "anna" && g->Password == "sekret" &&
           !g->optionBool("FtpPasvMode", true) && g->RemoteDirectory == "/home/anna" && g->Note == "notatka",
-        "FTPES, tryb aktywny, katalog zdalny, bez hasła");
+        "FTPES, tryb aktywny, katalog zdalny, hasło z base64");
   CHECK(find(f, "Praca/Firma") && find(f, "Praca/Firma")->Protocol == fsSFTP, "folder Praca, SFTP");
   CHECK(find(f, "Praca/Klienci/Anonim") && find(f, "Praca/Klienci/Anonim")->UserName == "anonymous", "zagnieżdżony folder, anonim");
 

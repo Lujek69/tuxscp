@@ -2,6 +2,7 @@
 // Test konfiguracji: zapis/odczyt WinSCP.ini, współistnienie ustawień i stron.
 // Uruchamiać z tymczasowym XDG_CONFIG_HOME (nie rusza prawdziwej konfiguracji).
 #include "config.h"
+#include "passwords.h"
 #include "sessiondata.h"
 
 #include <QCoreApplication>
@@ -82,6 +83,46 @@ int main(int argc, char ** argv)
     CHECK(text.contains("NieznanyKlucz=abc") && text.contains("PingType=2") && !text.contains("Timeout=") &&
             text.contains("SftpServer=sudo%20/usr/lib/openssh/sftp-server"),
           "zapis: nieznane klucze zachowane, wartości domyślne pominięte");
+  }
+  // Hasła w formacie WinSCP
+  {
+    // Wektor z testów Metasploita (rex/parser/winscp_spec.rb) – hasło zapisane przez prawdziwy WinSCP
+    CHECK(Passwords::decrypt("A35C7659654B2AB83C292F392E323D31392F392E2A392E723A392E3D3034332F2835323B723F33312F383A2F383A3B2F3B3B3B",
+                             "usernameserver.feralhosting.com") == "sdfsdfgsggg",
+          "zgodność z WinSCP (wektor testowy)");
+    const QByteArray simple = Passwords::encrypt("zażółć!", "jan" "host.pl");
+    CHECK(simple.size() >= 100 && Passwords::decrypt(simple, "janhost.pl") == "zażółć!" &&
+            Passwords::decrypt(simple, "innyhost.pl").isEmpty() && !Passwords::isStrong(simple),
+          "zaciemnienie hasła kluczem użytkownik+host");
+    const QByteArray strong = Passwords::strongEncrypt("tajne hasło", "Glowne1!");
+    QString out;
+    CHECK(Passwords::isStrong(strong) && Passwords::strongDecrypt(strong, "Glowne1!", out) && out == "tajne hasło" &&
+            !Passwords::strongDecrypt(strong, "zle", out), "AES z hasłem głównym, złe hasło odrzucone");
+    const QByteArray verifier = Passwords::createVerifier("Glowne1!");
+    CHECK(Passwords::verify("Glowne1!", verifier) && !Passwords::verify("glowne1!", verifier), "weryfikator hasła głównego");
+    CHECK(Passwords::quality("abc") == 0 && Passwords::quality("Abcdef") == 1 && Passwords::quality("") == -1,
+          "ocena hasła jak IsValidPassword");
+
+    SessionData h;
+    h.Name = "z hasłem";
+    h.HostName = "serwer";
+    h.UserName = "u";
+    h.Password = "p@ss";
+    h.storePasswords(true, QString());
+    SiteStore::saveSite(h);
+    Configuration & c = config();
+    QStringList errors;
+    CHECK(c.changeMasterPassword("Glowne1!", errors) && errors.isEmpty() && c.UseMasterPassword, "włączenie hasła głównego");
+    SessionData h2;
+    for (const SessionData & x : SiteStore::load()) if (x.Name == "z hasłem") h2 = x;
+    QString err;
+    CHECK(h2.needsMasterPassword() && !h2.loadPasswords(QString(), err) && h2.loadPasswords("Glowne1!", err) &&
+            h2.Password == "p@ss", "hasło strony przeszyfrowane hasłem głównym");
+    c.setMasterPassword("Glowne1!");
+    CHECK(c.changeMasterPassword(QString(), errors) && errors.isEmpty() && !c.UseMasterPassword, "usunięcie hasła głównego");
+    SessionData h3;
+    for (const SessionData & x : SiteStore::load()) if (x.Name == "z hasłem") h3 = x;
+    CHECK(!h3.needsMasterPassword() && h3.loadPasswords(QString(), err) && h3.Password == "p@ss", "z powrotem zaciemnione");
   }
   std::printf("\n%s (%d błędów)\n", failures ? "NIEUDANE" : "WSZYSTKO OK", failures);
   return failures ? 1 : 0;

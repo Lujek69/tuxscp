@@ -29,6 +29,16 @@ struct SessionData
   // w postaci zapisanej w pliku. Brak klucza = wartość domyślna WinSCP (jak DoSave, który pomija
   // wartości domyślne). Nieznane klucze też tu trafiają, żeby zapis ich nie gubił.
   QMap<QString, QString> Options;
+
+  // Hasła zapisane w WinSCP.ini (Password, ProxyPasswordEnc, TunnelPassword – zaszyfrowane jak
+  // w WinSCP) <-> pola Password, ProxyPassword, TunnelPassword. master: hasło główne albo pusty.
+  bool loadPasswords(const QString & master, QString & error);
+  // save = false: bez hasła sesji i tunelu (hasło pośrednika WinSCP zapisuje zawsze); puste pole
+  // przy save = true zostawia hasło już zapisane
+  void storePasswords(bool save, const QString & master);
+  bool hasPassword() const { return !Password.isEmpty() || !TunnelPassword.isEmpty(); }
+  bool hasStoredPassword() const { return Options.contains("Password") || Options.contains("PasswordPlain"); }
+  bool needsMasterPassword() const;   // któreś hasło zaszyfrowane hasłem głównym
   QString option(const QString & key, const QString & def = QString()) const;
   int optionInt(const QString & key, int def) const;
   bool optionBool(const QString & key, bool def) const { return optionInt(key, def ? 1 : 0) != 0; }
