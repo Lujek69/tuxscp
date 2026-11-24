@@ -1,0 +1,1292 @@
+[
+ {
+  "atlas": 1,
+  "cell": 1,
+  "name": "delete",
+  "motif": "a bold red X cross",
+  "label": "Usuń",
+  "imageIndex": [
+   2
+  ],
+  "themeNames": [
+   "edit-delete"
+  ]
+ },
+ {
+  "atlas": 1,
+  "cell": 2,
+  "name": "rename",
+  "motif": "a white document with a small blue text cursor / pencil underline",
+  "label": "Zmień nazwę",
+  "imageIndex": [
+   3
+  ],
+  "themeNames": []
+ },
+ {
+  "atlas": 1,
+  "cell": 3,
+  "name": "properties",
+  "motif": "a white document with a small gray gear or list lines and a blue 'i' badge",
+  "label": "Właściwości",
+  "imageIndex": [
+   4
+  ],
+  "themeNames": [
+   "document-properties"
+  ]
+ },
+ {
+  "atlas": 1,
+  "cell": 4,
+  "name": "new-folder",
+  "motif": "a yellow folder with a green plus badge",
+  "label": "Utwórz katalog",
+  "imageIndex": [
+   5
+  ],
+  "themeNames": [
+   "folder-new"
+  ]
+ },
+ {
+  "atlas": 1,
+  "cell": 5,
+  "name": "new-file",
+  "motif": "a white document with a green plus badge",
+  "label": "Nowy plik",
+  "imageIndex": [
+   77
+  ],
+  "themeNames": [
+   "document-new"
+  ]
+ },
+ {
+  "atlas": 1,
+  "cell": 6,
+  "name": "edit",
+  "motif": "a white document with a diagonal yellow pencil",
+  "label": "Edytuj",
+  "imageIndex": [
+   57
+  ],
+  "themeNames": [
+   "accessories-text-editor"
+  ]
+ },
+ {
+  "atlas": 1,
+  "cell": 7,
+  "name": "open",
+  "motif": "a white document with a small blue arrow pointing out to the upper right",
+  "label": "Otwórz (aplikacja skojarzona)",
+  "imageIndex": [
+   58
+  ],
+  "themeNames": [
+   "document-open"
+  ]
+ },
+ {
+  "atlas": 1,
+  "cell": 8,
+  "name": "copy",
+  "motif": "two overlapping white documents",
+  "label": "Kopiuj",
+  "imageIndex": [
+   78,
+   112
+  ],
+  "themeNames": [
+   "edit-copy"
+  ]
+ },
+ {
+  "atlas": 1,
+  "cell": 9,
+  "name": "move",
+  "motif": "a white document with a blue arrow pointing right",
+  "label": "Przenieś",
+  "imageIndex": [
+   100,
+   113
+  ],
+  "themeNames": []
+ },
+ {
+  "atlas": 1,
+  "cell": 10,
+  "name": "copy-clipboard",
+  "motif": "a white document over a brown clipboard, small arrow into the clipboard",
+  "label": "Kopiuj do schowka",
+  "imageIndex": [
+   111
+  ],
+  "themeNames": []
+ },
+ {
+  "atlas": 1,
+  "cell": 11,
+  "name": "paste",
+  "motif": "a brown clipboard with a white document on it",
+  "label": "Wklej ze schowka",
+  "imageIndex": [
+   75
+  ],
+  "themeNames": [
+   "edit-paste"
+  ]
+ },
+ {
+  "atlas": 1,
+  "cell": 12,
+  "name": "link",
+  "motif": "a white document with a small curved blue shortcut arrow badge in the corner",
+  "label": "Dowiązanie / skrót",
+  "imageIndex": [
+   60
+  ],
+  "themeNames": [
+   "insert-link"
+  ]
+ },
+ {
+  "atlas": 1,
+  "cell": 13,
+  "name": "upload",
+  "motif": "a white document with a bold green arrow pointing up",
+  "label": "Wyślij",
+  "imageIndex": [
+   88
+  ],
+  "themeNames": [
+   "document-send"
+  ]
+ },
+ {
+  "atlas": 1,
+  "cell": 14,
+  "name": "download",
+  "motif": "a white document with a bold blue arrow pointing down",
+  "label": "Pobierz",
+  "imageIndex": [
+   89
+  ],
+  "themeNames": [
+   "emblem-downloads"
+  ]
+ },
+ {
+  "atlas": 1,
+  "cell": 15,
+  "name": "upload-delete",
+  "motif": "a bold green arrow pointing up with a small red X badge",
+  "label": "Wyślij i usuń",
+  "imageIndex": [
+   98
+  ],
+  "themeNames": []
+ },
+ {
+  "atlas": 1,
+  "cell": 16,
+  "name": "download-delete",
+  "motif": "a bold blue arrow pointing down with a small red X badge",
+  "label": "Pobierz i usuń",
+  "imageIndex": [
+   97
+  ],
+  "themeNames": []
+ },
+ {
+  "atlas": 2,
+  "cell": 1,
+  "name": "upload-background",
+  "motif": "a bold green arrow pointing up with a small clock badge",
+  "label": "Wyślij w tle",
+  "imageIndex": [
+   108
+  ],
+  "themeNames": []
+ },
+ {
+  "atlas": 2,
+  "cell": 2,
+  "name": "download-background",
+  "motif": "a bold blue arrow pointing down with a small clock badge",
+  "label": "Pobierz w tle",
+  "imageIndex": [
+   107
+  ],
+  "themeNames": []
+ },
+ {
+  "atlas": 2,
+  "cell": 3,
+  "name": "queue",
+  "motif": "a vertical list of three rows with small arrows on the left of each row",
+  "label": "Kolejka",
+  "imageIndex": [
+   74
+  ],
+  "themeNames": []
+ },
+ {
+  "atlas": 2,
+  "cell": 4,
+  "name": "play",
+  "motif": "a green right-pointing triangle (play)",
+  "label": "Wykonaj teraz / Wznów / Przetwarzaj",
+  "imageIndex": [
+   70,
+   85,
+   96
+  ],
+  "themeNames": [
+   "media-playback-start"
+  ]
+ },
+ {
+  "atlas": 2,
+  "cell": 5,
+  "name": "pause",
+  "motif": "two vertical orange bars (pause)",
+  "label": "Wstrzymaj",
+  "imageIndex": [
+   83,
+   84
+  ],
+  "themeNames": [
+   "media-playback-pause"
+  ]
+ },
+ {
+  "atlas": 2,
+  "cell": 6,
+  "name": "cancel",
+  "motif": "a red circle with a white X",
+  "label": "Anuluj element",
+  "imageIndex": [
+   71
+  ],
+  "themeNames": [
+   "process-stop"
+  ]
+ },
+ {
+  "atlas": 2,
+  "cell": 7,
+  "name": "cancel-all",
+  "motif": "a vertical list of rows with a red circle X badge",
+  "label": "Anuluj wszystkie",
+  "imageIndex": [
+   106
+  ],
+  "themeNames": []
+ },
+ {
+  "atlas": 2,
+  "cell": 8,
+  "name": "move-up",
+  "motif": "a bold blue arrow pointing up",
+  "label": "Przesuń w górę",
+  "imageIndex": [
+   72
+  ],
+  "themeNames": []
+ },
+ {
+  "atlas": 2,
+  "cell": 9,
+  "name": "move-down",
+  "motif": "a bold blue arrow pointing down",
+  "label": "Przesuń w dół",
+  "imageIndex": [
+   73
+  ],
+  "themeNames": []
+ },
+ {
+  "atlas": 2,
+  "cell": 10,
+  "name": "delete-completed",
+  "motif": "a vertical list of rows with green check marks and a small red X badge",
+  "label": "Usuń ukończone",
+  "imageIndex": [
+   99
+  ],
+  "themeNames": [
+   "edit-clear-all"
+  ]
+ },
+ {
+  "atlas": 2,
+  "cell": 11,
+  "name": "show-query",
+  "motif": "a white speech bubble with a blue question mark",
+  "label": "Pokaż pytanie",
+  "imageIndex": [
+   67
+  ],
+  "themeNames": [
+   "dialog-question"
+  ]
+ },
+ {
+  "atlas": 2,
+  "cell": 12,
+  "name": "show-error",
+  "motif": "a red circle with a white exclamation mark",
+  "label": "Pokaż błąd",
+  "imageIndex": [
+   68
+  ],
+  "themeNames": [
+   "dialog-error"
+  ]
+ },
+ {
+  "atlas": 2,
+  "cell": 13,
+  "name": "show-prompt",
+  "motif": "a yellow key",
+  "label": "Pokaż monit (hasło)",
+  "imageIndex": [
+   69
+  ],
+  "themeNames": [
+   "dialog-password"
+  ]
+ },
+ {
+  "atlas": 2,
+  "cell": 14,
+  "name": "once-empty",
+  "motif": "an hourglass",
+  "label": "Po opróżnieniu kolejki",
+  "imageIndex": [
+   94
+  ],
+  "themeNames": []
+ },
+ {
+  "atlas": 2,
+  "cell": 15,
+  "name": "shutdown",
+  "motif": "a red power button symbol",
+  "label": "Wyłącz komputer",
+  "imageIndex": [
+   93
+  ],
+  "themeNames": [
+   "system-shutdown"
+  ]
+ },
+ {
+  "atlas": 2,
+  "cell": 16,
+  "name": "sleep",
+  "motif": "a blue crescent moon",
+  "label": "Uśpij komputer",
+  "imageIndex": [
+   105
+  ],
+  "themeNames": []
+ },
+ {
+  "atlas": 3,
+  "cell": 1,
+  "name": "back",
+  "motif": "a bold blue arrow pointing left",
+  "label": "Wstecz",
+  "imageIndex": [
+   6
+  ],
+  "themeNames": [
+   "go-previous"
+  ]
+ },
+ {
+  "atlas": 3,
+  "cell": 2,
+  "name": "forward",
+  "motif": "a bold blue arrow pointing right",
+  "label": "Dalej",
+  "imageIndex": [
+   7
+  ],
+  "themeNames": [
+   "go-next"
+  ]
+ },
+ {
+  "atlas": 3,
+  "cell": 3,
+  "name": "parent-dir",
+  "motif": "a yellow folder with a green arrow curving up and to the left",
+  "label": "Katalog nadrzędny",
+  "imageIndex": [
+   12
+  ],
+  "themeNames": [
+   "go-up"
+  ]
+ },
+ {
+  "atlas": 3,
+  "cell": 4,
+  "name": "root-dir",
+  "motif": "a yellow folder with a small slash symbol badge, arrow up to the top",
+  "label": "Katalog główny",
+  "imageIndex": [
+   13,
+   14
+  ],
+  "themeNames": [
+   "go-top"
+  ]
+ },
+ {
+  "atlas": 3,
+  "cell": 5,
+  "name": "home-dir",
+  "motif": "a small house with a red roof",
+  "label": "Katalog domowy",
+  "imageIndex": [
+   15
+  ],
+  "themeNames": [
+   "go-home"
+  ]
+ },
+ {
+  "atlas": 3,
+  "cell": 6,
+  "name": "refresh",
+  "motif": "two green circular arrows forming a circle",
+  "label": "Odśwież",
+  "imageIndex": [
+   16
+  ],
+  "themeNames": [
+   "view-refresh"
+  ]
+ },
+ {
+  "atlas": 3,
+  "cell": 7,
+  "name": "open-dir",
+  "motif": "an open yellow folder with a small red bookmark ribbon",
+  "label": "Otwórz katalog/zakładkę",
+  "imageIndex": [
+   18
+  ],
+  "themeNames": [
+   "folder-open"
+  ]
+ },
+ {
+  "atlas": 3,
+  "cell": 8,
+  "name": "add-bookmark",
+  "motif": "a red bookmark ribbon with a green plus badge",
+  "label": "Dodaj do zakładek",
+  "imageIndex": [
+   54
+  ],
+  "themeNames": [
+   "bookmark-new"
+  ]
+ },
+ {
+  "atlas": 3,
+  "cell": 9,
+  "name": "change-dir",
+  "motif": "a yellow folder with a small down-pointing triangle beside it",
+  "label": "Zmień katalog",
+  "imageIndex": [
+   29
+  ],
+  "themeNames": [
+   "folder"
+  ]
+ },
+ {
+  "atlas": 3,
+  "cell": 10,
+  "name": "change-drive",
+  "motif": "a gray hard disk drive",
+  "label": "Zmień dysk",
+  "imageIndex": [
+   30
+  ],
+  "themeNames": [
+   "drive-harddisk"
+  ]
+ },
+ {
+  "atlas": 3,
+  "cell": 11,
+  "name": "explore-dir",
+  "motif": "an open yellow folder with a magnifying glass",
+  "label": "Otwórz w menedżerze plików",
+  "imageIndex": [
+   56
+  ],
+  "themeNames": [
+   "system-file-manager"
+  ]
+ },
+ {
+  "atlas": 3,
+  "cell": 12,
+  "name": "tree",
+  "motif": "a small directory tree: three yellow folders connected by lines",
+  "label": "Drzewo katalogów",
+  "imageIndex": [
+   76
+  ],
+  "themeNames": [
+   "view-restore"
+  ]
+ },
+ {
+  "atlas": 3,
+  "cell": 13,
+  "name": "filter",
+  "motif": "a blue funnel",
+  "label": "Filtr",
+  "imageIndex": [
+   92
+  ],
+  "themeNames": [
+   "edit-find"
+  ]
+ },
+ {
+  "atlas": 3,
+  "cell": 14,
+  "name": "find-files",
+  "motif": "a magnifying glass over a white document",
+  "label": "Znajdź pliki",
+  "imageIndex": [
+   95
+  ],
+  "themeNames": [
+   "system-search"
+  ]
+ },
+ {
+  "atlas": 3,
+  "cell": 15,
+  "name": "sync-browsing",
+  "motif": "two yellow folders linked by a chain link",
+  "label": "Synchronizuj przeglądanie",
+  "imageIndex": [
+   59
+  ],
+  "themeNames": [
+   "network-transmit-receive"
+  ]
+ },
+ {
+  "atlas": 3,
+  "cell": 16,
+  "name": "terminal",
+  "motif": "a dark console window with a white '>_' prompt",
+  "label": "Otwórz terminal",
+  "imageIndex": [
+   55
+  ],
+  "themeNames": [
+   "utilities-terminal"
+  ]
+ },
+ {
+  "atlas": 4,
+  "cell": 1,
+  "name": "select",
+  "motif": "a bold green plus sign over a small dotted selection rectangle",
+  "label": "Zaznacz pliki",
+  "imageIndex": [
+   19
+  ],
+  "themeNames": [
+   "list-add"
+  ]
+ },
+ {
+  "atlas": 4,
+  "cell": 2,
+  "name": "unselect",
+  "motif": "a bold red minus sign over a small dotted selection rectangle",
+  "label": "Odznacz pliki",
+  "imageIndex": [
+   20
+  ],
+  "themeNames": [
+   "list-remove"
+  ]
+ },
+ {
+  "atlas": 4,
+  "cell": 3,
+  "name": "select-all",
+  "motif": "three stacked rows all highlighted in blue",
+  "label": "Zaznacz wszystko",
+  "imageIndex": [
+   21
+  ],
+  "themeNames": [
+   "edit-select-all"
+  ]
+ },
+ {
+  "atlas": 4,
+  "cell": 4,
+  "name": "invert-selection",
+  "motif": "three stacked rows alternately highlighted blue and white, with a small curved two-way arrow",
+  "label": "Odwróć zaznaczenie",
+  "imageIndex": [
+   22
+  ],
+  "themeNames": []
+ },
+ {
+  "atlas": 4,
+  "cell": 5,
+  "name": "clear-selection",
+  "motif": "three stacked white rows with a small eraser",
+  "label": "Wyczyść zaznaczenie",
+  "imageIndex": [
+   23
+  ],
+  "themeNames": [
+   "edit-clear"
+  ]
+ },
+ {
+  "atlas": 4,
+  "cell": 6,
+  "name": "restore-selection",
+  "motif": "three stacked rows, two highlighted, with a small yellow curved undo arrow",
+  "label": "Odnów zaznaczenie",
+  "imageIndex": [
+   86
+  ],
+  "themeNames": [
+   "edit-undo"
+  ]
+ },
+ {
+  "atlas": 4,
+  "cell": 7,
+  "name": "view-large",
+  "motif": "four large squares in a 2x2 grid",
+  "label": "Duże ikony",
+  "imageIndex": [
+   8
+  ],
+  "themeNames": []
+ },
+ {
+  "atlas": 4,
+  "cell": 8,
+  "name": "view-small",
+  "motif": "nine small squares in a 3x3 grid",
+  "label": "Małe ikony",
+  "imageIndex": [
+   9
+  ],
+  "themeNames": []
+ },
+ {
+  "atlas": 4,
+  "cell": 9,
+  "name": "view-list",
+  "motif": "small squares each followed by a line, in two columns",
+  "label": "Lista",
+  "imageIndex": [
+   10
+  ],
+  "themeNames": []
+ },
+ {
+  "atlas": 4,
+  "cell": 10,
+  "name": "view-details",
+  "motif": "rows of small squares followed by long lines, with a header row",
+  "label": "Szczegóły",
+  "imageIndex": [
+   11
+  ],
+  "themeNames": [
+   "format-justify-fill"
+  ]
+ },
+ {
+  "atlas": 4,
+  "cell": 11,
+  "name": "compare-dirs",
+  "motif": "two side-by-side panels with a not-equal sign between them",
+  "label": "Porównaj katalogi",
+  "imageIndex": [
+   52
+  ],
+  "themeNames": [
+   "edit-find-replace"
+  ]
+ },
+ {
+  "atlas": 4,
+  "cell": 12,
+  "name": "synchronize",
+  "motif": "two side-by-side panels with green circular arrows between them",
+  "label": "Synchronizuj",
+  "imageIndex": [
+   66
+  ],
+  "themeNames": [
+   "media-playlist-repeat"
+  ]
+ },
+ {
+  "atlas": 4,
+  "cell": 13,
+  "name": "keep-up-to-date",
+  "motif": "a clock face with a small green circular arrow badge",
+  "label": "Utrzymuj aktualny katalog zdalny",
+  "imageIndex": [
+   53
+  ],
+  "themeNames": [
+   "appointment-soon"
+  ]
+ },
+ {
+  "atlas": 4,
+  "cell": 14,
+  "name": "custom-command",
+  "motif": "a dark console window with a small yellow lightning bolt badge",
+  "label": "Polecenie własne (wpisz)",
+  "imageIndex": [
+   90
+  ],
+  "themeNames": []
+ },
+ {
+  "atlas": 4,
+  "cell": 15,
+  "name": "preferences",
+  "motif": "a gray gear wheel",
+  "label": "Preferencje / Konfiguruj",
+  "imageIndex": [
+   28
+  ],
+  "themeNames": [
+   "preferences-system"
+  ]
+ },
+ {
+  "atlas": 4,
+  "cell": 16,
+  "name": "server-info",
+  "motif": "a blue server tower with a white 'i' badge",
+  "label": "Informacje o serwerze/protokole",
+  "imageIndex": [
+   17
+  ],
+  "themeNames": [
+   "dialog-information"
+  ]
+ },
+ {
+  "atlas": 5,
+  "cell": 1,
+  "name": "sort-name",
+  "motif": "the letters 'A' above 'Z' with a small down arrow",
+  "label": "Sortuj wg nazwy / kolumna Nazwa",
+  "imageIndex": [
+   31,
+   44
+  ],
+  "themeNames": []
+ },
+ {
+  "atlas": 5,
+  "cell": 2,
+  "name": "sort-ext",
+  "motif": "a dot followed by three small letters with a down arrow (file extension)",
+  "label": "Sortuj wg rozszerzenia / kolumna",
+  "imageIndex": [
+   32,
+   45
+  ],
+  "themeNames": []
+ },
+ {
+  "atlas": 5,
+  "cell": 3,
+  "name": "sort-date",
+  "motif": "a small calendar page with a down arrow",
+  "label": "Sortuj wg daty / kolumna",
+  "imageIndex": [
+   33,
+   48
+  ],
+  "themeNames": []
+ },
+ {
+  "atlas": 5,
+  "cell": 4,
+  "name": "sort-type",
+  "motif": "a white document and a small image icon with a down arrow",
+  "label": "Sortuj wg typu / kolumna",
+  "imageIndex": [
+   34,
+   46
+  ],
+  "themeNames": []
+ },
+ {
+  "atlas": 5,
+  "cell": 5,
+  "name": "sort-size",
+  "motif": "three bars of increasing height with a down arrow",
+  "label": "Sortuj wg rozmiaru / kolumna",
+  "imageIndex": [
+   35,
+   47
+  ],
+  "themeNames": []
+ },
+ {
+  "atlas": 5,
+  "cell": 6,
+  "name": "sort-rights",
+  "motif": "a small padlock with 'rwx'-like dots and a down arrow",
+  "label": "Sortuj wg uprawnień / kolumna",
+  "imageIndex": [
+   36,
+   49
+  ],
+  "themeNames": []
+ },
+ {
+  "atlas": 5,
+  "cell": 7,
+  "name": "sort-owner",
+  "motif": "a single person silhouette with a down arrow",
+  "label": "Sortuj wg właściciela / kolumna",
+  "imageIndex": [
+   38,
+   50
+  ],
+  "themeNames": []
+ },
+ {
+  "atlas": 5,
+  "cell": 8,
+  "name": "sort-group",
+  "motif": "two person silhouettes with a down arrow",
+  "label": "Sortuj wg grupy / kolumna",
+  "imageIndex": [
+   39,
+   51
+  ],
+  "themeNames": []
+ },
+ {
+  "atlas": 5,
+  "cell": 9,
+  "name": "sort-toggle",
+  "motif": "an up arrow and a down arrow side by side",
+  "label": "Rosnąco/malejąco",
+  "imageIndex": [
+   37
+  ],
+  "themeNames": [
+   "view-sort-ascending"
+  ]
+ },
+ {
+  "atlas": 5,
+  "cell": 10,
+  "name": "sort-ascending",
+  "motif": "bars of increasing length stacked top to bottom with an up arrow",
+  "label": "Sortuj rosnąco",
+  "imageIndex": [
+   41
+  ],
+  "themeNames": []
+ },
+ {
+  "atlas": 5,
+  "cell": 11,
+  "name": "sort-descending",
+  "motif": "bars of decreasing length stacked top to bottom with a down arrow",
+  "label": "Sortuj malejąco",
+  "imageIndex": [
+   40
+  ],
+  "themeNames": []
+ },
+ {
+  "atlas": 5,
+  "cell": 12,
+  "name": "link-target",
+  "motif": "a curved blue shortcut arrow pointing to a small document",
+  "label": "Kolumna Cel dowiązania",
+  "imageIndex": [
+   82
+  ],
+  "themeNames": []
+ },
+ {
+  "atlas": 5,
+  "cell": 13,
+  "name": "local-tab",
+  "motif": "a desktop computer monitor with a small green plus badge",
+  "label": "Nowa karta lokalna",
+  "imageIndex": [
+   115
+  ],
+  "themeNames": [
+   "tab-new"
+  ]
+ },
+ {
+  "atlas": 5,
+  "cell": 14,
+  "name": "remote-tab",
+  "motif": "a blue server tower with a small green plus badge",
+  "label": "Nowa karta zdalna",
+  "imageIndex": [
+   25
+  ],
+  "themeNames": []
+ },
+ {
+  "atlas": 5,
+  "cell": 15,
+  "name": "close-tab",
+  "motif": "a browser-like tab shape with a small red X",
+  "label": "Zamknij kartę",
+  "imageIndex": [
+   26
+  ],
+  "themeNames": [
+   "window-close"
+  ]
+ },
+ {
+  "atlas": 5,
+  "cell": 16,
+  "name": "duplicate-tab",
+  "motif": "two overlapping tab shapes",
+  "label": "Duplikuj kartę",
+  "imageIndex": [
+   91
+  ],
+  "themeNames": [
+   "window-new"
+  ]
+ },
+ {
+  "atlas": 6,
+  "cell": 1,
+  "name": "sites",
+  "motif": "a blue globe in front of a small server tower",
+  "label": "Strony (otwórz stronę)",
+  "imageIndex": [
+   27
+  ],
+  "themeNames": [
+   "folder-remote"
+  ]
+ },
+ {
+  "atlas": 6,
+  "cell": 2,
+  "name": "opened-tabs",
+  "motif": "three stacked tab shapes with a small list",
+  "label": "Otwarte karty",
+  "imageIndex": [
+   62
+  ],
+  "themeNames": []
+ },
+ {
+  "atlas": 6,
+  "cell": 3,
+  "name": "save-site",
+  "motif": "a blue floppy disk",
+  "label": "Zapisz sesję jako stronę / Zapisz",
+  "imageIndex": [
+   43
+  ],
+  "themeNames": [
+   "document-save"
+  ]
+ },
+ {
+  "atlas": 6,
+  "cell": 4,
+  "name": "workspaces",
+  "motif": "three overlapping window frames",
+  "label": "Przestrzenie robocze",
+  "imageIndex": [
+   101
+  ],
+  "themeNames": [
+   "preferences-desktop"
+  ]
+ },
+ {
+  "atlas": 6,
+  "cell": 5,
+  "name": "save-workspace",
+  "motif": "a blue floppy disk with three small overlapping windows",
+  "label": "Zapisz przestrzeń roboczą",
+  "imageIndex": [
+   102
+  ],
+  "themeNames": [
+   "document-save-as"
+  ]
+ },
+ {
+  "atlas": 6,
+  "cell": 6,
+  "name": "disconnect",
+  "motif": "a power plug and socket pulled apart, with a small red X",
+  "label": "Rozłącz sesję",
+  "imageIndex": [
+   87,
+   116
+  ],
+  "themeNames": [
+   "network-offline"
+  ]
+ },
+ {
+  "atlas": 6,
+  "cell": 7,
+  "name": "connect",
+  "motif": "a power plug and socket joined together, green",
+  "label": "Zaloguj / połącz",
+  "imageIndex": [],
+  "themeNames": [
+   "network-connect"
+  ]
+ },
+ {
+  "atlas": 6,
+  "cell": 8,
+  "name": "putty",
+  "motif": "a dark console window with a small blue globe badge",
+  "label": "Otwórz w kliencie SSH",
+  "imageIndex": [
+   64
+  ],
+  "themeNames": []
+ },
+ {
+  "atlas": 6,
+  "cell": 9,
+  "name": "quit",
+  "motif": "an open door with a green arrow going out",
+  "label": "Zakończ",
+  "imageIndex": [
+   61
+  ],
+  "themeNames": [
+   "system-log-out"
+  ]
+ },
+ {
+  "atlas": 6,
+  "cell": 10,
+  "name": "about",
+  "motif": "a blue circle with a white 'i'",
+  "label": "O programie",
+  "imageIndex": [
+   65
+  ],
+  "themeNames": [
+   "help-about"
+  ]
+ },
+ {
+  "atlas": 6,
+  "cell": 11,
+  "name": "help",
+  "motif": "a blue book with a white question mark",
+  "label": "Spis treści pomocy",
+  "imageIndex": [
+   79
+  ],
+  "themeNames": [
+   "help-contents"
+  ]
+ },
+ {
+  "atlas": 6,
+  "cell": 12,
+  "name": "homepage",
+  "motif": "a blue globe",
+  "label": "Strona domowa",
+  "imageIndex": [
+   42
+  ],
+  "themeNames": [
+   "applications-internet"
+  ]
+ },
+ {
+  "atlas": 6,
+  "cell": 13,
+  "name": "check-updates",
+  "motif": "a blue globe with a small green circular arrow badge",
+  "label": "Sprawdź aktualizacje",
+  "imageIndex": [
+   63
+  ],
+  "themeNames": [
+   "system-software-update"
+  ]
+ },
+ {
+  "atlas": 6,
+  "cell": 14,
+  "name": "tips",
+  "motif": "a yellow light bulb",
+  "label": "Pokaż porady",
+  "imageIndex": [
+   110
+  ],
+  "themeNames": [
+   "dialog-information"
+  ]
+ },
+ {
+  "atlas": 6,
+  "cell": 15,
+  "name": "computer",
+  "motif": "a desktop computer monitor",
+  "label": "Komputer lokalny (karta)",
+  "imageIndex": [],
+  "themeNames": [
+   "computer"
+  ]
+ },
+ {
+  "atlas": 6,
+  "cell": 16,
+  "name": "server",
+  "motif": "a blue server tower",
+  "label": "Serwer (strona, karta sesji)",
+  "imageIndex": [],
+  "themeNames": [
+   "network-server"
+  ]
+ },
+ {
+  "atlas": 7,
+  "cell": 1,
+  "name": "folder",
+  "motif": "a plain closed yellow folder",
+  "label": "Katalog",
+  "imageIndex": [],
+  "themeNames": [
+   "folder"
+  ]
+ },
+ {
+  "atlas": 7,
+  "cell": 2,
+  "name": "lock",
+  "motif": "a yellow padlock, closed",
+  "label": "Sesja szyfrowana (pasek stanu)",
+  "imageIndex": [],
+  "themeNames": []
+ },
+ {
+  "atlas": 7,
+  "cell": 3,
+  "name": "ok",
+  "motif": "a bold green check mark",
+  "label": "Zgodne / OK",
+  "imageIndex": [],
+  "themeNames": [
+   "emblem-default"
+  ]
+ },
+ {
+  "atlas": 7,
+  "cell": 4,
+  "name": "favorite",
+  "motif": "a yellow star",
+  "label": "Zakładka",
+  "imageIndex": [],
+  "themeNames": [
+   "emblem-favorite"
+  ]
+ },
+ {
+  "atlas": 7,
+  "cell": 5,
+  "name": "new-site",
+  "motif": "a blue server tower with a small green star badge",
+  "label": "Nowa strona",
+  "imageIndex": [],
+  "themeNames": [
+   "list-add"
+  ]
+ },
+ {
+  "atlas": 7,
+  "cell": 6,
+  "name": "upload-new",
+  "motif": "a white document with a green star badge and a green right arrow",
+  "label": "Synchronizacja: nowy plik do wysłania",
+  "imageIndex": [],
+  "themeNames": [
+   "go-next"
+  ]
+ },
+ {
+  "atlas": 7,
+  "cell": 7,
+  "name": "upload-update",
+  "motif": "a white document with a green right arrow and a small circular refresh badge",
+  "label": "Synchronizacja: zaktualizuj zdalny",
+  "imageIndex": [],
+  "themeNames": [
+   "go-last"
+  ]
+ },
+ {
+  "atlas": 7,
+  "cell": 8,
+  "name": "download-new",
+  "motif": "a white document with a blue star badge and a blue left arrow",
+  "label": "Synchronizacja: nowy plik do pobrania",
+  "imageIndex": [],
+  "themeNames": [
+   "go-previous"
+  ]
+ },
+ {
+  "atlas": 7,
+  "cell": 9,
+  "name": "download-update",
+  "motif": "a white document with a blue left arrow and a small circular refresh badge",
+  "label": "Synchronizacja: zaktualizuj lokalny",
+  "imageIndex": [],
+  "themeNames": [
+   "go-first"
+  ]
+ }
+]
