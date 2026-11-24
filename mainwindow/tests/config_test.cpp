@@ -86,7 +86,7 @@ int main(int argc, char ** argv)
     SiteStore::saveSite(adv);
     QFile r(Configuration::iniPath());
     const QString text = r.open(QIODevice::ReadOnly) ? QString::fromUtf8(r.readAll()) : QString();
-    CHECK(text.contains("NieznanyKlucz=abc") && text.contains("PingType=2") && !text.contains("Timeout=") &&
+    CHECK(text.contains("NieznanyKlucz=abc") && text.contains("PingType=2") && !text.contains("\nTimeout=") &&
             text.contains("SftpServer=sudo%20/usr/lib/openssh/sftp-server"),
           "zapis: nieznane klucze zachowane, wartości domyślne pominięte");
   }

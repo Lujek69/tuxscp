@@ -1071,6 +1071,7 @@
 "Connection": "Połączenie",
 "Connection closed by proxy.": "Proxy zamknęło połączenie.",
 "Connection failed.": "Połączenie nie powiodło się.",
+"Connection has been lost, reconnecting...": "Połączenie zostało zerwane, ponowne łączenie...",
 "Connection has been unexpectedly closed.": "Połączenie zerwano niespodziewanie.",
 "Connection lost.": "Utracono połączenie.",
 "Connection terminated.": "Połączenie przerwane.",

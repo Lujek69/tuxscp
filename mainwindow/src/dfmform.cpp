@@ -80,7 +80,7 @@ QString hintOf(const QJsonObject & p)
 
 QString DfmForm::caption(const QString & c)
 {
-  static const QRegularExpression placeholder("([a-z.)])X$");
+  static const QRegularExpression placeholder("([a-z.)]) ?X$");   // znacznik WinSCP: "…X" albo "… X"
   QString s = c;
   s.replace(placeholder, "\\1");
   return trText(s);

@@ -391,7 +391,10 @@ void FilePanel::openCurrent()
     return;
   const DirEntry & e = FModel->entry(i.row());
   if (!e.IsDir)
+  {
+    emit fileOpenRequested(this, e.Name);   // akcja podwójnego kliknięcia (Preferencje > Panele)
     return;
+  }
   if (e.IsParent)  // jak WinSCP: po wyjściu w górę zaznacz katalog, z którego wyszliśmy
   {
     const QString cur = FModel->path();
@@ -724,6 +727,15 @@ bool FilePanel::handleDrag(QEvent * e)
 // Po zmianie Preferences: ukryte pliki, formatowanie rozmiarów, sortowanie, zaznaczenie
 void FilePanel::applyConfiguration()
 {
+  // Własna czcionka paneli (PanelFontName, PanelFontSize)
+  QFont font = QApplication::font();
+  if (!config().PanelFontName.isEmpty())
+  {
+    font.setFamily(config().PanelFontName);
+    if (config().PanelFontSize > 0)
+      font.setPointSize(config().PanelFontSize);
+  }
+  FView->setFont(font);
   if (FModel->showHidden() != config().ShowHiddenFiles)
     FModel->setShowHidden(config().ShowHiddenFiles);
   else

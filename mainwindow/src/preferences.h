@@ -44,6 +44,9 @@ private:
   void updateCustomCommandsView(int select);
   QList<EditorPreference> FEditorList;
   int FEditorFontColor = 0, FEditorBackgroundColor = 0;
+  QString FPanelFont;
+  int FPanelFontSize = 10;
+  void updatePanelFontLabel();
   void updateEditorList(int select);
   void addEditEditor(bool add);
   void addEditCommand(bool add);

@@ -168,6 +168,23 @@ bool b(const IniFile & ini, const QString & sec, const QString & key, bool def)
 {
   return ini.value(sec, key, def ? "1" : "0") != "0";
 }
+// TDateTime zapisywany przez WinSCP binarnie (WriteBinaryData: szesnastkowo 8 bajtów double) – w sekundach
+int dateTimeSecs(const IniFile & ini, const QString & sec, const QString & key, int def)
+{
+  const QByteArray hex = QByteArray::fromHex(ini.value(sec, key).toLatin1());
+  if (hex.size() != 8)
+    return def;
+  double days;
+  memcpy(&days, hex.constData(), 8);
+  return int(days * 86400 + 0.5);
+}
+
+QString dateTimeHex(int secs)
+{
+  const double days = secs / 86400.0;
+  return QString::fromLatin1(QByteArray(reinterpret_cast<const char *>(&days), 8).toHex().toUpper());
+}
+
 int n(const IniFile & ini, const QString & sec, const QString & key, int def)
 {
   bool ok = false;
@@ -198,6 +215,25 @@ void Configuration::load()
   CopyParamAutoSelectNotice = b(ini, Interface, "CopyParamAutoSelectNotice", true);
   QueueTransfersLimit = n(ini, Interface, "QueueTransfersLimit", 2);
   SessionReopenAuto = n(ini, Interface, "SessionReopenAuto", 5000);
+  ConfirmClosingSession = b(ini, Interface, "ConfirmClosingSession", true);
+  ConfirmTransferring = b(ini, Interface, "ConfirmTransferring", true);
+  ContinueOnError = b(ini, Interface, "ContinueOnError", false);
+  ConfirmResume = b(ini, Interface, "ConfirmResume", true);
+  BeepOnFinish = b(ini, Interface, "BeepOnFinish", false);
+  BeepOnFinishAfter = dateTimeSecs(ini, Interface, "BeepOnFinishAfter", 30);
+  FlashTaskbar = b(ini, Interface, "FlashTaskbar", true);
+  DoubleClickAction = n(ini, Interface, "CopyOnDoubleClick", 2);
+  CopyOnDoubleClickConfirmation = b(ini, Interface, "CopyOnDoubleClickConfirmation", false);
+  PanelFontName = ini.value(Interface, "PanelFontName");
+  PanelFontSize = n(ini, Interface, "PanelFontSize", 0);
+  SwappedPanels = b(ini, Interface + "\\Commander", "SwappedPanels", false);
+  PreserveLocalDirectory = b(ini, Interface + "\\Commander", "PreserveLocalDirectory", false);
+  PathInCaption = n(ini, Interface, "PathInCaption", 0);
+  KeepOpenWhenNoSession = b(ini, Interface, "KeepOpenWhenNoSession", true);
+  SessionTabCaptionTruncation = b(ini, Interface, "SessionTabCaptionTruncation", true);
+  SessionSilentDisconnect = b(ini, Interface, "SessionSilentDisconnect", false);
+  RefreshRemotePanel = b(ini, Interface, "RefreshRemotePanel", false);
+  RefreshRemotePanelInterval = dateTimeSecs(ini, Interface, "RefreshRemotePanelInterval", 60);
   ExternalIpAddress = ini.value(Interface, "ExternalIpAddress");
   LocalPortNumberMin = n(ini, Interface, "LocalPortNumberMin", 0);
   LocalPortNumberMax = n(ini, Interface, "LocalPortNumberMax", 0);
@@ -306,6 +342,25 @@ bool Configuration::save()
   sb(Interface, "CopyParamAutoSelectNotice", CopyParamAutoSelectNotice);
   sn(Interface, "QueueTransfersLimit", QueueTransfersLimit);
   sn(Interface, "SessionReopenAuto", SessionReopenAuto);
+  sb(Interface, "ConfirmClosingSession", ConfirmClosingSession);
+  sb(Interface, "ConfirmTransferring", ConfirmTransferring);
+  sb(Interface, "ContinueOnError", ContinueOnError);
+  sb(Interface, "ConfirmResume", ConfirmResume);
+  sb(Interface, "BeepOnFinish", BeepOnFinish);
+  ini.setValue(Interface, "BeepOnFinishAfter", dateTimeHex(BeepOnFinishAfter));
+  sb(Interface, "FlashTaskbar", FlashTaskbar);
+  sn(Interface, "CopyOnDoubleClick", DoubleClickAction);
+  sb(Interface, "CopyOnDoubleClickConfirmation", CopyOnDoubleClickConfirmation);
+  ini.setValue(Interface, "PanelFontName", PanelFontName);
+  sn(Interface, "PanelFontSize", PanelFontSize);
+  sb(Interface + "\\Commander", "SwappedPanels", SwappedPanels);
+  sb(Interface + "\\Commander", "PreserveLocalDirectory", PreserveLocalDirectory);
+  sn(Interface, "PathInCaption", PathInCaption);
+  sb(Interface, "KeepOpenWhenNoSession", KeepOpenWhenNoSession);
+  sb(Interface, "SessionTabCaptionTruncation", SessionTabCaptionTruncation);
+  sb(Interface, "SessionSilentDisconnect", SessionSilentDisconnect);
+  sb(Interface, "RefreshRemotePanel", RefreshRemotePanel);
+  ini.setValue(Interface, "RefreshRemotePanelInterval", dateTimeHex(RefreshRemotePanelInterval));
   ini.setValue(Interface, "ExternalIpAddress", ExternalIpAddress);
   sn(Interface, "LocalPortNumberMin", LocalPortNumberMin);
   sn(Interface, "LocalPortNumberMax", LocalPortNumberMax);

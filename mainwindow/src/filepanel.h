@@ -80,6 +80,7 @@ signals:
   void filesDropped(FilePanel * target, int sourceSide, const QStringList & sourcePaths, const QString & targetDir,
                     bool move);
   void pathChanged(FilePanel * panel);
+  void fileOpenRequested(FilePanel * panel, const QString & name);   // Enter / podwójne kliknięcie na pliku
 
 protected:
   bool eventFilter(QObject * o, QEvent * e) override;

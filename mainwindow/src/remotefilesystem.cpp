@@ -269,7 +269,8 @@ static void logAction(const QString & name, const QList<QPair<QString, QString>>
 int RemoteWorker::reportError(const QString & message)
 {
   Log::exception(message);
-  if (FSkipAllErrors)
+  // Kontynuuj po błędzie (ContinueOnError): błąd w dzienniku, plik pominięty bez pytania
+  if (FSkipAllErrors || config().ContinueOnError)
     return 2;
   int answer = 0;
   QMetaObject::invokeMethod(FUi, "askError", Qt::BlockingQueuedConnection, qReturnArg(answer), message);
@@ -419,6 +420,9 @@ QString baseName(const QString & path) { return path.mid(path.lastIndexOf('/') +
 
 int RemoteWorker::confirmResume(const QString & fileName, bool partialBigger)
 {
+  // Bez potwierdzania wznawiania (ConfirmResume): wznów, a większy plik częściowy – od nowa
+  if (!config().ConfirmResume)
+    return partialBigger ? 2 : 1;
   // Bez potwierdzeń (np. odsyłanie edytowanego pliku, synchronizacja): wznów, gdy się da
   if (FOverwriteAll == 1)
     return partialBigger ? 2 : 1;

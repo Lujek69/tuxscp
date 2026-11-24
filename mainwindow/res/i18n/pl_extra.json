@@ -49,6 +49,7 @@
  "Comparing directories...": "Porównywanie katalogów...",
  "Connecting...": "Łączenie...",
  "Connection closed by proxy.": "Proxy zamknęło połączenie.",
+ "Connection has been lost, reconnecting...": "Połączenie zostało zerwane, ponowne łączenie...",
  "Continue connecting and store the certificate?": "Kontynuować łączenie i zapamiętać certyfikat?",
  "Continue connecting and update the cached key?": "Kontynuować łączenie i zaktualizować klucz w pamięci podręcznej?",
  "Copying between two local panels is not supported yet. Connect to a server first.": "Kopiowanie między dwoma panelami lokalnymi nie jest jeszcze obsługiwane. Najpierw połącz się z serwerem.",

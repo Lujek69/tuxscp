@@ -2,6 +2,7 @@
 #include "transferqueue.h"
 #include "config.h"
 
+#include <QApplication>
 #include <QTimer>
 #include <QWidget>
 
@@ -239,6 +240,9 @@ void TransferQueue::onFinished(Connection * c, int transferId, const QString & e
     {
       QueueItem & i = FItems[n];
       const QueueItem done = i;
+      // Sygnał dźwiękowy po długiej operacji (BeepOnFinish, BeepOnFinishAfter)
+      if (config().BeepOnFinish && i.Timer.isValid() && i.Timer.elapsed() > qint64(config().BeepOnFinishAfter) * 1000)
+        QApplication::beep();
       const int keep = config().QueueKeepDoneItems ? config().QueueKeepDoneItemsFor : 0;
       if (keep == 0 || canceled || !error.isEmpty())
         FItems.removeAt(n);

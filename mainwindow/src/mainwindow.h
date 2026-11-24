@@ -48,6 +48,10 @@ public:
   void updateCustomCommandShortcuts();
   void updateBookmarkShortcuts();   // skróty zakładek wspólnych (FindByShortCut w KeyDown)
   void transferPresetAutoSelect();
+  void openFile(FilePanel * panel, const QString & name);
+protected:
+  void closeEvent(QCloseEvent * e) override;
+public:
   static CopyParam editCopyParam(bool text = false);
   void closeSession();
   void showPreferences(const QString & sheet = QString());
@@ -133,6 +137,7 @@ private:
   QLabel * FLockLabel = nullptr;
   QLabel * FTimeLabel = nullptr;
   QTimer * FSessionTimer = nullptr;
+  QTimer * FRefreshTimer = nullptr;
   QDateTime FSessionStart;
   int FEditCounter = 0;
   class QFileSystemWatcher * FEditWatcher = nullptr;

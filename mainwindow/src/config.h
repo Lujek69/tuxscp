@@ -100,6 +100,26 @@ public:
   int QueueTransfersLimit = 2;
   // Preferencje > Wytrwałość ([Configuration\Interface], ms): SessionReopenAuto (0 = wył.),
   // SessionReopenTimeout (0 = bez limitu), SessionReopenAutoStall; SessionReopenAutoIdle[On], …Inactive
+  // Preferencje > Środowisko, Panele, Commander, Okno ([Configuration\Interface], Commander)
+  bool ConfirmClosingSession = true;
+  bool ConfirmTransferring = true;
+  bool ContinueOnError = false;
+  bool ConfirmResume = true;
+  bool BeepOnFinish = false;
+  int BeepOnFinishAfter = 30;          // sekundy (w WinSCP.ini TDateTime binarnie)
+  bool FlashTaskbar = true;
+  int DoubleClickAction = 2;           // TDoubleClickAction: 0 otwórz, 1 kopiuj, 2 edytuj ("CopyOnDoubleClick")
+  bool CopyOnDoubleClickConfirmation = false;
+  QString PanelFontName;               // pusta = czcionka domyślna
+  int PanelFontSize = 0;
+  bool SwappedPanels = false;
+  bool PreserveLocalDirectory = false;
+  int PathInCaption = 0;               // TPathInCaption: 0 krótka, 1 pełna, 2 bez ścieżki
+  bool KeepOpenWhenNoSession = true;
+  bool SessionTabCaptionTruncation = true;
+  bool SessionSilentDisconnect = false;
+  bool RefreshRemotePanel = false;
+  int RefreshRemotePanelInterval = 60; // sekundy
   // Preferencje > Sieć: FTP w trybie aktywnym
   QString ExternalIpAddress;        // pusty = adres z systemu
   int LocalPortNumberMin = 0, LocalPortNumberMax = 0;

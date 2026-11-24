@@ -24,6 +24,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QComboBox>
+#include <QCloseEvent>
 #include <QEventLoop>
 #include <QClipboard>
 #include <QProcess>
@@ -130,6 +131,8 @@ MainWindow::MainWindow(UiDef * ui, QWidget * parent) : QMainWindow(parent), FUi(
   connect(FRemote, &FilePanel::activated, this, &MainWindow::setActivePanel);
   connect(FLocal, &FilePanel::pathChanged, this, &MainWindow::updateTitle);
   connect(FLocal, &FilePanel::pathChanged, this, &MainWindow::transferPresetAutoSelect);
+  connect(FLocal, &FilePanel::fileOpenRequested, this, &MainWindow::openFile);
+  connect(FRemote, &FilePanel::fileOpenRequested, this, &MainWindow::openFile);
   for (FilePanel * p : {FLocal, FRemote})
     connect(p, &FilePanel::filesDropped, this,
             [this](FilePanel * target, int side, const QStringList & sources, const QString & dir, bool move) {
@@ -147,8 +150,14 @@ MainWindow::MainWindow(UiDef * ui, QWidget * parent) : QMainWindow(parent), FUi(
 
   setCentralWidget(central);
   buildStatusBar();
+  FRefreshTimer = new QTimer(this);
+  connect(FRefreshTimer, &QTimer::timeout, this, [this] {
+    if (FSftp && isActiveWindow() && !QApplication::activeModalWidget())
+      FRemote->refresh();
+  });
   connectActions();
   updateCustomCommandShortcuts();
+  applyConfiguration();
   updateBookmarkShortcuts();
   if (QAction * console = FUi->action("ConsoleAction"))
     console->setEnabled(false);
@@ -950,6 +959,65 @@ void MainWindow::findFiles()
   FFindDialog->activateWindow();
 }
 
+// TCustomScpExplorerForm::FormCloseQuery: CLOSE_SESSION / CLOSE_SESSIONS (ConfirmClosingSession)
+void MainWindow::closeEvent(QCloseEvent * e)
+{
+  if (!FSessions.isEmpty() && config().ConfirmClosingSession)
+  {
+    const QString text = FSessions.size() == 1
+                           ? tr("Terminate session '%1' and close application?").arg(FSessions.first()->Data.sessionName())
+                           : tr("Terminate all sessions and close application?");
+    QMessageBox box(QMessageBox::Question, AppName, text, QMessageBox::Ok | QMessageBox::Cancel, this);
+    auto * never = new QCheckBox(tr("Never ask me a&gain"));   // NEVER_ASK_AGAIN
+    box.setCheckBox(never);
+    if (box.exec() != QMessageBox::Ok)
+    {
+      e->ignore();
+      return;
+    }
+    if (never->isChecked())
+    {
+      config().ConfirmClosingSession = false;
+      config().save();
+    }
+  }
+  QMainWindow::closeEvent(e);
+}
+
+// Podwójne kliknięcie / Enter na pliku (DoubleClickAction): otwórz, kopiuj albo edytuj
+void MainWindow::openFile(FilePanel * panel, const QString & name)
+{
+  const QString path = FileSystem::join(panel->model()->path(), name);
+  switch (config().DoubleClickAction)
+  {
+    case 0:   // dcaOpen: aplikacja skojarzona (zdalny – kopia tymczasowa jak przy edycji)
+      if (panel->fileSystem() && panel->fileSystem()->isLocal())
+        launchExternal("open", path);
+      else
+        editRemote(path, "open", false);
+      break;
+    case 1:   // dcaCopy: do drugiego panelu; z potwierdzeniem okno kopiowania
+    {
+      if (!FSftp)
+        return;
+      const bool upload = panel == FLocal;
+      const QString target = (upload ? FRemote : FLocal)->model()->path();
+      if (config().CopyOnDoubleClickConfirmation)
+        transfer(upload, {path}, target, false);
+      else
+      {
+        const CopyParam params = config().currentCopyParam();
+        const int id = FQueue->add(upload, {path}, target, false, !config().ConfirmOverwriting, &params);
+        ProgressDialog progress(FQueue, id, this);
+        progress.exec();
+      }
+      break;
+    }
+    default:  // dcaEdit
+      editFiles(panel);
+  }
+}
+
 void MainWindow::setActivePanel(FilePanel * panel)
 {
   FActive = panel;
@@ -967,8 +1035,15 @@ void MainWindow::updateTitle()
   QString dir = path.mid(path.lastIndexOf('/') + 1);
   if (dir.isEmpty())
     dir = "/";
-  setWindowTitle(FSftp ? QString("%1 - %2 - %3").arg(dir, FSftp->session().sessionName(), AppName)
-                       : QString("%1 - %2").arg(dir, AppName));
+  if (config().PathInCaption == 1)   // picFull
+    dir = path;
+  QStringList parts;
+  if (config().PathInCaption != 2)   // picNone
+    parts << dir;
+  if (FSftp)
+    parts << FSftp->session().sessionName();
+  parts << AppName;
+  setWindowTitle(parts.join(" - "));
 }
 
 void MainWindow::showLogin()
@@ -1079,6 +1154,9 @@ void MainWindow::openSession(const SessionData & data)
         if (move)
           (upload ? FLocal : FRemote)->refresh();   // oryginały usunięte
       }
+      // FlashTaskbar: zwrócenie uwagi, gdy okno jest w tle
+      if (config().FlashTaskbar && !isActiveWindow())
+        QApplication::alert(this);
       if (!error.isEmpty() && !canceled)
         QMessageBox::critical(this, tr("Error"), error);
     });
@@ -1145,7 +1223,7 @@ void MainWindow::switchToSession(SessionTab * s)
     FProtocol = s->Protocol;
     FSessionStart = s->Start;
     FRemote->setFileSystem(s->Fs, s->RemotePath);
-    if (!s->LocalPath.isEmpty() && s->LocalPath != FLocal->model()->path())
+    if (!config().PreserveLocalDirectory && !s->LocalPath.isEmpty() && s->LocalPath != FLocal->model()->path())
       FLocal->navigate(s->LocalPath, false);
   }
   else
@@ -1207,6 +1285,15 @@ void MainWindow::onConnectionLost(SessionTab * s, const QString & message)
     QTimer::singleShot(qMax(1000, 2 * config().SessionReopenAutoIdle), this, [this, s] {
       if (FSessions.contains(s)) reconnectTab(s);
     });
+    return;
+  }
+  // SessionSilentDisconnect: bez komunikatu – wznowienie (gdy włączone) albo zamknięcie karty
+  if (config().SessionSilentDisconnect)
+  {
+    if (config().SessionReopenAutoIdleOn)
+      QTimer::singleShot(config().SessionReopenAutoIdle, this, [this, s] { if (FSessions.contains(s)) reconnectTab(s); });
+    else
+      closeSessionTab(s);
     return;
   }
   if (!current)
@@ -1296,6 +1383,16 @@ void MainWindow::closeSessionTab(SessionTab * s)
     FSftp = nullptr;
     FQueue = nullptr;
     switchToSession(FSessions.isEmpty() ? nullptr : FSessions.value(qMin(index, int(FSessions.size()) - 1)));
+    if (FSessions.isEmpty())
+      QTimer::singleShot(0, this, [this] {
+        // Ostatnia sesja zamknięta: okno logowania (ShowLoginWhenNoSession) albo koniec programu
+        if (!FSessions.isEmpty())
+          return;
+        if (!config().KeepOpenWhenNoSession)
+          close();
+        else if (config().ShowLoginWhenNoSession)
+          showLogin();
+      });
   }
   else
     rebuildTabs();
@@ -1331,12 +1428,21 @@ void MainWindow::transfer(bool upload, const QStringList & sources, const QStrin
   QStringList names;
   for (const QString & p : sources)
     names << p.mid(p.lastIndexOf('/') + 1);
-  CopyDialog dlg(upload, move, names, targetDir, config().currentCopyParam(), FProtocol, this);
-  if (dlg.exec() != QDialog::Accepted)
-    return;
-  const CopyParam params = dlg.params();
-  const int id = FQueue->add(upload, sources, dlg.targetDirectory(), move, !config().ConfirmOverwriting, &params);
-  if (dlg.background() && config().QueueViewShow != 2)
+  // Bez okna Kopiuj (ConfirmTransferring wyłączone): bieżące ustawienia i "domyślnie w tle"
+  CopyParam params = config().currentCopyParam();
+  QString target = targetDir;
+  bool background = config().QueueByDefault;
+  if (config().ConfirmTransferring)
+  {
+    CopyDialog dlg(upload, move, names, targetDir, params, FProtocol, this);
+    if (dlg.exec() != QDialog::Accepted)
+      return;
+    params = dlg.params();
+    target = dlg.targetDirectory();
+    background = dlg.background();
+  }
+  const int id = FQueue->add(upload, sources, target, move, !config().ConfirmOverwriting, &params);
+  if (background && config().QueueViewShow != 2)
     setQueueVisible(true);
   else
   {
@@ -1344,6 +1450,7 @@ void MainWindow::transfer(bool upload, const QStringList & sources, const QStrin
     progress.exec();
   }
 }
+
 
 void MainWindow::rebuildQueueView()
 {
@@ -1807,6 +1914,20 @@ void MainWindow::showPreferences(const QString & sheet)
 
 void MainWindow::applyConfiguration()
 {
+  // Commander: zamienione panele (lokalny po prawej) – SwappedPanels
+  if ((FSplitter->indexOf(FLocal) == 0) == config().SwappedPanels)
+  {
+    const QList<int> sizes = FSplitter->sizes();
+    FSplitter->insertWidget(0, config().SwappedPanels ? static_cast<QWidget *>(FRemote) : static_cast<QWidget *>(FLocal));
+    FSplitter->setSizes({sizes.value(1), sizes.value(0)});
+  }
+  FTabs->setElideMode(config().SessionTabCaptionTruncation ? Qt::ElideRight : Qt::ElideNone);
+  // Odświeżanie panelu zdalnego co N sekund (RefreshRemotePanel)
+  if (config().RefreshRemotePanel && config().RefreshRemotePanelInterval > 0)
+    FRefreshTimer->start(config().RefreshRemotePanelInterval * 1000);
+  else
+    FRefreshTimer->stop();
+  updateTitle();
   updateCustomCommandShortcuts();
   FLocal->applyConfiguration();
   FRemote->applyConfiguration();

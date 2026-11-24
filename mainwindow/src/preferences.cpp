@@ -71,6 +71,13 @@ PreferencesDialog::PreferencesDialog(QWidget * parent, const QString & startShee
     "SessionReopenAutoIdleEdit", "SessionReopenAutoInactiveCheck",
     "RetrieveExternalIpAddressButton", "CustomExternalIpAddressButton", "CustomExternalIpAddressEdit",
     "LocalPortNumberCheck", "LocalPortNumberMinEdit", "LocalPortNumberMaxEdit",
+    "ConfirmClosingSessionCheck2", "ConfirmTransferringCheck", "ContinueOnErrorCheck", "ConfirmResumeCheck",
+    "BeepOnFinishCheck", "BeepOnFinishAfterEdit", "FlashTaskbarCheck",
+    "DoubleClickActionCombo", "CopyOnDoubleClickConfirmationCheck", "PanelFontCheck", "PanelFontButton",
+    "SwappedPanelsCheck", "UseLocationProfilesCheck", "CompareByTimeCheck", "CompareBySizeCheck",
+    "PathInCaptionFullButton", "PathInCaptionShortButton", "PathInCaptionNoneButton", "KeepOpenWhenNoSessionCheck",
+    "ShowLoginWhenNoSessionCheck", "SessionTabCaptionTruncationCheck", "SessionSilentDisconnectCheck",
+    "RefreshRemotePanelCheck", "RefreshRemotePanelIntervalEdit", "PreserveLocalDirectoryCheck",
     "QueueTransferLimitEdit", "QueueKeepDoneItemsForCombo", "QueueCheck", "QueueNoConfirmationCheck",
     "EditorListView3", "AddEditorButton", "EditEditorButton", "UpEditorButton", "DownEditorButton", "RemoveEditorButton",
   };
@@ -189,6 +196,18 @@ PreferencesDialog::PreferencesDialog(QWidget * parent, const QString & startShee
       }
       updateEditorFontLabel();
     });
+  // Czcionka paneli (PanelFontButton): okno wyboru czcionki, próbka obok
+  connect(c<QPushButton>("PanelFontButton"), &QPushButton::clicked, this, [this] {
+    bool ok = false;
+    QFont f = FPanelFont.isEmpty() ? QApplication::font() : QFont(FPanelFont, FPanelFontSize);
+    f = QFontDialog::getFont(&ok, f, this, tr("Font"));
+    if (ok)
+    {
+      FPanelFont = f.family();
+      FPanelFontSize = f.pointSize();
+      updatePanelFontLabel();
+    }
+  });
   connect(c<QPushButton>("EditorFontButton"), &QPushButton::clicked, this, [this] {
     bool ok = false;
     QFont f(FEditorFont.isEmpty() ? QFontDatabase::systemFont(QFontDatabase::FixedFont).family() : FEditorFont,
@@ -288,6 +307,41 @@ void PreferencesDialog::loadConfiguration()
     c<QComboBox>("QueueKeepDoneItemsForCombo")->setCurrentIndex(index);
   }
   c<QCheckBox>("QueueCheck")->setChecked(cfg.QueueByDefault);
+  // Środowisko: potwierdzenia i powiadomienia
+  c<QCheckBox>("ConfirmClosingSessionCheck2")->setChecked(cfg.ConfirmClosingSession);
+  c<QCheckBox>("ConfirmTransferringCheck")->setChecked(cfg.ConfirmTransferring);
+  c<QCheckBox>("ContinueOnErrorCheck")->setChecked(cfg.ContinueOnError);
+  c<QCheckBox>("ConfirmResumeCheck")->setChecked(cfg.ConfirmResume);
+  c<QCheckBox>("BeepOnFinishCheck")->setChecked(cfg.BeepOnFinish);
+  c<QSpinBox>("BeepOnFinishAfterEdit")->setValue(cfg.BeepOnFinishAfter);
+  c<QCheckBox>("FlashTaskbarCheck")->setChecked(cfg.FlashTaskbar);
+  // Panele: podwójne kliknięcie, czcionka
+  c<QComboBox>("DoubleClickActionCombo")->setCurrentIndex(qBound(0, cfg.DoubleClickAction, 2));
+  c<QCheckBox>("CopyOnDoubleClickConfirmationCheck")->setChecked(cfg.CopyOnDoubleClickConfirmation);
+  FPanelFont = cfg.PanelFontName;
+  FPanelFontSize = cfg.PanelFontSize > 0 ? cfg.PanelFontSize : QApplication::font().pointSize();
+  c<QCheckBox>("PanelFontCheck")->setChecked(!cfg.PanelFontName.isEmpty());
+  // Commander
+  c<QCheckBox>("SwappedPanelsCheck")->setChecked(cfg.SwappedPanels);
+  c<QCheckBox>("UseLocationProfilesCheck")->setChecked(cfg.UseLocationProfiles);
+  c<QCheckBox>("CompareByTimeCheck")->setChecked(cfg.CompareByTime);
+  c<QCheckBox>("CompareBySizeCheck")->setChecked(cfg.CompareBySize);
+  // Okno
+  (cfg.PathInCaption == 1 ? c<QRadioButton>("PathInCaptionFullButton")
+   : cfg.PathInCaption == 2 ? c<QRadioButton>("PathInCaptionNoneButton") : c<QRadioButton>("PathInCaptionShortButton"))->setChecked(true);
+  c<QCheckBox>("KeepOpenWhenNoSessionCheck")->setChecked(cfg.KeepOpenWhenNoSession);
+  c<QCheckBox>("ShowLoginWhenNoSessionCheck")->setChecked(cfg.ShowLoginWhenNoSession);
+  c<QCheckBox>("SessionTabCaptionTruncationCheck")->setChecked(cfg.SessionTabCaptionTruncation);
+  c<QCheckBox>("SessionSilentDisconnectCheck")->setChecked(cfg.SessionSilentDisconnect);
+  // Panel zdalny i lokalny
+  c<QCheckBox>("RefreshRemotePanelCheck")->setChecked(cfg.RefreshRemotePanel);
+  c<QSpinBox>("RefreshRemotePanelIntervalEdit")->setValue(cfg.RefreshRemotePanelInterval);
+  c<QCheckBox>("PreserveLocalDirectoryCheck")->setChecked(cfg.PreserveLocalDirectory);
+  for (const char * n : {"BeepOnFinishCheck", "PanelFontCheck", "RefreshRemotePanelCheck"})
+    connect(c<QAbstractButton>(n), &QAbstractButton::toggled, this, &PreferencesDialog::updateControls, Qt::UniqueConnection);
+  connect(c<QComboBox>("DoubleClickActionCombo"), &QComboBox::currentIndexChanged, this, &PreferencesDialog::updateControls,
+          Qt::UniqueConnection);
+  updatePanelFontLabel();
   // Sieć: FTP aktywny
   (cfg.ExternalIpAddress.isEmpty() ? c<QRadioButton>("RetrieveExternalIpAddressButton")
                                    : c<QRadioButton>("CustomExternalIpAddressButton"))->setChecked(true);
@@ -365,6 +419,34 @@ void PreferencesDialog::loadConfiguration()
 
 void PreferencesDialog::saveConfiguration()
 {
+  {
+    Configuration & cfg = config();
+    cfg.ConfirmClosingSession = c<QCheckBox>("ConfirmClosingSessionCheck2")->isChecked();
+    cfg.ConfirmTransferring = c<QCheckBox>("ConfirmTransferringCheck")->isChecked();
+    cfg.ContinueOnError = c<QCheckBox>("ContinueOnErrorCheck")->isChecked();
+    cfg.ConfirmResume = c<QCheckBox>("ConfirmResumeCheck")->isChecked();
+    cfg.BeepOnFinish = c<QCheckBox>("BeepOnFinishCheck")->isChecked();
+    cfg.BeepOnFinishAfter = c<QSpinBox>("BeepOnFinishAfterEdit")->value();
+    cfg.FlashTaskbar = c<QCheckBox>("FlashTaskbarCheck")->isChecked();
+    cfg.DoubleClickAction = c<QComboBox>("DoubleClickActionCombo")->currentIndex();
+    cfg.CopyOnDoubleClickConfirmation = c<QCheckBox>("CopyOnDoubleClickConfirmationCheck")->isChecked();
+    const bool customFont = c<QCheckBox>("PanelFontCheck")->isChecked();
+    cfg.PanelFontName = customFont ? FPanelFont : QString();
+    cfg.PanelFontSize = customFont ? FPanelFontSize : 0;
+    cfg.SwappedPanels = c<QCheckBox>("SwappedPanelsCheck")->isChecked();
+    cfg.UseLocationProfiles = c<QCheckBox>("UseLocationProfilesCheck")->isChecked();
+    cfg.CompareByTime = c<QCheckBox>("CompareByTimeCheck")->isChecked();
+    cfg.CompareBySize = c<QCheckBox>("CompareBySizeCheck")->isChecked();
+    cfg.PathInCaption = c<QRadioButton>("PathInCaptionFullButton")->isChecked() ? 1
+                        : c<QRadioButton>("PathInCaptionNoneButton")->isChecked() ? 2 : 0;
+    cfg.KeepOpenWhenNoSession = c<QCheckBox>("KeepOpenWhenNoSessionCheck")->isChecked();
+    cfg.ShowLoginWhenNoSession = c<QCheckBox>("ShowLoginWhenNoSessionCheck")->isChecked();
+    cfg.SessionTabCaptionTruncation = c<QCheckBox>("SessionTabCaptionTruncationCheck")->isChecked();
+    cfg.SessionSilentDisconnect = c<QCheckBox>("SessionSilentDisconnectCheck")->isChecked();
+    cfg.RefreshRemotePanel = c<QCheckBox>("RefreshRemotePanelCheck")->isChecked();
+    cfg.RefreshRemotePanelInterval = c<QSpinBox>("RefreshRemotePanelIntervalEdit")->value();
+    cfg.PreserveLocalDirectory = c<QCheckBox>("PreserveLocalDirectoryCheck")->isChecked();
+  }
   config().ExternalIpAddress = c<QRadioButton>("CustomExternalIpAddressButton")->isChecked()
                                  ? c<QLineEdit>("CustomExternalIpAddressEdit")->text().trimmed() : QString();
   const bool ports = c<QCheckBox>("LocalPortNumberCheck")->isChecked();
@@ -483,6 +565,11 @@ void PreferencesDialog::disableUnsupported()
 
 void PreferencesDialog::updateControls()
 {
+  c<QWidget>("BeepOnFinishAfterEdit")->setEnabled(c<QCheckBox>("BeepOnFinishCheck")->isChecked());
+  c<QWidget>("CopyOnDoubleClickConfirmationCheck")->setEnabled(c<QComboBox>("DoubleClickActionCombo")->currentIndex() == 1);
+  c<QWidget>("PanelFontButton")->setEnabled(c<QCheckBox>("PanelFontCheck")->isChecked());
+  updatePanelFontLabel();
+  c<QWidget>("RefreshRemotePanelIntervalEdit")->setEnabled(c<QCheckBox>("RefreshRemotePanelCheck")->isChecked());
   c<QWidget>("CustomExternalIpAddressEdit")->setEnabled(c<QRadioButton>("CustomExternalIpAddressButton")->isChecked());
   for (const char * n : {"LocalPortNumberMinEdit", "LocalPortNumberMaxEdit", "LocalPortNumberRangeLabel"})
     c<QWidget>(n)->setEnabled(c<QCheckBox>("LocalPortNumberCheck")->isChecked());
@@ -672,4 +759,13 @@ void PreferencesDialog::addEditEditor(bool add)
     FEditorList.insert(index, e);   // przed zaznaczonym (FEditorList->Insert)
   updateEditorList(at);
   updateControls();
+}
+
+void PreferencesDialog::updatePanelFontLabel()
+{
+  auto * label = c<QLabel>("PanelFontLabel");
+  const bool custom = c<QCheckBox>("PanelFontCheck")->isChecked() && !FPanelFont.isEmpty();
+  QFont f = custom ? QFont(FPanelFont, FPanelFontSize) : QApplication::font();
+  label->setFont(f);
+  label->setText(QString("%1, %2 pt").arg(f.family()).arg(f.pointSize()));
 }
