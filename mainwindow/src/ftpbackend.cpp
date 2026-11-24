@@ -4,13 +4,13 @@
 // lub dnia, jak w WinSCP). Polecenia (MKD, DELE, RNFR/RNTO, SITE CHMOD, MFMT) przez CURLOPT_QUOTE.
 #include "backend.h"
 #include "filesystem.h"
+#include "tlscert.h"
 
 #ifndef HAVE_LIBCURL
 std::unique_ptr<RemoteBackend> createFtpBackend() { return nullptr; }
 #else
 
 #include <QCoreApplication>
-#include <QCryptographicHash>
 #include <QDateTime>
 #include <QFile>
 #include <QHash>
@@ -75,16 +75,15 @@ public:
     CURLcode rc = connectProbe();
     if (FTls && (rc == CURLE_PEER_FAILED_VERIFICATION || rc == CURLE_SSL_CACERT_BADFILE))
     {
-      // Certyfikat niezaufany (np. samopodpisany): pokaż odcisk SHA-256 i zapytaj (jak WinSCP)
-      const QString fp = certificateFingerprint();
-      const int answer = cb.HostKey(QString("%1:%2").arg(d.HostName).arg(d.PortNumber), tr("TLS certificate"),
-                                    fp, false);
-      if (answer == 0)
+      // Certyfikat niezaufany (np. samopodpisany): z pamięci (FtpsCertificates) albo okno z danymi
+      const TlsCertificate c = certificate();
+      if (!TlsCert::confirm(TlsCert::FtpsStorage, QString("%1:%2").arg(d.HostName).arg(d.PortNumber), c, cb))
       {
         error = tr("Host key wasn't verified!");
         return false;
       }
       FInsecure = true;
+      FPinned = c.PinnedKey;
       rc = connectProbe();
     }
     if (rc != CURLE_OK)
@@ -330,6 +329,8 @@ private:
       curl_easy_setopt(FCurl, CURLOPT_USE_SSL, long(CURLUSESSL_ALL));
       curl_easy_setopt(FCurl, CURLOPT_SSL_VERIFYPEER, FInsecure ? 0L : 1L);
       curl_easy_setopt(FCurl, CURLOPT_SSL_VERIFYHOST, FInsecure ? 0L : 2L);
+      if (!FPinned.isEmpty())
+        curl_easy_setopt(FCurl, CURLOPT_PINNEDPUBLICKEY, FPinned.constData());
     }
     // Odpowiedzi serwera (do komunikatów błędów jak w WinSCP)
     FResponses.clear();
@@ -411,30 +412,18 @@ private:
     }
   }
 
-  // Odcisk SHA-256 certyfikatu serwera (połączenie próbne bez weryfikacji, CURLOPT_CERTINFO)
-  QString certificateFingerprint()
+  // Certyfikat serwera (połączenie próbne bez weryfikacji, CURLOPT_CERTINFO)
+  TlsCertificate certificate()
   {
+    long verifyResult = 0;
+    curl_easy_getinfo(FCurl, CURLINFO_SSL_VERIFYRESULT, &verifyResult);   // z nieudanej próby
     prepare(FBase + "/");
     curl_easy_setopt(FCurl, CURLOPT_SSL_VERIFYPEER, 0L);
     curl_easy_setopt(FCurl, CURLOPT_SSL_VERIFYHOST, 0L);
     curl_easy_setopt(FCurl, CURLOPT_CERTINFO, 1L);
     curl_easy_setopt(FCurl, CURLOPT_NOBODY, 1L);
     curl_easy_perform(FCurl);
-    curl_certinfo * info = nullptr;
-    if (curl_easy_getinfo(FCurl, CURLINFO_CERTINFO, &info) != CURLE_OK || !info || info->num_of_certs < 1)
-      return tr("Unknown error.");
-    for (curl_slist * s = info->certinfo[0]; s; s = s->next)
-    {
-      const QByteArray line(s->data);
-      if (line.startsWith("Cert:"))
-      {
-        QByteArray pem = line.mid(5);
-        pem.replace("-----BEGIN CERTIFICATE-----", "").replace("-----END CERTIFICATE-----", "");
-        const QByteArray der = QByteArray::fromBase64(pem.simplified().replace(" ", ""));
-        return QCryptographicHash::hash(der, QCryptographicHash::Sha256).toHex(':').toUpper();
-      }
-    }
-    return tr("Unknown error.");
+    return TlsCert::fromCurl(FCurl, verifyResult, FData.HostName);
   }
 
   // MDTM daje czas z dokładnością do sekundy (LIST tylko do minuty)
@@ -616,7 +605,7 @@ private:
   SessionData FData;
   QString FBase, FHome, FError, FLastResponse;
   QStringList FResponses;
-  QByteArray FUrl, FUser, FPass, FCustom;
+  QByteArray FUrl, FUser, FPass, FCustom, FPinned;
   bool FTls = false, FImplicit = false, FInsecure = false, FConnected = false;
   int FMlsd = -1;   // -1 nieznane, 0 brak, 1 obsługiwane
   int FLastCode = 0;

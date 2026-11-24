@@ -3,7 +3,6 @@
 
 #ifdef HAVE_LIBCURL
 #include <QCoreApplication>
-#include <QCryptographicHash>
 #include <QFile>
 #include <QHash>
 #include <cstdio>
@@ -107,6 +106,8 @@ HttpSession::Response HttpSession::perform(const Request & r)
   curl_easy_setopt(FCurl, CURLOPT_CONNECTTIMEOUT, 15L);
   curl_easy_setopt(FCurl, CURLOPT_SSL_VERIFYPEER, FInsecure ? 0L : 1L);
   curl_easy_setopt(FCurl, CURLOPT_SSL_VERIFYHOST, FInsecure ? 0L : 2L);
+  if (!FPinned.isEmpty())
+    curl_easy_setopt(FCurl, CURLOPT_PINNEDPUBLICKEY, FPinned.constData());
   if (!FSigV4.isEmpty())
   {
     curl_easy_setopt(FCurl, CURLOPT_AWS_SIGV4, FSigV4.constData());
@@ -151,6 +152,7 @@ HttpSession::Response HttpSession::perform(const Request & r)
   resp.Code = curl_easy_perform(FCurl);
   curl_slist_free_all(headers);
   curl_easy_getinfo(FCurl, CURLINFO_RESPONSE_CODE, &resp.Status);
+  curl_easy_getinfo(FCurl, CURLINFO_SSL_VERIFYRESULT, &FVerifyResult);
   // Po pierwszej negocjacji: jeśli serwer zna tylko Basic, wysyłaj go od razu (bez 401 przy każdym
   // żądaniu – tak robi neon w WinSCP)
   if (FAuth == long(CURLAUTH_ANY) && !FUser.isEmpty() && resp.Code == CURLE_OK && resp.Status != 401)
@@ -168,8 +170,9 @@ HttpSession::Response HttpSession::perform(const Request & r)
   return resp;
 }
 
-QString HttpSession::certificateFingerprint(const QString & url)
+TlsCertificate HttpSession::certificate(const QString & url, const QString & host)
 {
+  const long verifyResult = FVerifyResult;   // z nieudanej próby z weryfikacją
   curl_easy_reset(FCurl);
   const QByteArray u = url.toUtf8();
   curl_easy_setopt(FCurl, CURLOPT_URL, u.constData());
@@ -178,20 +181,7 @@ QString HttpSession::certificateFingerprint(const QString & url)
   curl_easy_setopt(FCurl, CURLOPT_CERTINFO, 1L);
   curl_easy_setopt(FCurl, CURLOPT_NOBODY, 1L);
   curl_easy_perform(FCurl);
-  curl_certinfo * info = nullptr;
-  if (curl_easy_getinfo(FCurl, CURLINFO_CERTINFO, &info) == CURLE_OK && info && info->num_of_certs > 0)
-    for (curl_slist * s = info->certinfo[0]; s; s = s->next)
-    {
-      const QByteArray line(s->data);
-      if (line.startsWith("Cert:"))
-      {
-        QByteArray pem = line.mid(5);
-        pem.replace("-----BEGIN CERTIFICATE-----", "").replace("-----END CERTIFICATE-----", "");
-        const QByteArray der = QByteArray::fromBase64(pem.simplified().replace(" ", ""));
-        return QCryptographicHash::hash(der, QCryptographicHash::Sha256).toHex(':').toUpper();
-      }
-    }
-  return QCoreApplication::translate("RemoteWorker", "Unknown error.");
+  return TlsCert::fromCurl(FCurl, verifyResult, host);
 }
 
 QString httpErrorText(const HttpSession::Response & r)

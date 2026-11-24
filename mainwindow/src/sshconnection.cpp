@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "sshconnection.h"
+#include "ppkkey.h"
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QRegularExpression>
 #include <QRandomGenerator>
@@ -128,7 +130,52 @@ bool SshConnection::authPublicKeyFile(const QString & file, QString & error)
 {
   const QByteArray path = QDir::cleanPath(file.startsWith("~/") ? QDir::homePath() + file.mid(1) : file).toLocal8Bit();
   ssh_key key = nullptr;
-  int rc = ssh_pki_import_privkey_file(path.constData(), nullptr, nullptr, nullptr, &key);
+  int rc = SSH_ERROR;
+  QFile f(QString::fromLocal8Bit(path));
+  QByteArray contents;
+  if (f.open(QIODevice::ReadOnly))
+    contents = f.read(1024 * 1024);
+  if (Ppk::isPpk(contents))
+  {
+    // Klucz PuTTY (domyślny format WinSCP) – konwersja w pamięci do formatu OpenSSH
+    Ppk::Info info;
+    QString pass, pemError;
+    if (!Ppk::readInfo(contents, info, pemError))
+    {
+      error = pemError.arg(file);
+      return false;
+    }
+    QByteArray pem;
+    for (int attempt = 0;; ++attempt)
+    {
+      if (info.Encrypted)
+      {
+        pass = FCb.Ask(tr("Key passphrase"), tr("Passphrase for key '%1':").arg(info.Comment), false);
+        if (pass.isNull())
+        {
+          error = tr("Authentication canceled.");
+          return false;
+        }
+      }
+      if (Ppk::toOpenSsh(contents, pass, pem, pemError))
+        break;
+      if (!info.Encrypted || attempt >= 2 || pemError != tr("Wrong passphrase."))
+      {
+        error = pemError.arg(file);
+        return false;
+      }
+      FCb.Progress(pemError);
+    }
+    rc = ssh_pki_import_privkey_base64(pem.constData(), nullptr, nullptr, nullptr, &key);
+    pem.fill('\0');
+    if (rc != SSH_OK)
+    {
+      error = tr("Unable to load private key file \"%1\".").arg(file) + "\n" + info.Algorithm;
+      return false;
+    }
+  }
+  else
+    rc = ssh_pki_import_privkey_file(path.constData(), nullptr, nullptr, nullptr, &key);
   if (rc != SSH_OK)
   {
     // Może klucz jest zaszyfrowany – zapytaj o hasło klucza (jak PuTTY/WinSCP)

@@ -94,16 +94,21 @@ int main(int argc, char ** argv)
   // Certyfikat samopodpisany (FTPS) / nieznany klucz hosta: w teście "Connect Once" (bez zapisu)
   QTimer hostKeyResponder;
   QObject::connect(&hostKeyResponder, &QTimer::timeout, [] {
+    // Certyfikat TLS: domyślnie "No" (bez zapamiętania); CERT_BUTTON=Yes zapisuje go w WinSCP.ini
+    static const QString certButton = qEnvironmentVariable("CERT_BUTTON", "No");
     for (QWidget * w : QApplication::topLevelWidgets())
       if (w->isVisible() && w->inherits("QMessageBox"))
+      {
+        QWidget * label = w->findChild<QWidget *>("qt_msgbox_label");
+        const bool cert = label && label->property("text").toString().contains("certificate is not known");
         for (QObject * b : w->findChildren<QObject *>())
-          if (b->inherits("QPushButton") && b->property("text").toString().remove('&') == "Connect Once")
+          if (b->inherits("QPushButton") &&
+              b->property("text").toString().remove('&') == (cert ? certButton : QString("Connect Once")))
           {
-            static int count = 0;
-            if (count++ == 0)
-              std::printf("  (certyfikat/klucz hosta zaakceptowany jednorazowo)\n");
+            std::printf("  (%s: %s)\n", cert ? "certyfikat TLS" : "klucz hosta", qPrintable(cert ? certButton : "Connect Once"));
             QMetaObject::invokeMethod(b, "click");
           }
+      }
   });
   hostKeyResponder.start(200);
   // Inne okna (np. błąd z Retry/Skip/Abort) – wypisz treść, żeby zawieszony test było widać
@@ -152,6 +157,7 @@ int main(int argc, char ** argv)
     std::printf("download 100 MB: %.1f MB/s %s\n", mbps, qPrintable(error));
     QProcess::execute("ssh", {"-i", s.PublicKeyFile, "-o", "BatchMode=yes", sshHost,
                               QString("mkdir -p '%1'").arg(srv(remoteUpload))});
+    settle();
     runItem(q, true, {tmp.path() + "/100_MB.bin"}, remoteUpload, &error, -1, &mbps);
     std::printf("upload 100 MB: %.1f MB/s %s\n", mbps, qPrintable(error));
     QProcess::execute("ssh", {"-i", s.PublicKeyFile, "-o", "BatchMode=yes", sshHost,

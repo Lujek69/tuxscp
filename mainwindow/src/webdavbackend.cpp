@@ -63,14 +63,14 @@ public:
     HttpSession::Response r = propfind(FHome, 0);
     if (FTls && HttpSession::isCertificateError(r.Code))
     {
-      const QString fp = FHttp.certificateFingerprint(FBase + "/");
-      const int answer = cb.HostKey(QString("%1:%2").arg(d.HostName).arg(d.PortNumber), tr("TLS certificate"), fp, false);
-      if (answer == 0)
+      // Certyfikat niezaufany: z pamięci (HttpsCertificates) albo okno z jego danymi, jak w WinSCP
+      const TlsCertificate c = FHttp.certificate(FBase + "/", d.HostName);
+      if (!TlsCert::confirm(TlsCert::HttpsStorage, QString("%1:%2").arg(d.HostName).arg(d.PortNumber), c, cb))
       {
         error = tr("Host key wasn't verified!");
         return false;
       }
-      FHttp.setInsecure(true);
+      FHttp.trustCertificate(c.PinnedKey);
       r = propfind(FHome, 0);
     }
     if (r.Code != CURLE_OK || r.Status != 207)

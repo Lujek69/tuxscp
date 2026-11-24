@@ -46,6 +46,8 @@ public:
     // 0 = anuluj, 1 = połącz raz, 2 = akceptuj na stałe (klucz hosta SSH albo certyfikat TLS)
     std::function<int(const QString & host, const QString & keyType, const QString & fingerprint, bool changed)> HostKey;
     std::function<QString(const QString & title, const QString & prompt, bool echo)> Ask;   // pusty = anuluj
+    // Certyfikat TLS spoza pamięci: 0 = anuluj, 1 = tylko teraz, 2 = zapamiętaj (VERIFY_CERT_PROMPT3)
+    std::function<int(const QString & siteKey, const QString & details, const QString & fingerprints)> Certificate;
   };
   using Progress = std::function<bool(qint64 delta)>;   // false = przerwij
   enum IoResult { IoOk, IoFailed, IoCanceled };

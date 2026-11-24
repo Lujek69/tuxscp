@@ -4,6 +4,7 @@
 #pragma once
 
 #include "backend.h"
+#include "tlscert.h"
 
 #include <QByteArray>
 #include <QHash>
@@ -45,9 +46,10 @@ public:
 
   void setCredentials(const QString & user, const QString & password) { FUser = user.toUtf8(); FPass = password.toUtf8(); }
   void setAwsSigV4(const QString & spec) { FSigV4 = spec.toUtf8(); }   // np. "aws:amz:us-east-1:s3"
-  void setInsecure(bool on) { FInsecure = on; }
+  // Po akceptacji certyfikatu: bez weryfikacji łańcucha, ale tylko z tym kluczem publicznym serwera
+  void trustCertificate(const QByteArray & pinnedKey) { FInsecure = true; FPinned = pinnedKey; }
   Response perform(const Request & r);
-  QString certificateFingerprint(const QString & url);   // SHA-256 certyfikatu (połączenie bez weryfikacji)
+  TlsCertificate certificate(const QString & url, const QString & host);   // połączenie bez weryfikacji
   static bool isCertificateError(CURLcode c)
   {
     return c == CURLE_PEER_FAILED_VERIFICATION || c == CURLE_SSL_CACERT_BADFILE;
@@ -57,6 +59,8 @@ private:
   CURL * FCurl;
   QByteArray FUser, FPass, FSigV4, FUrl, FMethod;
   bool FInsecure = false;
+  QByteArray FPinned;
+  long FVerifyResult = 0;   // CURLINFO_SSL_VERIFYRESULT ostatniego żądania
   long FAuth = long(CURLAUTH_ANY);
 };
 

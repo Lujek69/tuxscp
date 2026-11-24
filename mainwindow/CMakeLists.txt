@@ -8,6 +8,7 @@ set(CMAKE_AUTOMOC ON)
 find_package(Qt6 REQUIRED COMPONENTS Widgets)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(LIBSSH REQUIRED IMPORTED_TARGET libssh>=0.10)
+pkg_check_modules(OPENSSL REQUIRED IMPORTED_TARGET openssl>=3.2)   # klucze .ppk (AES, Argon2)
 # FTP/FTPS przez libcurl (pakiet libcurl-devel); bez niego FTP jest niedostępne
 pkg_check_modules(LIBCURL IMPORTED_TARGET libcurl)
 
@@ -56,8 +57,9 @@ qt_add_executable(linuxscp
   src/filesystem.cpp src/filesystem.h
   src/remotefilesystem.cpp src/remotefilesystem.h src/backend.h
   src/sshconnection.cpp src/sshconnection.h
+  src/ppkkey.cpp src/ppkkey.h
   src/sftpbackend.cpp src/scpbackend.cpp src/ftpbackend.cpp
-  src/httpsession.cpp src/httpsession.h src/webdavbackend.cpp src/s3backend.cpp
+  src/httpsession.cpp src/httpsession.h src/tlscert.cpp src/tlscert.h src/webdavbackend.cpp src/s3backend.cpp
   src/sessiondata.cpp src/sessiondata.h
   src/logindialog.cpp src/logindialog.h
   src/transferqueue.cpp src/transferqueue.h
@@ -79,7 +81,7 @@ qt_add_resources(linuxscp ui_data
   PREFIX "/"
   BASE res
   FILES res/mainwindow.json ${DFM_FORM_JSON} res/i18n/pl.json)
-target_link_libraries(linuxscp PRIVATE Qt6::Widgets PkgConfig::LIBSSH)
+target_link_libraries(linuxscp PRIVATE Qt6::Widgets PkgConfig::LIBSSH PkgConfig::OPENSSL)
 if(LIBCURL_FOUND)
   target_link_libraries(linuxscp PRIVATE PkgConfig::LIBCURL)
   target_compile_definitions(linuxscp PRIVATE HAVE_LIBCURL)
@@ -88,10 +90,10 @@ endif()
 # Test integracyjny przesyłania (wymaga serwera testowego, zob. testenv/vm-setup.sh)
 qt_add_executable(transfer_test
   tests/transfer_test.cpp
-  src/transferqueue.cpp src/remotefilesystem.cpp src/sshconnection.cpp src/sftpbackend.cpp src/scpbackend.cpp src/ftpbackend.cpp src/httpsession.cpp src/webdavbackend.cpp src/s3backend.cpp src/filesystem.cpp src/dirmodel.cpp src/sessiondata.cpp
+  src/transferqueue.cpp src/remotefilesystem.cpp src/sshconnection.cpp src/ppkkey.cpp src/sftpbackend.cpp src/scpbackend.cpp src/ftpbackend.cpp src/httpsession.cpp src/tlscert.cpp src/webdavbackend.cpp src/s3backend.cpp src/filesystem.cpp src/dirmodel.cpp src/sessiondata.cpp
   src/config.cpp src/translator.cpp src/sync.cpp)
 target_include_directories(transfer_test PRIVATE src)
-target_link_libraries(transfer_test PRIVATE Qt6::Widgets PkgConfig::LIBSSH)
+target_link_libraries(transfer_test PRIVATE Qt6::Widgets PkgConfig::LIBSSH PkgConfig::OPENSSL)
 if(LIBCURL_FOUND)
   target_link_libraries(transfer_test PRIVATE PkgConfig::LIBCURL)
   target_compile_definitions(transfer_test PRIVATE HAVE_LIBCURL)
@@ -101,3 +103,8 @@ endif()
 qt_add_executable(config_test tests/config_test.cpp src/config.cpp src/sessiondata.cpp)
 target_include_directories(config_test PRIVATE src)
 target_link_libraries(config_test PRIVATE Qt6::Core)
+
+# Klucze PuTTY (.ppk) – logowanie na serwer testowy (klucze z puttygen, zob. README)
+qt_add_executable(ppk_test tests/ppk_test.cpp src/ppkkey.cpp src/sshconnection.cpp src/sessiondata.cpp src/config.cpp)
+target_include_directories(ppk_test PRIVATE src)
+target_link_libraries(ppk_test PRIVATE Qt6::Core PkgConfig::LIBSSH PkgConfig::OPENSSL)

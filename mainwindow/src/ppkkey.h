@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Klucze prywatne PuTTY (.ppk, wersje 2 i 3, także zaszyfrowane) – format domyślny w WinSCP.
+// libssh ich nie zna, więc klucz jest odczytywany i zamieniany w pamięci na format OpenSSH
+// ("openssh-key-v1"), z którego libssh już korzysta.
+#pragma once
+
+#include <QByteArray>
+#include <QString>
+#include <functional>
+
+namespace Ppk
+{
+  bool isPpk(const QByteArray & fileContents);
+
+  struct Info
+  {
+    int Version = 0;
+    QString Algorithm;   // np. "ssh-ed25519"
+    QString Comment;
+    bool Encrypted = false;
+  };
+  bool readInfo(const QByteArray & fileContents, Info & info, QString & error);
+
+  // Zwraca klucz w PEM "-----BEGIN OPENSSH PRIVATE KEY-----" (bez szyfrowania). Przy złym haśle
+  // (niezgodny MAC) – false i error = "Wrong passphrase.".
+  bool toOpenSsh(const QByteArray & fileContents, const QString & passphrase, QByteArray & pem, QString & error);
+}

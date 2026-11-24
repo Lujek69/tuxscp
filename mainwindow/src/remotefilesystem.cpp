@@ -14,6 +14,8 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QInputDialog>
+#include <QClipboard>
+#include <QGuiApplication>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QThread>
@@ -128,6 +130,12 @@ void RemoteWorker::open(const SessionData & d)
     int answer = 0;
     QMetaObject::invokeMethod(FUi, "askHostKey", Qt::BlockingQueuedConnection, qReturnArg(answer), host, type, fp,
                               changed);
+    return answer;
+  };
+  cb.Certificate = [this](const QString & siteKey, const QString & details, const QString & fingerprints) {
+    int answer = 0;
+    QMetaObject::invokeMethod(FUi, "askCertificate", Qt::BlockingQueuedConnection, qReturnArg(answer), siteKey,
+                              details, fingerprints);
     return answer;
   };
   cb.Ask = [this](const QString & title, const QString & prompt, bool echo) {
@@ -1002,6 +1010,41 @@ int RemoteFileSystem::askHostKey(const QString & host, const QString & keyType, 
   box.exec();
   if (box.clickedButton() == accept) return 2;
   if (box.clickedButton() == once) return 1;
+  return 0;
+}
+
+// TTerminal::ConfirmCertificate: VERIFY_CERT_PROMPT3, Tak = zapamiętaj, Nie = połącz bez zapamiętania,
+// "Kopiuj klucz" kopiuje odciski do schowka i nie zamyka okna
+int RemoteFileSystem::askCertificate(const QString &, const QString & details, const QString & fingerprints)
+{
+  const QString prompt =
+    tr("The server's certificate is not known. You have no guarantee that the server is the computer you think "
+       "it is.\n\nServer's certificate details follow:\n\n%1\n\nIf you trust this certificate, press Yes. To connect "
+       "without storing certificate, press No. To abandon the connection press Cancel.\n\nContinue connecting and "
+       "store the certificate?").arg(details);
+  // Pierwszy akapit pogrubiony (w WinSCP oznaczony "**", słownik ma tekst bez znaczników)
+  const QString bold = prompt.section("\n\n", 0, 0), rest = prompt.section("\n\n", 1);
+  QMessageBox box(FDialogParent);
+  box.setWindowTitle(tr("Warning"));
+  box.setIcon(QMessageBox::Warning);
+  box.setText("<b>" + bold.toHtmlEscaped() + "</b>");
+  box.setInformativeText(rest);
+  QPushButton * yes = box.addButton(QMessageBox::Yes);
+  QPushButton * no = box.addButton(QMessageBox::No);
+  QPushButton * cancel = box.addButton(QMessageBox::Cancel);
+  QPushButton * copy = box.addButton(tr("&Copy Key"), QMessageBox::ActionRole);
+  box.setDefaultButton(yes);
+  box.setEscapeButton(cancel);
+  for (;;)
+  {
+    box.exec();
+    if (box.clickedButton() != copy)
+      break;
+    QGuiApplication::clipboard()->setText(QString("SHA-256: %1\nSHA-1: %2").arg(fingerprints.section('\n', 0, 0),
+                                                                                  fingerprints.section('\n', 1, 1)));
+  }
+  if (box.clickedButton() == yes) return 2;
+  if (box.clickedButton() == no) return 1;
   return 0;
 }
 
