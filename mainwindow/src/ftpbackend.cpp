@@ -5,6 +5,7 @@
 #include "backend.h"
 #include "filesystem.h"
 #include "tlscert.h"
+#include "httpsession.h"
 
 #ifndef HAVE_LIBCURL
 std::unique_ptr<RemoteBackend> createFtpBackend() { return nullptr; }
@@ -48,6 +49,10 @@ public:
   bool open(const SessionData & d, const Callbacks & cb, QString & error) override
   {
     FData = d;
+    // FtpUseMlsd: asOn (0) – zawsze MLSD, asOff (1) – nigdy, asAuto (2) – wykryj
+    const int mlsd = d.optionInt("FtpUseMlsd", 2);
+    FMlsd = mlsd == 0 ? 1 : mlsd == 1 ? 0 : -1;
+    FListAll = d.optionInt("FtpListAll", 2);   // "LIST -a": asOff – nigdy, inaczej najpierw z -a
     // Ftps: 0 = brak, 1 = niejawne (ftps://, port 990), 2/3 = jawne (AUTH TLS)
     FImplicit = d.Ftps == 1;
     FTls = d.Ftps != 0;
@@ -132,7 +137,7 @@ public:
     {
       data.clear();
       // "LIST -a" pokazuje ukryte pliki (jak opcja "Use -a with LIST" w WinSCP); jeśli serwer jej nie zna – LIST
-      ok = perform(url(dir, true), "LIST -a", &data) || perform(url(dir, true), "LIST", &data);
+      ok = (FListAll != 1 && perform(url(dir, true), "LIST -a", &data)) || perform(url(dir, true), "LIST", &data);
       if (!ok)
         return false;
       parseList(data, out);
@@ -321,7 +326,11 @@ private:
                                                                         : FData.Password.toUtf8();
     curl_easy_setopt(FCurl, CURLOPT_USERNAME, FUser.constData());
     curl_easy_setopt(FCurl, CURLOPT_PASSWORD, FPass.constData());
-    curl_easy_setopt(FCurl, CURLOPT_CONNECTTIMEOUT, 15L);
+    curlApplySession(FCurl, FData, FTls, true);
+    if (!FData.optionBool("FtpPasvMode", true))
+      curl_easy_setopt(FCurl, CURLOPT_FTPPORT, "-");   // tryb aktywny (PORT/EPRT)
+    if (const QString account = FData.option("FtpAccount"); !account.isEmpty())
+      curl_easy_setopt(FCurl, CURLOPT_FTP_ACCOUNT, account.toUtf8().constData());
     curl_easy_setopt(FCurl, CURLOPT_FTP_FILEMETHOD, long(CURLFTPMETHOD_SINGLECWD));
     curl_easy_setopt(FCurl, CURLOPT_TRANSFERTEXT, 0L);   // tryb binarny (TransferMode = tmBinary)
     if (FTls)
@@ -608,6 +617,7 @@ private:
   QByteArray FUrl, FUser, FPass, FCustom, FPinned;
   bool FTls = false, FImplicit = false, FInsecure = false, FConnected = false;
   int FMlsd = -1;   // -1 nieznane, 0 brak, 1 obsługiwane
+  int FListAll = 2;
   int FLastCode = 0;
   QHash<QString, QVector<RemoteEntry>> FCache;   // listingi katalogów w bieżącej operacji
 };

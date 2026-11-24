@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "mainwindow.h"
+#include "siteadvanced.h"
+#include <QTabWidget>
+#include <QTreeWidget>
 #include "uidef.h"
 #include "winlook.h"
 #include "config.h"
@@ -28,8 +31,9 @@ int main(int argc, char ** argv)
   QCommandLineOption noLogin("no-login", "Nie pokazuj okna logowania przy starcie.");
   QCommandLineOption login("login", "Pokaż okno logowania także w trybie --screenshot.");
   QCommandLineOption prefs("preferences", "Otwórz okno Preferences (opcjonalnie na stronie).", "sheet");
+  QCommandLineOption siteAdv("site-advanced", "Otwórz okno Advanced Site Settings dla adresu sesji (np. sftp://h) na stronie.", "url:sheet");
   QCommandLineOption copy("copy", "Po połączeniu zaznacz ten plik w panelu zdalnym i otwórz okno Download.", "name");
-  cli.addOptions({shot, queue, menu, size, noLogin, login, copy, prefs});
+  cli.addOptions({shot, queue, menu, size, noLogin, login, copy, prefs, siteAdv});
   cli.addPositionalArgument("url", "Sesja do otwarcia, np. sftp://user@host/ścieżka.");
   cli.addPositionalArgument("-privatekey=<plik>", "Klucz prywatny (jak w linii poleceń WinSCP).");
   // WinSCP przyjmuje /privatekey=… – zamień na postać zrozumiałą dla parsera
@@ -71,6 +75,23 @@ int main(int argc, char ** argv)
   startSession.PublicKeyFile = privateKey;
   if (haveUrl)
     QTimer::singleShot(0, &w, [&] { w.openSession(startSession); });
+  else if (cli.isSet(siteAdv))
+    QTimer::singleShot(0, &w, [&] {
+      SessionData d;
+      const QString arg = cli.value(siteAdv);
+      SessionData::parseUrl(arg.section(' ', 0, 0), d);
+      SiteAdvancedDialog dlg(&w, d);
+      if (const QString sheet = arg.section(' ', 1); !sheet.isEmpty())
+        if (auto * page = dlg.findChild<QWidget *>(sheet))
+          if (auto * pages = dlg.findChild<QTabWidget *>("PageControl"))
+          {
+            pages->setCurrentWidget(page);
+            for (QTreeWidgetItemIterator it(dlg.findChild<QTreeWidget *>("NavigationTree")); *it; ++it)
+              if ((*it)->data(0, Qt::UserRole).value<QWidget *>() == page)
+                (*it)->treeWidget()->setCurrentItem(*it);
+          }
+      dlg.exec();
+    });
   else if (cli.isSet(prefs))
     QTimer::singleShot(0, &w, [&] { w.showPreferences(cli.value(prefs)); });
   else if (!cli.isSet(noLogin) && config().ShowLoginWhenNoSession && (!cli.isSet(shot) || cli.isSet(login)))

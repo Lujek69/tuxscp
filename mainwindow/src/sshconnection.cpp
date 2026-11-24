@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "sshconnection.h"
 #include "ppkkey.h"
+#include "netconnect.h"
 
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QRegularExpression>
 #include <QRandomGenerator>
 
@@ -50,12 +52,41 @@ bool SshConnection::open(const SessionData & d, const RemoteBackend::Callbacks &
   const QByteArray host = d.HostName.toUtf8();
   const QByteArray user = d.UserName.toUtf8();
   int port = d.PortNumber;
-  long timeout = 15;
+  long timeout = d.optionInt("Timeout", 15);
   ssh_options_set(FSsh, SSH_OPTIONS_HOST, host.constData());
   ssh_options_set(FSsh, SSH_OPTIONS_PORT, &port);
   if (!user.isEmpty())
     ssh_options_set(FSsh, SSH_OPTIONS_USER, user.constData());
   ssh_options_set(FSsh, SSH_OPTIONS_TIMEOUT, &timeout);
+  applyAlgorithms(d);
+
+  // Połączenie TCP: bezpośrednio albo przez pośrednika (strona Proxy), z wybraną rodziną adresów
+  const ProxySettings proxy = ProxySettings::fromSession(d);
+  if (proxy.appliesTo(d.HostName) && proxy.Method == ProxySettings::Command)
+  {
+    const QByteArray command = proxy.expandCommand(d.HostName, d.PortNumber).toUtf8();
+    ssh_options_set(FSsh, SSH_OPTIONS_PROXYCOMMAND, command.constData());
+  }
+  else if (proxy.appliesTo(d.HostName) && proxy.Method == ProxySettings::Telnet)
+  {
+    error = tr("The server does not support the operation.") + "\n(Telnet proxy)";
+    close();
+    return false;
+  }
+  else
+  {
+    FCb.Progress(tr("Connecting to host..."));
+    QString netError;
+    const int fd = Net::connect(d.HostName, d.PortNumber, d.optionInt("AddressFamily", 0), int(timeout), proxy, netError);
+    if (fd < 0)
+    {
+      error = netError;
+      close();
+      return false;
+    }
+    socket_t s = fd;
+    ssh_options_set(FSsh, SSH_OPTIONS_FD, &s);   // libssh zamknie gniazdo przy rozłączeniu
+  }
 
   FCb.Progress(tr("Connecting to host..."));
   if (ssh_connect(FSsh) != SSH_OK)
@@ -194,8 +225,10 @@ bool SshConnection::authPublicKeyFile(const QString & file, QString & error)
   return rc == SSH_AUTH_SUCCESS;
 }
 
-bool SshConnection::authKeyboardInteractive()
+// password: zapisane hasło jako odpowiedź na pierwsze ukryte pytanie (AuthKIPassword)
+bool SshConnection::authKeyboardInteractive(const QString & password)
 {
+  bool passwordUsed = password.isEmpty();
   int rc = ssh_userauth_kbdint(FSsh, nullptr, nullptr);
   while (rc == SSH_AUTH_INFO)
   {
@@ -206,6 +239,12 @@ bool SshConnection::authKeyboardInteractive()
     {
       char echo = 0;
       const QString prompt = QString::fromUtf8(ssh_userauth_kbdint_getprompt(FSsh, i, &echo));
+      if (!passwordUsed && !echo && n == 1)
+      {
+        passwordUsed = true;
+        ssh_userauth_kbdint_setanswer(FSsh, i, password.toUtf8().constData());
+        continue;
+      }
       const QString answer = FCb.Ask(name.isEmpty() ? tr("Server prompt") : name,
                                      instr.isEmpty() ? prompt : instr + "\n\n" + prompt, echo);
       if (answer.isNull())
@@ -215,6 +254,53 @@ bool SshConnection::authKeyboardInteractive()
     rc = ssh_userauth_kbdint(FSsh, nullptr, nullptr);
   }
   return rc == SSH_AUTH_SUCCESS;
+}
+
+// Kolejność szyfrów i wymiany kluczy z WinSCP (strony SSH i Wymiana klucza) na nazwy algorytmów
+// libssh. Pozycje poniżej "WARN" zostają na końcu listy (WinSCP pyta wtedy o zgodę – tu bez pytania).
+// Algorytmy, których libssh nie zna (DES, Arcfour, RSA kex, …), są pomijane.
+void SshConnection::applyAlgorithms(const SessionData & d)
+{
+  static const QHash<QString, QStringList> ciphers = {
+    {"aes", {"aes256-ctr", "aes192-ctr", "aes128-ctr", "aes256-cbc", "aes192-cbc", "aes128-cbc"}},
+    {"chacha20", {"chacha20-poly1305@openssh.com"}},
+    {"aesgcm", {"aes256-gcm@openssh.com", "aes128-gcm@openssh.com"}},
+    {"3des", {"3des-cbc"}},
+    {"blowfish", {"blowfish-cbc"}},
+  };
+  static const QHash<QString, QStringList> kexes = {
+    {"ntru-curve25519", {"sntrup761x25519-sha512@openssh.com", "sntrup761x25519-sha512"}},
+    {"mlkem-curve25519", {"mlkem768x25519-sha256"}},
+    {"mlkem-nist", {"mlkem768nistp256-sha256", "mlkem1024nistp384-sha384"}},
+    {"ecdh", {"curve25519-sha256", "curve25519-sha256@libssh.org", "ecdh-sha2-nistp256", "ecdh-sha2-nistp384",
+              "ecdh-sha2-nistp521"}},
+    {"dh-gex-sha1", {"diffie-hellman-group-exchange-sha256", "diffie-hellman-group-exchange-sha1"}},
+    {"dh-group18-sha512", {"diffie-hellman-group18-sha512"}},
+    {"dh-group16-sha512", {"diffie-hellman-group16-sha512"}},
+    {"dh-group14-sha1", {"diffie-hellman-group14-sha256", "diffie-hellman-group14-sha1"}},
+    {"dh-group1-sha1", {"diffie-hellman-group1-sha1"}},
+  };
+  auto apply = [this](const QString & stored, const QHash<QString, QStringList> & map, const QList<ssh_options_e> & opts) {
+    if (stored.isEmpty())
+      return;   // domyślne WinSCP ≈ domyślne libssh
+    QStringList names;
+    for (const QString & n : stored.split(',', Qt::SkipEmptyParts))
+      names += map.value(n.trimmed());
+    // libssh odrzuca listę z nieznanym algorytmem – sprawdzamy pojedynczo
+    QStringList known;
+    ssh_session probe = ssh_new();
+    for (const QString & n : std::as_const(names))
+      if (ssh_options_set(probe, opts[0], n.toUtf8().constData()) == SSH_OK)
+        known << n;
+    ssh_free(probe);
+    const QByteArray list = known.join(',').toUtf8();
+    if (!list.isEmpty())
+      for (ssh_options_e o : opts)
+        ssh_options_set(FSsh, o, list.constData());
+  };
+  apply(d.option("Cipher"), ciphers, {SSH_OPTIONS_CIPHERS_C_S, SSH_OPTIONS_CIPHERS_S_C});
+  apply(d.option("KEX"), kexes, {SSH_OPTIONS_KEY_EXCHANGE});
+  ssh_options_set(FSsh, SSH_OPTIONS_COMPRESSION, d.optionBool("Compression", false) ? "yes" : "no");
 }
 
 bool SshConnection::authenticate(const SessionData & d, QString & error)
@@ -235,7 +321,16 @@ bool SshConnection::authenticate(const SessionData & d, QString & error)
 
   if (ssh_userauth_none(FSsh, nullptr) == SSH_AUTH_SUCCESS)
     return true;
-  const int methods = ssh_userauth_list(FSsh, nullptr);
+  if (d.optionBool("SshNoUserAuth", false))   // "Pomiń całkowicie uwierzytelnianie"
+  {
+    error = tr("Authentication failed.");
+    return false;
+  }
+  const bool tryAgent = d.optionBool("TryAgent", true);
+  const bool authKI = d.optionBool("AuthKI", true), authKIPassword = d.optionBool("AuthKIPassword", true);
+  int methods = ssh_userauth_list(FSsh, nullptr);
+  if (!authKI)
+    methods &= ~SSH_AUTH_METHOD_INTERACTIVE;
   if (methods & SSH_AUTH_METHOD_PUBLICKEY)
   {
     if (!d.PublicKeyFile.isEmpty())
@@ -245,7 +340,7 @@ bool SshConnection::authenticate(const SessionData & d, QString & error)
       if (!error.isEmpty())
         return false;
     }
-    if (ssh_userauth_publickey_auto(FSsh, nullptr, nullptr) == SSH_AUTH_SUCCESS)   // agent i ~/.ssh
+    if (tryAgent && ssh_userauth_publickey_auto(FSsh, nullptr, nullptr) == SSH_AUTH_SUCCESS)   // agent i ~/.ssh
       return true;
   }
   // Hasło: najpierw zapisane w sesji, potem pytanie (do 3 prób jak WinSCP)
@@ -266,7 +361,7 @@ bool SshConnection::authenticate(const SessionData & d, QString & error)
         FCb.Progress(tr("Access denied."));
         password.clear();
       }
-      else if (authKeyboardInteractive())
+      else if (authKeyboardInteractive(authKIPassword ? password : QString()))
         return true;
       else
         break;

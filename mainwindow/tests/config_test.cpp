@@ -61,6 +61,28 @@ int main(int argc, char ** argv)
           ini.contains("[Configuration\\Interface\\Editor]") && ini.contains("TabSize=4") &&
           ini.contains("[Sessions\\Folder/test@host%20%C4%85]"),
         "format pliku zgodny z WinSCP.ini");
+  // Ustawienia zaawansowane i klucze nieznane portowi przechodzą przez wczytanie i zapis bez zmian
+  {
+    QFile w(Configuration::iniPath());
+    if (w.open(QIODevice::Append))
+      w.write("\n[Sessions\\zaawansowana]\nHostName=h\nProxyMethod=2\nProxyHost=proxy.example\nCipher=chacha20,aes,aesgcm,3des,WARN,des,blowfish,arcfour\n"
+              "SftpServer=sudo%20/usr/lib/openssh/sftp-server\nNieznanyKlucz=abc\n");
+    w.close();
+    QList<SessionData> sites = SiteStore::load();
+    SessionData adv;
+    for (const SessionData & x : sites) if (x.Name == "zaawansowana") adv = x;
+    CHECK(adv.optionInt("ProxyMethod", 0) == 2 && adv.option("ProxyHost") == "proxy.example" &&
+            adv.option("SftpServer") == "sudo /usr/lib/openssh/sftp-server" && adv.optionInt("Timeout", 15) == 15,
+          "odczyt ustawień zaawansowanych (wartość domyślna dla brakującego klucza)");
+    adv.setOptionInt("Timeout", 15, 15);     // domyślna – nie zapisuje się
+    adv.setOptionInt("PingType", 2, 0);
+    SiteStore::saveSite(adv);
+    QFile r(Configuration::iniPath());
+    const QString text = r.open(QIODevice::ReadOnly) ? QString::fromUtf8(r.readAll()) : QString();
+    CHECK(text.contains("NieznanyKlucz=abc") && text.contains("PingType=2") && !text.contains("Timeout=") &&
+            text.contains("SftpServer=sudo%20/usr/lib/openssh/sftp-server"),
+          "zapis: nieznane klucze zachowane, wartości domyślne pominięte");
+  }
   std::printf("\n%s (%d błędów)\n", failures ? "NIEUDANE" : "WSZYSTKO OK", failures);
   return failures ? 1 : 0;
 }

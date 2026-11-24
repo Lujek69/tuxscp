@@ -75,6 +75,27 @@ QString SiteStore::decodeName(const QString & encoded)
   return QUrl::fromPercentEncoding(encoded.toUtf8());
 }
 
+QString SessionData::option(const QString & key, const QString & def) const
+{
+  const auto it = Options.constFind(key);
+  return it == Options.cend() ? def : SiteStore::decodeName(it.value());
+}
+
+int SessionData::optionInt(const QString & key, int def) const
+{
+  bool ok = false;
+  const int v = Options.value(key).toInt(&ok);
+  return ok ? v : def;
+}
+
+void SessionData::setOption(const QString & key, const QString & value, const QString & def)
+{
+  if (value == def)
+    Options.remove(key);
+  else
+    Options.insert(key, SiteStore::encodeName(value));
+}
+
 QString SiteStore::path()
 {
   return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/LinuxSCP/WinSCP.ini";
@@ -102,6 +123,7 @@ QList<SessionData> SiteStore::load()
       else if (key == "RemoteDirectory") d.RemoteDirectory = decodeName(value);
       else if (key == "LocalDirectory") d.LocalDirectory = decodeName(value);
       else if (key == "Note") d.Note = decodeName(value);
+      else d.Options.insert(key, value);
     }
     if (!ini.keys(section).isEmpty() && d.PortNumber == 22 && ini.value(section, "PortNumber").isEmpty())
       d.PortNumber = SessionData::defaultPort(d.Protocol);   // WinSCP nie zapisuje wartości domyślnych
@@ -135,6 +157,8 @@ bool SiteStore::save(const QList<SessionData> & sites)
       ini.setValue(sec, "LocalDirectory", encodeName(s.LocalDirectory));
     if (!s.Note.isEmpty())
       ini.setValue(sec, "Note", encodeName(s.Note));
+    for (auto it = s.Options.cbegin(); it != s.Options.cend(); ++it)
+      ini.setValue(sec, it.key(), it.value());
   }
   return ini.save(path());
 }

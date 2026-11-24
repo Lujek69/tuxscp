@@ -48,6 +48,7 @@ public:
   void setAwsSigV4(const QString & spec) { FSigV4 = spec.toUtf8(); }   // np. "aws:amz:us-east-1:s3"
   // Po akceptacji certyfikatu: bez weryfikacji łańcucha, ale tylko z tym kluczem publicznym serwera
   void trustCertificate(const QByteArray & pinnedKey) { FInsecure = true; FPinned = pinnedKey; }
+  void setSession(const SessionData & d) { FSession = d; FHasSession = true; }
   Response perform(const Request & r);
   TlsCertificate certificate(const QString & url, const QString & host);   // połączenie bez weryfikacji
   static bool isCertificateError(CURLcode c)
@@ -60,9 +61,16 @@ private:
   QByteArray FUser, FPass, FSigV4, FUrl, FMethod;
   bool FInsecure = false;
   QByteArray FPinned;
+  SessionData FSession;
+  bool FHasSession = false;
   long FVerifyResult = 0;   // CURLINFO_SSL_VERIFYRESULT ostatniego żądania
   long FAuth = long(CURLAUTH_ANY);
 };
+
+// Ustawienia strony wspólne dla FTP, WebDAV i S3 (TFTPFileSystem / TNeonFileSystem): limit czasu,
+// IPv4/IPv6, pośrednik, zakres wersji TLS, certyfikat klienta. curl kopiuje napisy, więc
+// wystarczy wywołać po każdym curl_easy_reset.
+void curlApplySession(CURL * curl, const SessionData & d, bool tls, bool addressFamily);
 
 // Komunikat błędu jak w WinSCP: kod i opis HTTP albo błąd sieci
 QString httpErrorText(const HttpSession::Response & r);

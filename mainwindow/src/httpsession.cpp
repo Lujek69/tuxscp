@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "httpsession.h"
+#include "netconnect.h"
 
 #ifdef HAVE_LIBCURL
 #include <QCoreApplication>
@@ -104,6 +105,8 @@ HttpSession::Response HttpSession::perform(const Request & r)
   FMethod = r.Method;
   curl_easy_setopt(FCurl, CURLOPT_URL, FUrl.constData());
   curl_easy_setopt(FCurl, CURLOPT_CONNECTTIMEOUT, 15L);
+  if (FHasSession)
+    curlApplySession(FCurl, FSession, FSession.Ftps != 0, false);
   curl_easy_setopt(FCurl, CURLOPT_SSL_VERIFYPEER, FInsecure ? 0L : 1L);
   curl_easy_setopt(FCurl, CURLOPT_SSL_VERIFYHOST, FInsecure ? 0L : 2L);
   if (!FPinned.isEmpty())
@@ -178,10 +181,54 @@ TlsCertificate HttpSession::certificate(const QString & url, const QString & hos
   curl_easy_setopt(FCurl, CURLOPT_URL, u.constData());
   curl_easy_setopt(FCurl, CURLOPT_SSL_VERIFYPEER, 0L);
   curl_easy_setopt(FCurl, CURLOPT_SSL_VERIFYHOST, 0L);
+  if (FHasSession)
+    curlApplySession(FCurl, FSession, true, false);
   curl_easy_setopt(FCurl, CURLOPT_CERTINFO, 1L);
   curl_easy_setopt(FCurl, CURLOPT_NOBODY, 1L);
   curl_easy_perform(FCurl);
   return TlsCert::fromCurl(FCurl, verifyResult, host);
+}
+
+void curlApplySession(CURL * curl, const SessionData & d, bool tls, bool addressFamily)
+{
+  curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, long(d.optionInt("Timeout", 15)));
+  if (addressFamily)   // w WinSCP tylko SSH i FTP
+  {
+    const int af = d.optionInt("AddressFamily", 0);
+    curl_easy_setopt(curl, CURLOPT_IPRESOLVE, af == 1 ? CURL_IPRESOLVE_V4 : af == 2 ? CURL_IPRESOLVE_V6 : CURL_IPRESOLVE_WHATEVER);
+  }
+  const ProxySettings proxy = ProxySettings::fromSession(d);
+  if (proxy.appliesTo(d.HostName))
+  {
+    const QByteArray url = proxy.curlUrl().toUtf8();
+    if (!url.isEmpty())
+    {
+      curl_easy_setopt(curl, CURLOPT_PROXY, url.constData());
+      curl_easy_setopt(curl, CURLOPT_HTTPPROXYTUNNEL, 1L);   // HTTP CONNECT także dla http:// i FTP
+    }
+  }
+  else
+    curl_easy_setopt(curl, CURLOPT_PROXY, "");   // bez pośrednika ze zmiennych środowiska
+  if (tls)
+  {
+    // Zakres wersji TLS (strona TLS/SSL): minimum i maksimum
+    auto version = [](int v) { return v <= 10 ? CURL_SSLVERSION_TLSv1_0 : v == 11 ? CURL_SSLVERSION_TLSv1_1
+                                                 : v == 12 ? CURL_SSLVERSION_TLSv1_2 : CURL_SSLVERSION_TLSv1_3; };
+    auto maxVersion = [](int v) { return v <= 10 ? CURL_SSLVERSION_MAX_TLSv1_0 : v == 11 ? CURL_SSLVERSION_MAX_TLSv1_1
+                                                    : v == 12 ? CURL_SSLVERSION_MAX_TLSv1_2 : CURL_SSLVERSION_MAX_TLSv1_3; };
+    curl_easy_setopt(curl, CURLOPT_SSLVERSION,
+                     long(version(d.optionInt("MinTlsVersion", 12)) | maxVersion(d.optionInt("MaxTlsVersion", 13))));
+    // Certyfikat klienta: PEM (certyfikat i klucz w jednym pliku) albo PKCS#12 (.pfx/.p12)
+    const QString cert = d.option("TlsCertificateFile");
+    if (!cert.isEmpty())
+    {
+      const bool p12 = cert.endsWith(".pfx", Qt::CaseInsensitive) || cert.endsWith(".p12", Qt::CaseInsensitive);
+      curl_easy_setopt(curl, CURLOPT_SSLCERT, cert.toUtf8().constData());
+      curl_easy_setopt(curl, CURLOPT_SSLCERTTYPE, p12 ? "P12" : "PEM");
+      if (!p12)
+        curl_easy_setopt(curl, CURLOPT_SSLKEY, cert.toUtf8().constData());
+    }
+  }
 }
 
 QString httpErrorText(const HttpSession::Response & r)

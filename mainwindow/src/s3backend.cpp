@@ -15,6 +15,7 @@ std::unique_ptr<RemoteBackend> createS3Backend() { return nullptr; }
 #include <QDateTime>
 #include <QFile>
 #include <QHash>
+#include <QRegularExpression>
 #include <QTimeZone>
 #include <QUrl>
 #include <QXmlStreamReader>
@@ -59,6 +60,7 @@ public:
       }
     }
     FHttp.setCredentials(FData.UserName, FData.Password);
+    FHttp.setSession(FData);
     cb.Progress(tr("Authenticating..."));
     HttpSession::Response r = send("GET", {}, {});   // ListBuckets
     if (FTls && HttpSession::isCertificateError(r.Code))
@@ -273,15 +275,34 @@ private:
     return r;
   }
 
-  // Adres w stylu ścieżki (host/kubełek/klucz) – działa z AWS i serwerami zgodnymi
+  // Styl adresu (strona S3, S3UrlStyle): wirtualny host (kubełek.host/klucz, domyślny w WinSCP)
+  // albo ścieżka (host/kubełek/klucz). Wirtualny host wymaga nazwy kubełka zgodnej z DNS i nazwy
+  // hosta (nie adresu IP) – inaczej ścieżka.
+  bool virtualHost(const QString & bucket) const
+  {
+    static const QRegularExpression dnsBucket("^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$");
+    static const QRegularExpression ip(R"(^[0-9.]+$|:)");
+    return FData.optionInt("S3UrlStyle", 0) == 0 && !ip.match(FData.HostName).hasMatch() &&
+           dnsBucket.match(bucket).hasMatch();
+  }
+
   QString url(const S3Path & p, const QList<QPair<QString, QString>> & query) const
   {
-    QString u = FBase + '/';
-    if (!p.Bucket.isEmpty())
+    QString u;
+    if (!p.Bucket.isEmpty() && virtualHost(p.Bucket))
     {
-      u += QString::fromLatin1(QUrl::toPercentEncoding(p.Bucket));
-      if (!p.Key.isEmpty())
-        u += '/' + QString::fromLatin1(QUrl::toPercentEncoding(p.Key, "/"));
+      u = QString("%1://%2.%3:%4/").arg(FTls ? "https" : "http", p.Bucket, FData.HostName).arg(FData.PortNumber);
+      u += QString::fromLatin1(QUrl::toPercentEncoding(p.Key, "/"));
+    }
+    else
+    {
+      u = FBase + '/';
+      if (!p.Bucket.isEmpty())
+      {
+        u += QString::fromLatin1(QUrl::toPercentEncoding(p.Bucket));
+        if (!p.Key.isEmpty())
+          u += '/' + QString::fromLatin1(QUrl::toPercentEncoding(p.Key, "/"));
+      }
     }
     QStringList parts;
     for (const auto & [k, v] : query)
@@ -296,13 +317,19 @@ private:
     HttpSession::Request q;
     q.Method = method;
     q.Url = url(p, query);
+    // Poświadczenia tymczasowe (STS) i kubełki "requester pays" (strona S3)
+    if (const QString token = FData.option("S3SessionToken").trimmed(); !token.isEmpty())
+      q.Headers << "x-amz-security-token: " + token.toUtf8();
+    if (FData.optionBool("S3RequesterPays", false))
+      q.Headers << "x-amz-request-payer: requester";
     return q;
   }
 
   // Podpis zależy od regionu kubełka; gdy serwer wskaże inny (x-amz-bucket-region), powtórz
   HttpSession::Response perform(HttpSession::Request & q, const QString & bucket)
   {
-    const QString region = FRegions.value(bucket, DefaultRegion);
+    const QString def = FData.option("S3DefaultRegion").trimmed();
+    const QString region = FRegions.value(bucket, def.isEmpty() ? QString::fromLatin1(DefaultRegion) : def);
     FHttp.setAwsSigV4(QString("aws:amz:%1:s3").arg(region));
     HttpSession::Response r = FHttp.perform(q);
     const QString hinted = QString::fromLatin1(r.header("x-amz-bucket-region"));
@@ -321,7 +348,7 @@ private:
                              const QList<QByteArray> & headers = {}, const QByteArray & body = QByteArray())
   {
     HttpSession::Request q = request(method, p, query);
-    q.Headers = headers;
+    q.Headers += headers;
     q.Body = body;
     return perform(q, p.Bucket);
   }

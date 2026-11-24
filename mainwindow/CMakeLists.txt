@@ -35,7 +35,7 @@ add_custom_command(
   COMMENT "Generowanie słownika tłumaczeń")
 
 # Okna budowane w całości z .dfm przez DfmForm (tools/gen_form.py)
-set(DFM_FORMS Preferences FullSynchronize SynchronizeChecklist Synchronize)
+set(DFM_FORMS Preferences FullSynchronize SynchronizeChecklist Synchronize SiteAdvanced)
 set(DFM_FORM_JSON)
 foreach(form ${DFM_FORMS})
   list(APPEND DFM_FORM_JSON res/forms/${form}.json)
@@ -57,11 +57,12 @@ qt_add_executable(linuxscp
   src/filesystem.cpp src/filesystem.h
   src/remotefilesystem.cpp src/remotefilesystem.h src/backend.h
   src/sshconnection.cpp src/sshconnection.h
-  src/ppkkey.cpp src/ppkkey.h
+  src/ppkkey.cpp src/ppkkey.h src/netconnect.cpp src/netconnect.h
   src/sftpbackend.cpp src/scpbackend.cpp src/ftpbackend.cpp
   src/httpsession.cpp src/httpsession.h src/tlscert.cpp src/tlscert.h src/webdavbackend.cpp src/s3backend.cpp
   src/sessiondata.cpp src/sessiondata.h
   src/logindialog.cpp src/logindialog.h
+  src/siteadvanced.cpp src/siteadvanced.h
   src/transferqueue.cpp src/transferqueue.h
   src/copydialog.cpp src/copydialog.h
   src/opdialogs.cpp src/opdialogs.h
@@ -90,7 +91,7 @@ endif()
 # Test integracyjny przesyłania (wymaga serwera testowego, zob. testenv/vm-setup.sh)
 qt_add_executable(transfer_test
   tests/transfer_test.cpp
-  src/transferqueue.cpp src/remotefilesystem.cpp src/sshconnection.cpp src/ppkkey.cpp src/sftpbackend.cpp src/scpbackend.cpp src/ftpbackend.cpp src/httpsession.cpp src/tlscert.cpp src/webdavbackend.cpp src/s3backend.cpp src/filesystem.cpp src/dirmodel.cpp src/sessiondata.cpp
+  src/transferqueue.cpp src/remotefilesystem.cpp src/sshconnection.cpp src/ppkkey.cpp src/netconnect.cpp src/sftpbackend.cpp src/scpbackend.cpp src/ftpbackend.cpp src/httpsession.cpp src/tlscert.cpp src/webdavbackend.cpp src/s3backend.cpp src/filesystem.cpp src/dirmodel.cpp src/sessiondata.cpp
   src/config.cpp src/translator.cpp src/sync.cpp)
 target_include_directories(transfer_test PRIVATE src)
 target_link_libraries(transfer_test PRIVATE Qt6::Widgets PkgConfig::LIBSSH PkgConfig::OPENSSL)
@@ -105,6 +106,6 @@ target_include_directories(config_test PRIVATE src)
 target_link_libraries(config_test PRIVATE Qt6::Core)
 
 # Klucze PuTTY (.ppk) – logowanie na serwer testowy (klucze z puttygen, zob. README)
-qt_add_executable(ppk_test tests/ppk_test.cpp src/ppkkey.cpp src/sshconnection.cpp src/sessiondata.cpp src/config.cpp)
+qt_add_executable(ppk_test tests/ppk_test.cpp src/ppkkey.cpp src/netconnect.cpp src/sshconnection.cpp src/sessiondata.cpp src/config.cpp)
 target_include_directories(ppk_test PRIVATE src)
 target_link_libraries(ppk_test PRIVATE Qt6::Core PkgConfig::LIBSSH PkgConfig::OPENSSL)

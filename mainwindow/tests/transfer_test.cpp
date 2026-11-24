@@ -135,6 +135,10 @@ int main(int argc, char ** argv)
   SessionData::parseUrl(QString::fromLocal8Bit(argv[1]), s);
   const QString data = QString::fromLocal8Bit(argv[2]);
   s.PublicKeyFile = QString::fromLocal8Bit(argv[3]);
+  // Ustawienia zaawansowane jak w WinSCP.ini: SESSION_OPTIONS="ProxyMethod=2;ProxyHost=127.0.0.1;…"
+  for (const QString & kv : qEnvironmentVariable("SESSION_OPTIONS").split(';', Qt::SkipEmptyParts))
+    s.setOption(kv.section('=', 0, 0), kv.section('=', 1), QString(QChar(0)));
+  s.ProxyPassword = qEnvironmentVariable("PROXY_PASSWORD");
   // S3: login to klucz dostępu, więc konto ssh do sprawdzania plików podaje SSH_USER
   const QString sshHost = qEnvironmentVariable("SSH_USER", s.UserName) + "@" + s.HostName;
   // WebDAV: katalog główny serwera to podkatalog w systemie plików VM (np. /home/test/dav)

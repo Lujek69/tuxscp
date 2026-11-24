@@ -3,6 +3,7 @@
 // z upstream/source/forms/Login.dfm (nazwy obiektów zachowane), a logika
 // widoczności z TLoginDialog::UpdateControls() w Login.cpp.
 #include "logindialog.h"
+#include "siteadvanced.h"
 #include "anchors.h"
 #include "config.h"
 #include "preferences.h"
@@ -521,43 +522,23 @@ void LoginDialog::deleteSite()
   selectNewSite();
 }
 
-// Tymczasowy zamiennik okna Advanced Site Settings (SiteAdvanced.dfm):
-// tylko pola potrzebne do SFTP – klucz prywatny i katalogi startowe.
+// TLoginDialog::SessionAdvancedActionExecute: okno na bieżących polach (protokół, szyfrowanie)
 void LoginDialog::advanced()
 {
-  QDialog dlg(this);
-  dlg.setWindowTitle(tr("Advanced Site Settings"));
-  auto * form = new QFormLayout;
-  auto * keyEdit = new QLineEdit(FCurrent.PublicKeyFile);
-  auto * browse = new QPushButton(tr("..."));
-  browse->setFixedWidth(30);
-  auto * keyRow = new QHBoxLayout;
-  keyRow->addWidget(keyEdit, 1);
-  keyRow->addWidget(browse);
-  connect(browse, &QPushButton::clicked, &dlg, [&] {
-    const QString f = QFileDialog::getOpenFileName(&dlg, tr("Select private key file"),
-                                                   keyEdit->text().isEmpty() ? QDir::homePath() + "/.ssh"
-                                                                             : keyEdit->text());
-    if (!f.isEmpty())
-      keyEdit->setText(f);
-  });
-  auto * remoteEdit = new QLineEdit(FCurrent.RemoteDirectory);
-  auto * localEdit = new QLineEdit(FCurrent.LocalDirectory);
-  form->addRow(tr("Private &key file:"), keyRow);
-  form->addRow(tr("&Remote directory:"), remoteEdit);
-  form->addRow(tr("&Local directory:"), localEdit);
-  auto * buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
-  connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
-  connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
-  auto * v = new QVBoxLayout(&dlg);
-  v->addLayout(form);
-  v->addWidget(buttons);
-  dlg.resize(480, dlg.sizeHint().height());
+  SiteAdvancedDialog dlg(this, fieldsToSession());
   if (dlg.exec() != QDialog::Accepted)
     return;
-  FCurrent.PublicKeyFile = keyEdit->text().trimmed();
-  FCurrent.RemoteDirectory = remoteEdit->text().trimmed();
-  FCurrent.LocalDirectory = localEdit->text().trimmed();
+  const SessionData d = dlg.session();
+  // Pola z okna logowania zostają; z okna zaawansowanego bierzemy resztę
+  FCurrent.Protocol = d.Protocol;
+  FCurrent.PublicKeyFile = d.PublicKeyFile;
+  FCurrent.RemoteDirectory = d.RemoteDirectory;
+  FCurrent.LocalDirectory = d.LocalDirectory;
+  FCurrent.Note = d.Note;
+  FCurrent.Options = d.Options;
+  FCurrent.ProxyPassword = d.ProxyPassword;
+  FCurrent.TunnelPassword = d.TunnelPassword;
+  NoteMemo->setPlainText(d.Note);
   if (!FEditable)
   {
     // Jak w WinSCP: zmiana zaawansowanych ustawień zapisanej strony przełącza w tryb edycji

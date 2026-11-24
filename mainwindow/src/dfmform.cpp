@@ -14,6 +14,7 @@
 #include <QHeaderView>
 #include <QJsonDocument>
 #include <QLabel>
+#include <QListWidget>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QRadioButton>
@@ -199,6 +200,12 @@ void DfmForm::create(const QJsonObject & obj, QWidget * parent, AnchorHost * hos
     auto * m = new QPlainTextEdit(strings(p, "Lines.Strings").join('\n'));
     m->setReadOnly(p["ReadOnly"].toBool());
     w = m;
+  }
+  else if (cls == "TListBox")
+  {
+    auto * l = new QListWidget;
+    l->addItems(strings(p, "Items.Strings"));
+    w = l;
   }
   else if (cls == "TCheckBox" || cls == "TGrayedCheckBox")
   {

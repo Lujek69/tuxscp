@@ -57,6 +57,7 @@ public:
       }
     }
     FHttp.setCredentials(FData.UserName, FData.Password);
+    FHttp.setSession(FData);
     cb.Progress(tr("Authenticating..."));
     // Katalog startowy: ścieżka z adresu (np. /remote.php/dav/files/jan/), inaczej "/"
     FHome = d.RemoteDirectory.isEmpty() ? QStringLiteral("/") : d.RemoteDirectory;

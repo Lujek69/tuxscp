@@ -28,7 +28,19 @@ public:
     if (!FSsh.open(d, cb, error))
       return false;
     cb.Progress(tr("Starting the session..."));
-    FSftp = sftp_new(FSsh.session());
+    const QString server = d.option("SftpServer");
+    if (server.isEmpty())
+      FSftp = sftp_new(FSsh.session());
+    else
+    {
+      // Własny serwer SFTP (strona SFTP: np. "sudo /usr/lib/openssh/sftp-server") – kanał exec
+      ssh_channel ch = ssh_channel_new(FSsh.session());
+      if (ch && ssh_channel_open_session(ch) == SSH_OK &&
+          ssh_channel_request_exec(ch, server.toUtf8().constData()) == SSH_OK)
+        FSftp = sftp_new_channel(FSsh.session(), ch);
+      else if (ch)
+        ssh_channel_free(ch);
+    }
     if (!FSftp || sftp_init(FSftp) != SSH_OK)
     {
       error = tr("Cannot initialize SFTP protocol. Is the host running an SFTP server?") + "\n\n" + FSsh.sshError();

@@ -28,7 +28,8 @@ private:
   bool verifyHostKey(const SessionData & d, QString & error);
   bool authenticate(const SessionData & d, QString & error);
   bool authPublicKeyFile(const QString & file, QString & error);
-  bool authKeyboardInteractive();
+  bool authKeyboardInteractive(const QString & password = QString());
+  void applyAlgorithms(const SessionData & d);
 
   ssh_session FSsh = nullptr;
   ssh_channel FShell = nullptr;

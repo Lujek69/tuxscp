@@ -3,6 +3,7 @@
 #pragma once
 
 #include <QList>
+#include <QMap>
 #include <QMetaType>
 #include <QString>
 
@@ -22,6 +23,18 @@ struct SessionData
   QString RemoteDirectory;
   QString LocalDirectory;
   QString Note;
+  QString ProxyPassword, TunnelPassword;   // jak Password – tylko w pamięci
+
+  // Pozostałe ustawienia strony (Zaawansowane ustawienia witryny) pod nazwami kluczy z WinSCP.ini,
+  // w postaci zapisanej w pliku. Brak klucza = wartość domyślna WinSCP (jak DoSave, który pomija
+  // wartości domyślne). Nieznane klucze też tu trafiają, żeby zapis ich nie gubił.
+  QMap<QString, QString> Options;
+  QString option(const QString & key, const QString & def = QString()) const;
+  int optionInt(const QString & key, int def) const;
+  bool optionBool(const QString & key, bool def) const { return optionInt(key, def ? 1 : 0) != 0; }
+  void setOption(const QString & key, const QString & value, const QString & def = QString());
+  void setOptionInt(const QString & key, int value, int def) { setOption(key, QString::number(value), QString::number(def)); }
+  void setOptionBool(const QString & key, bool value, bool def) { setOptionInt(key, value ? 1 : 0, def ? 1 : 0); }
 
   QString defaultName() const;          // "user@host" jak TSessionData::GetDefaultSessionName
   QString sessionName() const { return Name.isEmpty() ? defaultName() : Name; }
