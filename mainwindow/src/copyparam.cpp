@@ -338,3 +338,41 @@ QString CopyParamPreset::ruleInfo(const QString & separator) const
   if (!RuleLocalDirectory.isEmpty()) out << QCoreApplication::translate("CopyParam", "Local directory: %1").arg(RuleLocalDirectory);
   return out.join(separator);
 }
+
+// MaskFileName: część nazwy i rozszerzenie maski osobno; "*" = odpowiadająca część oryginału,
+// "?" = znak oryginału z tej pozycji; "*" i "*.*" bez zmian
+QString CopyParam::applyOperationMask(const QString & name) const
+{
+  const QString mask = OperationMask;
+  if (mask.isEmpty() || mask == "*" || mask == "*.*")
+    return name;
+  auto split = [](const QString & s, QString & base, QString & ext) {
+    const int dot = int(s.lastIndexOf('.'));
+    base = dot < 0 ? s : s.left(dot);
+    ext = dot < 0 ? QString() : s.mid(dot + 1);
+    return dot >= 0;
+  };
+  QString nb, ne, mb, me;
+  split(name, nb, ne);
+  const bool maskDot = split(mask, mb, me);
+  auto part = [](const QString & m, const QString & orig) {
+    QString out;
+    for (int i = 0; i < m.size(); ++i)
+    {
+      if (m[i] == '*')
+        out += orig.mid(i);
+      else if (m[i] == '?')
+        out += i < orig.size() ? QString(orig[i]) : QString();
+      else
+        out += m[i];
+      if (m[i] == '*')
+        break;
+    }
+    return out;
+  };
+  const QString base = part(mb, nb);
+  if (!maskDot)
+    return base;
+  const QString ext = part(me, ne);
+  return ext.isEmpty() ? base : base + '.' + ext;
+}

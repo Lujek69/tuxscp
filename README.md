@@ -166,7 +166,18 @@ Skrypt można uruchamiać wielokrotnie – `~/dane` jest odtwarzany od zera.
 - Synchronizacja według sumy kontrolnej (SHA-256, SFTP i SCP przez `sha256sum` w powłoce).
 - Skróty klawiszowe zakładek wspólnych (przycisk „Skrót...”, Ctrl+0..9 i Ctrl+Shift+Alt+A..Z).
 - Strona SCP/Powłoka: także zmienna kodu powrotu, polecenie listy i ignorowanie ostrzeżeń `ls`.
-- Do zrobienia: grupy użytkowników i pełny czas `ls` na stronie SCP, pasek przycisków poleceń własnych,
+- Tryb skryptowy i konsolowy jak `winscp.com` (bez okien, także bez serwera graficznego):
+  `linuxscp /script=plik [/parameter // arg1 …]`, `linuxscp /command "open …" "get …" "exit"`,
+  `linuxscp /console`, `/log=`, `/loglevel=`, `/xmllog=`. Polecenia WinSCP: `open` (adres albo zapisana
+  strona, `-hostkey`, `-privatekey`, `-password`, `-passive`, `-timeout`, `-rawsettings`, `-explicit`,
+  `-implicit`, `-certificate`), `close`, `session`, `exit`, `pwd`, `cd`, `ls`, `lpwd`, `lcd`, `lls`,
+  `get`/`put` (maski, nazwa docelowa i maska operacji, `-delete`, `-transfer`, `-filemask`, `-neweronly`,
+  `-latest`, `-preservetime`, `-permissions`, `-speed`, `-resume`), `rm`, `rmdir`, `mkdir`, `mv`, `cp`,
+  `chmod`, `ln`, `stat`, `checksum`, `call`/`!`, `synchronize` (`-preview`, `-delete`, `-mirror`,
+  `-criteria`), `option` (`batch`, `confirm`, `echo`, `transfer`, `failonnomatch`), `echo`, `help`
+  (opisy z WinSCP), `%1%` i `%TIMESTAMP#…%`; w skrypcie `batch abort` i `confirm off`, potem
+  interaktywnie (pytania z przyciskami jak w WinSCP, np. „(T)ak, (N)ie, (A)nuluj”), kod wyjścia 1 przy błędzie.
+- Do zrobienia: `keepuptodate` w skryptach, grupy użytkowników i pełny czas `ls` na stronie SCP, pasek przycisków poleceń własnych,
   rozszerzenia WinSCP (polecenia z opcjami), pasek przycisków poleceń własnych, suma kontrolna przy porównaniu, pozostałe okna z `.dfm`,
   docelowo przeniesiony rdzeń WinSCP.
 
@@ -198,6 +209,12 @@ HOME=$(mktemp -d) SSH_AUTH_SOCK= ./mainwindow/build/ppk_test test@SERWER KATALOG
 ```
 
 Pomiar wielu małych plików (katalog `duzo_plikow`, 2000 plików w obie strony): `SMALL_FILES=1`.
+
+Test trybu skryptowego (na tym samym serwerze):
+
+```bash
+mainwindow/tests/script_test.sh $PWD/mainwindow/build/linuxscp test@SERWER ~/.ssh/linuxscp_test_ed25519
+```
 
 Ustawienia zaawansowane w teście przesyłania: `SESSION_OPTIONS="ProxyMethod=2;ProxyHost=…;ProxyPort=…"`
 (klucze jak w WinSCP.ini), pośrednik HTTP na serwerze testowym: `testenv/vm-setup-proxy.sh`.

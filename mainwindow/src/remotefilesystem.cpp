@@ -279,7 +279,7 @@ bool RemoteWorker::planUpload(const QString & src, const QString & dstDir, QVect
     return true;
   PlanItem item;
   item.Src = src;
-  item.Dst = FileSystem::join(dstDir, FParams.changeCase(fi.fileName()));
+  item.Dst = FileSystem::join(dstDir, FParams.changeCase(depth == 0 ? FParams.applyOperationMask(fi.fileName()) : fi.fileName()));
   item.MTime = fi.lastModified().toSecsSinceEpoch();
   if (fi.isDir())
   {
@@ -316,7 +316,7 @@ bool RemoteWorker::planDownload(const QString & src, const QString & dstDir, QVe
     return true;
   PlanItem item;
   item.Src = src;
-  item.Dst = QDir(dstDir).filePath(FParams.changeCase(name));
+  item.Dst = QDir(dstDir).filePath(FParams.changeCase(depth == 0 ? FParams.applyOperationMask(name) : name));
   item.MTime = st.MTime;
   item.Size = st.IsDir ? 0 : st.Size;
   item.Dir = st.IsDir;
@@ -1495,6 +1495,8 @@ int RemoteFileSystem::askHostKey(const QString & host, const QString & keyType, 
               .arg(plain(onceText)) + "\n" +
             tr("If you do not trust this host, select %1 to abandon the connection.").arg(plain(cancelText));
   info.replace("WinSCP", AppName);
+  if (FPrompter.HostKey)
+    return FPrompter.HostKey(info, fingerprint, changed);
 
   QMessageBox box(FDialogParent);
   box.setWindowTitle(tr("Warning"));
@@ -1517,6 +1519,8 @@ int RemoteFileSystem::askHostKey(const QString & host, const QString & keyType, 
 // "Kopiuj klucz" kopiuje odciski do schowka i nie zamyka okna
 int RemoteFileSystem::askCertificate(const QString &, const QString & details, const QString & fingerprints)
 {
+  if (FPrompter.Certificate)
+    return FPrompter.Certificate(details, fingerprints);
   const QString prompt =
     tr("The server's certificate is not known. You have no guarantee that the server is the computer you think "
        "it is.\n\nServer's certificate details follow:\n\n%1\n\nIf you trust this certificate, press Yes. To connect "
@@ -1551,6 +1555,8 @@ int RemoteFileSystem::askCertificate(const QString &, const QString & details, c
 // SFTPConfirmResume: RESUME_TRANSFER2 (Tak/Nie/Anuluj) albo PARTIAL_BIGGER_THAN_SOURCE (OK/Przerwij)
 int RemoteFileSystem::askResume(const QString & fileName, bool partialBigger)
 {
+  if (FPrompter.Resume)
+    return FPrompter.Resume(fileName, partialBigger);
   QMessageBox box(FDialogParent);
   box.setWindowTitle(partialBigger ? tr("Warning") : tr("Confirm"));
   box.setIcon(partialBigger ? QMessageBox::Warning : QMessageBox::Question);
@@ -1573,6 +1579,8 @@ int RemoteFileSystem::askResume(const QString & fileName, bool partialBigger)
 
 QString RemoteFileSystem::askPassword(const QString & title, const QString & prompt, bool echo)
 {
+  if (FPrompter.Password)
+    return FPrompter.Password(title, prompt, echo);
   bool ok = false;
   const QString s = QInputDialog::getText(FDialogParent, title, prompt,
                                           echo ? QLineEdit::Normal : QLineEdit::Password, QString(), &ok);
@@ -1583,6 +1591,8 @@ QString RemoteFileSystem::askPassword(const QString & title, const QString & pro
 int RemoteFileSystem::askOverwrite(const QString & fileName, bool remoteTarget, qint64 newSize,
                                    const QDateTime & newTime, qint64 oldSize, const QDateTime & oldTime)
 {
+  if (FPrompter.Overwrite)
+    return FPrompter.Overwrite(fileName, remoteTarget);
   const QLocale l;
   const QString name = fileName.mid(fileName.lastIndexOf('/') + 1);
   QMessageBox box(FDialogParent);
@@ -1617,6 +1627,8 @@ int RemoteFileSystem::askOverwrite(const QString & fileName, bool remoteTarget, 
 
 int RemoteFileSystem::askError(const QString & message)
 {
+  if (FPrompter.Error)
+    return FPrompter.Error(message);
   QMessageBox box(FDialogParent);
   box.setWindowTitle(tr("Error"));
   box.setIcon(QMessageBox::Critical);

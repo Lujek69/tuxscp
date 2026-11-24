@@ -79,6 +79,18 @@ public:
   // 0 = Abort, 1 = Retry, 2 = Skip, 3 = Skip All
   Q_INVOKABLE int askError(const QString & message);
 
+  // Pytania bez okien (tryb skryptowy/konsola): ustawione funkcje zastępują okna dialogowe
+  struct Prompter
+  {
+    std::function<int(const QString & info, const QString & fingerprint, bool changed)> HostKey;
+    std::function<int(const QString & details, const QString & fingerprints)> Certificate;
+    std::function<int(const QString & fileName, bool partialBigger)> Resume;
+    std::function<QString(const QString & title, const QString & prompt, bool echo)> Password;
+    std::function<int(const QString & fileName, bool remoteTarget)> Overwrite;
+    std::function<int(const QString & message)> Error;
+  };
+  void setPrompter(const Prompter & p) { FPrompter = p; }
+
 signals:
   void progress(const QString & message);
   void opened(const QString & home);
@@ -109,5 +121,6 @@ private:
   QString FProtocolName;
   bool FEncrypted = true;
   bool FCanExecute = false;
+  Prompter FPrompter;
   int FNextTransferId = 1;
 };

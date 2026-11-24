@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "mainwindow.h"
+#include "script.h"
 #include "logindialog.h"
 #include "bookmarkdialogs.h"
 #include "editmask.h"
@@ -28,6 +29,24 @@
 
 int main(int argc, char ** argv)
 {
+  // Tryb skryptowy/konsolowy (winscp.com): bez okien – platforma "offscreen", wyjście w terminalu
+  {
+    QStringList rawArgs;
+    for (int i = 0; i < argc; ++i)
+      rawArgs << QString::fromLocal8Bit(argv[i]);
+    if (ScriptEngine::isScriptCommandLine(rawArgs))
+    {
+      qputenv("QT_QPA_PLATFORM", "offscreen");
+      QApplication app(argc, argv);
+      app.setApplicationName(AppName);
+      config().load();
+      int lcid = config().LocaleSafe ? config().LocaleSafe : DictTranslator::systemLcid();
+      if (qEnvironmentVariable("LINUXSCP_LANG") == "en") lcid = 1033;
+      if (qEnvironmentVariable("LINUXSCP_LANG") == "pl") lcid = 1045;
+      DictTranslator::install(lcid);
+      return ScriptEngine::run(rawArgs);
+    }
+  }
   QApplication app(argc, argv);
 #ifdef LINUXSCP_VERSION
   QCoreApplication::setApplicationVersion(QStringLiteral(LINUXSCP_VERSION));

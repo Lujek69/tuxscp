@@ -69,6 +69,7 @@ qt_add_executable(linuxscp
   src/findfiles.cpp src/findfiles.h src/editmask.cpp src/editmask.h
   src/customcommand.cpp src/customcommand.h src/customcommanddialogs.cpp src/customcommanddialogs.h
   src/sessioncolor.cpp src/sessioncolor.h
+  src/script.cpp src/script.h
   src/logindialog.cpp src/logindialog.h
   src/siteadvanced.cpp src/siteadvanced.h
   src/importsessions.cpp src/importsessions.h
@@ -92,7 +93,7 @@ qt_add_executable(linuxscp
 qt_add_resources(linuxscp ui_data
   PREFIX "/"
   BASE res
-  FILES res/mainwindow.json ${DFM_FORM_JSON} res/i18n/pl.json)
+  FILES res/mainwindow.json ${DFM_FORM_JSON} res/i18n/pl.json res/script_help.json)
 target_link_libraries(linuxscp PRIVATE Qt6::Widgets PkgConfig::LIBSSH PkgConfig::OPENSSL)
 if(LIBCURL_FOUND)
   target_link_libraries(linuxscp PRIVATE PkgConfig::LIBCURL)

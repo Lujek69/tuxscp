@@ -31,6 +31,10 @@ struct CopyParam
   QString AsciiFileMask = QStringLiteral("*.*html; *.htm; *.txt; *.php; *.php3; *.cgi; *.c; *.cpp; *.h; *.pas; "
                                          "*.bas; *.tex; *.pl; *.js; .htaccess; *.xtml; *.css; *.cfg; *.ini; *.sh; *.xml");
   int NameCase = ncNoChange;
+  // Maska operacji (TCopyParamType::FileMask, np. "*.bak" albo nowa nazwa) – tylko dla elementów
+  // najwyższego poziomu; nie zapisywana (skrypty: get/put z docelową nazwą)
+  QString OperationMask;
+  QString applyOperationMask(const QString & name) const;
   bool PreserveReadOnly = false;
   bool PreserveTime = true;
   bool PreserveTimeDirs = false;

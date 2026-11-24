@@ -70,7 +70,8 @@ def read_rc(path):
     text = open(path, encoding="utf-8", errors="replace").read()
     # Napis może być sklejony z kilku "…" w kolejnych wierszach; \s* tylko przed kolejnym cudzysłowem,
     # żeby nie zjeść początku następnego wiersza (co psuło dopasowanie ^ dla co drugiej pozycji)
-    for m in re.finditer(r'^[ \t]*([A-Z_][A-Z_0-9]*)[ \t]*,[ \t]*((?:"(?:[^"\\]|\\.|"")*"(?:\s*(?="))?)+)', text, re.M):
+    # TextsCore2.rc: identyfikator w osobnym wierszu, napis od następnego ("ID,\n  "…"\n  "…"")
+    for m in re.finditer(r'^[ \t]*([A-Z_][A-Z_0-9]*)[ \t]*,[ \t]*\n?[ \t]*((?:"(?:[^"\\]|\\.|"")*"(?:\s*(?="))?)+)', text, re.M):
         parts = re.findall(r'"((?:[^"\\]|\\.|"")*)"', m.group(2))
         out[m.group(1)] = unescape("".join(parts))
     return out
