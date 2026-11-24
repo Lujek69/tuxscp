@@ -108,6 +108,8 @@ private:
   bool listRemoteForSync(const QString & dir, QVector<SyncFileInfo> & out, QString & error);
   void startOperation(int id);
   bool throttle(qint64 delta);   // CPSLimit; false = przerwano
+  // Istniejący .filepart: 0 = anuluj, 1 = wznów, 2 = zacznij od nowa (SFTPConfirmResume)
+  int confirmResume(const QString & fileName, bool partialBigger);
   static void removeEmptyDirectories(QVector<PlanItem> & plan);
   bool applyTimeAndRights(const PlanItem & item, bool upload, QString & error);
   void preserveDirectoryTimes(const QVector<PlanItem> & plan, bool upload);
@@ -345,6 +347,16 @@ QString baseName(const QString & path) { return path.mid(path.lastIndexOf('/') +
 
 } // namespace
 
+int RemoteWorker::confirmResume(const QString & fileName, bool partialBigger)
+{
+  // Bez potwierdzeń (np. odsyłanie edytowanego pliku, synchronizacja): wznów, gdy się da
+  if (FOverwriteAll == 1)
+    return partialBigger ? 2 : 1;
+  int answer = 0;
+  QMetaObject::invokeMethod(FUi, "askResume", Qt::BlockingQueuedConnection, qReturnArg(answer), fileName, partialBigger);
+  return answer;
+}
+
 bool RemoteWorker::throttle(qint64 delta)
 {
   if (FParams.CPSLimit == 0)
@@ -432,8 +444,23 @@ void RemoteWorker::removeEmptyDirectories(QVector<PlanItem> & plan)
 
 RemoteWorker::Result RemoteWorker::uploadFile(const PlanItem & item, QString & error)
 {
+  // Wznowienie: przy istniejącym .filepart pytanie o wznowienie zamiast o nadpisanie
+  const bool resumable = item.Size > FParams.resumeThreshold() && FB->canResume(true) && !FParams.useAscii(baseName(item.Src));
+  qint64 offset = 0;
+  RemoteStat part;
+  const bool hasPartial = resumable && FB->stat(item.Dst + ".filepart", part) && !part.IsDir;
+  if (hasPartial)
+  {
+    const int answer = confirmResume(baseName(item.Dst), part.Size > item.Size);
+    if (answer == 0)
+      return Canceled;
+    if (answer == 1 && part.Size <= item.Size)
+      offset = part.Size;
+    else
+      FB->unlink(item.Dst + ".filepart");
+  }
   RemoteStat old;
-  if (FB->stat(item.Dst, old))
+  if (!hasPartial && FB->stat(item.Dst, old))
   {
     if (FParams.NewerOnly)
     {
@@ -466,17 +493,21 @@ RemoteWorker::Result RemoteWorker::uploadFile(const PlanItem & item, QString & e
   }
   const QString tmpName = size > FParams.resumeThreshold() ? item.Dst + ".filepart" : item.Dst;
   const quint32 mode = FParams.PreserveRights ? FParams.Rights : 0644;
+  FProgress.FileDone += offset;
+  FProgress.Done += offset;
   const auto r = FB->upload(source, tmpName, size, mode, FParams.PreserveTime ? item.MTime : 0, [this](qint64 delta) {
     FProgress.FileDone += delta;
     FProgress.Done += delta;
     reportProgress();
     return throttle(delta) && !canceled();
-  });
+  }, offset);
   if (r != RemoteBackend::IoOk)
   {
     if (r == RemoteBackend::IoFailed)
       error = errorText(tr("Cannot create remote file '%1'."), tmpName);
-    FB->unlink(tmpName);
+    // Częściowy .filepart zostaje do wznowienia (jak WinSCP przy ResumeAllowed)
+    if (!(resumable && tmpName != item.Dst && FProgress.FileDone > 0))
+      FB->unlink(tmpName);
     return r == RemoteBackend::IoCanceled ? Canceled : Failed;
   }
   if (tmpName != item.Dst && !FB->rename(tmpName, item.Dst))
@@ -494,8 +525,23 @@ RemoteWorker::Result RemoteWorker::uploadFile(const PlanItem & item, QString & e
 
 RemoteWorker::Result RemoteWorker::downloadFile(const PlanItem & item, QString & error)
 {
+  const bool ascii = FParams.useAscii(baseName(item.Src));
+  const bool resumable = item.Size > FParams.resumeThreshold() && FB->canResume(false) && !ascii;
+  qint64 offset = 0;
+  const QFileInfo partial(item.Dst + ".filepart");
+  const bool hasPartial = resumable && partial.isFile();
+  if (hasPartial)
+  {
+    const int answer = confirmResume(baseName(item.Dst), partial.size() > item.Size);
+    if (answer == 0)
+      return Canceled;
+    if (answer == 1 && partial.size() <= item.Size)
+      offset = partial.size();
+    else
+      QFile::remove(partial.filePath());
+  }
   QFileInfo existing(item.Dst);
-  if (existing.exists())
+  if (!hasPartial && existing.exists())
   {
     if (FParams.NewerOnly)
     {
@@ -510,21 +556,23 @@ RemoteWorker::Result RemoteWorker::downloadFile(const PlanItem & item, QString &
       if (!ok) return Skipped;
     }
   }
-  const bool ascii = FParams.useAscii(baseName(item.Src));
   const QString tmpName = item.Size > FParams.resumeThreshold() ? item.Dst + ".filepart" : item.Dst;
   // Tryb tekstowy: najpierw surowe dane obok, potem konwersja do pliku docelowego
   const QString rawName = ascii ? item.Dst + ".linuxscp-text" : tmpName;
+  FProgress.FileDone += offset;
+  FProgress.Done += offset;
   const auto r = FB->download(item.Src, rawName, item.Size, [this](qint64 delta) {
     FProgress.FileDone += delta;
     FProgress.Done += delta;
     reportProgress();
     return throttle(delta) && !canceled();
-  });
+  }, offset);
   if (r != RemoteBackend::IoOk)
   {
     if (r == RemoteBackend::IoFailed)
       error = errorText(tr("Cannot open file '%1'."), item.Src);
-    QFile::remove(rawName);
+    if (!(resumable && rawName != item.Dst && FProgress.FileDone > 0))
+      QFile::remove(rawName);
     return r == RemoteBackend::IoCanceled ? Canceled : Failed;
   }
   if (ascii)
@@ -1250,6 +1298,29 @@ int RemoteFileSystem::askCertificate(const QString &, const QString & details, c
   if (box.clickedButton() == yes) return 2;
   if (box.clickedButton() == no) return 1;
   return 0;
+}
+
+// SFTPConfirmResume: RESUME_TRANSFER2 (Tak/Nie/Anuluj) albo PARTIAL_BIGGER_THAN_SOURCE (OK/Przerwij)
+int RemoteFileSystem::askResume(const QString & fileName, bool partialBigger)
+{
+  QMessageBox box(FDialogParent);
+  box.setWindowTitle(partialBigger ? tr("Warning") : tr("Confirm"));
+  box.setIcon(partialBigger ? QMessageBox::Warning : QMessageBox::Question);
+  if (partialBigger)
+  {
+    box.setText(tr("Target directory contains partially transferred file '%1', which is bigger than a source file. "
+                   "The file will be deleted.").arg(fileName));
+    box.setStandardButtons(QMessageBox::Ok | QMessageBox::Abort);
+    return box.exec() == QMessageBox::Ok ? 2 : 0;
+  }
+  const QString text = tr("Do you want to resume file transfer?\n\nTarget directory contains partially transferred file "
+                          "'%1'.\n\nNote: Answering 'No' would delete partially transferred file and restart transfer.")
+                         .arg(fileName);
+  box.setText("<b>" + text.section("\n\n", 0, 0).toHtmlEscaped() + "</b>");
+  box.setInformativeText(text.section("\n\n", 1));
+  box.setStandardButtons(QMessageBox::Yes | QMessageBox::No | QMessageBox::Cancel);
+  const int r = box.exec();
+  return r == QMessageBox::Yes ? 1 : r == QMessageBox::No ? 2 : 0;
 }
 
 QString RemoteFileSystem::askPassword(const QString & title, const QString & prompt, bool echo)

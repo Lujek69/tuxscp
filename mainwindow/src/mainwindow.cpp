@@ -61,6 +61,7 @@ MainWindow::MainWindow(UiDef * ui, QWidget * parent) : QMainWindow(parent), FUi(
 
   buildMenu();
   buildToolbars();
+  updateTransferCombos();
 
   auto * central = new QWidget(this);
   auto * v = new QVBoxLayout(central);
@@ -119,6 +120,7 @@ MainWindow::MainWindow(UiDef * ui, QWidget * parent) : QMainWindow(parent), FUi(
   v->addWidget(FQueuePanel);
   setQueueVisible(config().QueueViewShow == 0);  // QueueView.Show
   connect(&config(), &Configuration::changed, this, &MainWindow::applyConfiguration);
+  connect(&config(), &Configuration::changed, this, &MainWindow::updateTransferCombos);
 
   setCentralWidget(central);
   buildStatusBar();
@@ -184,15 +186,34 @@ void MainWindow::buildToolbars()
     if (row != -1 && def.value("row").toInt() != row)
       addToolBarBreak();
     row = def.value("row").toInt();
-    QToolBar * tb = FUi->makeToolBar(def, this, [](const QJsonObject & item, QWidget * p) -> QWidget * {
-      // TransferDropDown: ustawienia transferu
+    QToolBar * tb = FUi->makeToolBar(def, this, [this](const QJsonObject & item, QWidget * p) -> QWidget * {
+      // TransferDropDown: presety ustawień transferu (CopyParamCurrent)
       auto * c = new QComboBox(p);
-      c->addItems({tr("Default"), tr("Text"), tr("Binary"), tr("Automatic")});
       c->setMinimumWidth(item.value("width").toInt(150));
       c->setToolTip(tr("Transfer Settings"));
+      FTransferCombos << c;
+      connect(c, &QComboBox::activated, this, [c] {
+        config().CopyParamCurrent = c->currentData().toString();
+        config().save();
+      });
       return c;
     });
     addToolBar(Qt::TopToolBarArea, tb);
+  }
+}
+
+// Lista presetów na pasku narzędzi: "Domyślne" i presety bez znaku klawisza skrótu
+void MainWindow::updateTransferCombos()
+{
+  for (QComboBox * c : std::as_const(FTransferCombos))
+  {
+    const QSignalBlocker b(c);
+    c->clear();
+    c->addItem(tr("Default"), QString());
+    for (const CopyParamPreset & p : std::as_const(config().CopyParamList))
+      c->addItem(QString(p.Name).remove('&'), p.Name);
+    const int i = c->findData(config().CopyParamCurrent);
+    c->setCurrentIndex(i < 0 ? 0 : i);
   }
 }
 
@@ -499,6 +520,7 @@ void MainWindow::openSession(const SessionData & data)
     });
     FRemote->setFileSystem(fs, data.RemoteDirectory.isEmpty() ? home : data.RemoteDirectory);
     FQueue = new TransferQueue(this, data, this);
+    FProtocol = data.Protocol;
     connect(FQueue, &TransferQueue::changed, this, &MainWindow::rebuildQueueView);
     connect(FQueue, &TransferQueue::itemProgress, this, &MainWindow::updateQueueRow);
     connect(FQueue, &TransferQueue::itemFinished, this,
@@ -589,10 +611,11 @@ void MainWindow::transfer(bool upload, const QStringList & sources, const QStrin
   QStringList names;
   for (const QString & p : sources)
     names << p.mid(p.lastIndexOf('/') + 1);
-  CopyDialog dlg(upload, move, names, targetDir, this);
+  CopyDialog dlg(upload, move, names, targetDir, config().currentCopyParam(), FProtocol, this);
   if (dlg.exec() != QDialog::Accepted)
     return;
-  const int id = FQueue->add(upload, sources, dlg.targetDirectory(), move, !config().ConfirmOverwriting);
+  const CopyParam params = dlg.params();
+  const int id = FQueue->add(upload, sources, dlg.targetDirectory(), move, !config().ConfirmOverwriting, &params);
   if (dlg.background() && config().QueueViewShow != 2)
     setQueueVisible(true);
   else

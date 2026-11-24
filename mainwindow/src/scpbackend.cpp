@@ -190,7 +190,7 @@ public:
   }
 
   IoResult upload(const QString & localFile, const QString & remoteFile, qint64 size, quint32 mode, qint64,
-                  const Progress & progress) override
+                  const Progress & progress, qint64) override
   {
     FError.clear();
     QFile in(localFile);
@@ -239,7 +239,7 @@ public:
     return result;
   }
 
-  IoResult download(const QString & remoteFile, const QString & localFile, qint64, const Progress & progress) override
+  IoResult download(const QString & remoteFile, const QString & localFile, qint64, const Progress & progress, qint64) override
   {
     FError.clear();
     ssh_scp scp = ssh_scp_new(FSsh.session(), SSH_SCP_READ, remoteFile.toUtf8().constData());

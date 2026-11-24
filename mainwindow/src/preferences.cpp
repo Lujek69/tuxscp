@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "preferences.h"
 #include "passworddialogs.h"
+#include "copyparamsframe.h"
 #include "config.h"
+#include "anchors.h"
 #include "dfmform.h"
 #include "translator.h"
 
@@ -34,7 +36,11 @@ PreferencesDialog::PreferencesDialog(QWidget * parent, const QString & startShee
   DfmForm::build(this, ":/forms/Preferences.json");
   if (auto * components = findChild<QWidget *>("ComponentsPanel"))
     components->hide();   // informacja o komponentach (PuTTY, .NET) – nie dotyczy Linuksa
-  // Okno zmiennej wielkości jak w WinSCP; bez ComponentsPanel niższe o 50 px
+  // HideComponentsPanel: okno niższe o wysokość panelu, a kontrolki zakotwiczone do dołu
+  // (przyciski) i panel główny zostają na swoich miejscach – rozmiar projektowy maleje o 50 px
+  for (QObject * o : children())
+    if (auto * host = dynamic_cast<AnchorHost *>(o))
+      host->setDesignSize(host->designSize() - QSize(0, 50));
   resize(width(), height() - 50);
 
   FSupported = {
@@ -48,6 +54,8 @@ PreferencesDialog::PreferencesDialog(QWidget * parent, const QString & startShee
     "ResumeOnButton", "ResumeSmartButton", "ResumeOffButton", "ResumeThresholdEdit",
     "OKButton", "CloseButton", "LanguagesView",
     "UseMasterPasswordCheck", "SetMasterPasswordButton",
+    "CopyParamListView", "AddCopyParamButton", "RemoveCopyParamButton", "UpCopyParamButton", "DownCopyParamButton",
+    "EditCopyParamButton", "DuplicateCopyParamButton",
   };
 
   buildNavigation();
@@ -61,6 +69,31 @@ PreferencesDialog::PreferencesDialog(QWidget * parent, const QString & startShee
   connect(c<QPushButton>("SetMasterPasswordButton"), &QPushButton::clicked, this, [this] {
     PasswordDialogs::setMasterPassword(this);
   });
+  // Strona Transfer (presety ustawień transferu)
+  auto * cpList = c<QTreeWidget>("CopyParamListView");
+  connect(cpList, &QTreeWidget::currentItemChanged, this, &PreferencesDialog::updateControls);
+  connect(cpList, &QTreeWidget::itemDoubleClicked, this, [this] { addEditCopyParam(CopyParamPresetDialog::Edit); });
+  connect(c<QPushButton>("AddCopyParamButton"), &QPushButton::clicked, this, [this] { addEditCopyParam(CopyParamPresetDialog::Add); });
+  connect(c<QPushButton>("EditCopyParamButton"), &QPushButton::clicked, this, [this] { addEditCopyParam(CopyParamPresetDialog::Edit); });
+  connect(c<QPushButton>("DuplicateCopyParamButton"), &QPushButton::clicked, this, [this] { addEditCopyParam(CopyParamPresetDialog::Duplicate); });
+  connect(c<QPushButton>("RemoveCopyParamButton"), &QPushButton::clicked, this, [this, cpList] {
+    const int i = cpList->indexOfTopLevelItem(cpList->currentItem());
+    if (i < 1) return;
+    FCopyParamList.removeAt(i - 1);
+    FCopyParamListDefaults = false;
+    updateCopyParamList(i);
+    updateControls();
+  });
+  for (const char * name : {"UpCopyParamButton", "DownCopyParamButton"})
+    connect(c<QPushButton>(name), &QPushButton::clicked, this, [this, cpList, up = qstrcmp(name, "UpCopyParamButton") == 0] {
+      const int i = cpList->indexOfTopLevelItem(cpList->currentItem());
+      const int j = up ? i - 1 : i + 1;
+      if (i < 1 || j < 1 || j > FCopyParamList.size()) return;
+      FCopyParamList.swapItemsAt(i - 1, j - 1);
+      FCopyParamListDefaults = false;
+      updateCopyParamList(j);
+      updateControls();
+    });
   disableUnsupported();
   updateControls();
 
@@ -152,6 +185,10 @@ void PreferencesDialog::loadConfiguration()
   c<QRadioButton>("ResumeOffButton")->setChecked(cfg.DefaultCopyParam.ResumeSupport == 2);
   c<QSpinBox>("ResumeThresholdEdit")->setValue(int(cfg.DefaultCopyParam.ResumeThreshold / 1024));
   c<QCheckBox>("UseMasterPasswordCheck")->setChecked(cfg.UseMasterPassword);
+  FCopyParams = cfg.DefaultCopyParam;
+  FCopyParamList = cfg.CopyParamList;
+  FCopyParamListDefaults = cfg.CopyParamListDefaults;
+  updateCopyParamList(0);
 
   // Stan, który w tym porcie jest stały – pokazany jak w WinSCP, ale wyłączony
   c<QRadioButton>("CommanderInterfaceButton2")->setChecked(true);
@@ -197,6 +234,20 @@ void PreferencesDialog::saveConfiguration()
   cfg.DefaultCopyParam.ResumeSupport = c<QRadioButton>("ResumeOnButton")->isChecked() ? 0
                     : c<QRadioButton>("ResumeOffButton")->isChecked() ? 2 : 1;
   cfg.DefaultCopyParam.ResumeThreshold = qint64(c<QSpinBox>("ResumeThresholdEdit")->value()) * 1024;
+  // Strona Transfer: wznawianie ze strony Wytrzymałość zostaje w ustawieniach domyślnych
+  {
+    CopyParam p = FCopyParams;
+    p.ResumeSupport = cfg.DefaultCopyParam.ResumeSupport;
+    p.ResumeThreshold = cfg.DefaultCopyParam.ResumeThreshold;
+    cfg.DefaultCopyParam = p;
+  }
+  cfg.CopyParamList = FCopyParamList;
+  cfg.CopyParamListDefaults = FCopyParamListDefaults;
+  bool currentExists = cfg.CopyParamCurrent.isEmpty();
+  for (const CopyParamPreset & p : std::as_const(FCopyParamList))
+    currentExists = currentExists || p.Name == cfg.CopyParamCurrent;
+  if (!currentExists)
+    cfg.CopyParamCurrent.clear();
   if (auto * lang = c<QTreeWidget>("LanguagesView")->currentItem())
     cfg.LocaleSafe = lang->data(0, Qt::UserRole).toInt();   // "Changes will apply on the next start."
   cfg.save();
@@ -231,6 +282,19 @@ void PreferencesDialog::disableUnsupported()
 
 void PreferencesDialog::updateControls()
 {
+  {
+    auto * cpList = c<QTreeWidget>("CopyParamListView");
+    const int i = cpList->indexOfTopLevelItem(cpList->currentItem());
+    const int n = int(FCopyParamList.size());
+    c<QPushButton>("EditCopyParamButton")->setEnabled(i >= 0);
+    c<QPushButton>("DuplicateCopyParamButton")->setEnabled(i >= 0);
+    c<QPushButton>("RemoveCopyParamButton")->setEnabled(i >= 1);
+    c<QPushButton>("UpCopyParamButton")->setEnabled(i > 1);
+    c<QPushButton>("DownCopyParamButton")->setEnabled(i >= 1 && i < n);
+    const CopyParam & p = i <= 0 ? FCopyParams : FCopyParamList[i - 1].Params;
+    c<QLabel>("CopyParamLabel")->setText(i < 0 ? QString() : p.infoStr("; "));
+    c<QLabel>("CopyParamLabel")->setWordWrap(true);
+  }
   c<QPushButton>("SetMasterPasswordButton")->setEnabled(config().UseMasterPassword);
   c<QSpinBox>("ResumeThresholdEdit")->setEnabled(c<QRadioButton>("ResumeSmartButton")->isChecked());
   c<QSpinBox>("EditorLargeFileSizeEdit")->setEnabled(c<QCheckBox>("EditorWarnLargeFileCheck")->isChecked());
@@ -245,4 +309,41 @@ void PreferencesDialog::updateEditorFontLabel()
   label->setFont(f);
   label->setWordWrap(true);
   label->setText(QString("%1, %2 pt\nThe Quick Brown Fox Jumps Over The Lazy Dog").arg(f.family()).arg(FEditorFontSize));
+}
+
+// CopyParamListView: pozycja 0 = ustawienia domyślne (pogrubione), dalej presety z kolumną "Auto"
+void PreferencesDialog::updateCopyParamList(int select)
+{
+  auto * list = c<QTreeWidget>("CopyParamListView");
+  list->clear();
+  auto * def = new QTreeWidgetItem(list, {tr("Default"), QString()});
+  QFont bold = def->font(0);
+  bold.setBold(true);
+  def->setFont(0, bold);
+  for (const CopyParamPreset & p : std::as_const(FCopyParamList))
+    new QTreeWidgetItem(list, {QString(p.Name).remove('&'), p.HasRule ? tr("Yes") : tr("No")});
+  list->setCurrentItem(list->topLevelItem(qBound(0, select, list->topLevelItemCount() - 1)));
+}
+
+void PreferencesDialog::addEditCopyParam(int mode)
+{
+  auto * list = c<QTreeWidget>("CopyParamListView");
+  const int index = list->indexOfTopLevelItem(list->currentItem());
+  if (mode == CopyParamPresetDialog::Edit && index == 0)
+  {
+    // Ustawienia domyślne: okno ustawień transferu bez presetu
+    CopyParamCustomDialog d(this, FCopyParams, 0);
+    if (d.exec() == QDialog::Accepted)
+      FCopyParams = d.params();
+  }
+  else
+  {
+    CopyParamPresetDialog d(this, FCopyParamList, index - 1, CopyParamPresetDialog::Mode(mode),
+                            mode == CopyParamPresetDialog::Duplicate ? FCopyParams : CopyParam());
+    if (d.exec() != QDialog::Accepted)
+      return;
+    FCopyParamListDefaults = false;
+    updateCopyParamList(d.resultIndex() + 1);
+  }
+  updateControls();
 }

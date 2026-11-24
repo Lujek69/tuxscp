@@ -3,6 +3,8 @@
 #include "siteadvanced.h"
 #include "importsessions.h"
 #include "passworddialogs.h"
+#include "copyparamsframe.h"
+#include "copydialog.h"
 #include <QTabWidget>
 #include <QTreeWidget>
 #include "uidef.h"
@@ -54,6 +56,9 @@ int main(int argc, char ** argv)
   if (qEnvironmentVariable("LINUXSCP_LANG") == "en") lcid = 1033;
   if (qEnvironmentVariable("LINUXSCP_LANG") == "pl") lcid = 1045;
   DictTranslator::install(lcid);
+  // Presety domyślne mają nazwy w języku interfejsu (TGUIConfiguration::DefaultLocalized)
+  if (config().CopyParamListDefaults)
+    config().CopyParamList = CopyParams::defaultPresets(config().DefaultCopyParam);
   UiDef ui;
   if (!ui.load(":/mainwindow.json"))
     qFatal("Nie można wczytać :/mainwindow.json");
@@ -88,7 +93,22 @@ int main(int argc, char ** argv)
       const QString which = cli.value(pwDialog);
       QString name = "Praca/test@serwer", p;
       bool save = false;
-      if (which == "save") PasswordDialogs::saveSession(&w, name, save, true, true, {"Praca"});
+      if (which == "copy")
+      {
+        CopyParam p = config().DefaultCopyParam;
+        p.IncludeFileMask = "*.txt | zz*";
+        p.CPSLimit = 256 * 1024;
+        CopyDialog d(true, false, {"a.txt", "b.txt"}, "/home/test", p, fsSFTP, &w);
+        d.exec();
+      }
+      else if (which == "copyparams")
+      {
+        CopyParam p = config().DefaultCopyParam;
+        p.IncludeFileMask = "*.txt | zz*";
+        CopyParamCustomDialog d(&w, p, copyParamAttrs(true, fsSFTP));
+        d.exec();
+      }
+      else if (which == "save") PasswordDialogs::saveSession(&w, name, save, true, true, {"Praca"});
       else if (which == "master") PasswordDialogs::askMasterPassword(&w);
       else PasswordDialogs::changeMasterPassword(&w, p);
     });

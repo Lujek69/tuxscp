@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "copydialog.h"
+#include "config.h"
+#include "copyparamsframe.h"
 #include "anchors.h"
 #include "dirmodel.h"
 #include "transferqueue.h"
@@ -19,9 +21,24 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 
+namespace {
+// TLabel z OnClick (CopyParamLabel): kliknięcie otwiera ustawienia transferu
+class ClickLabel : public QLabel
+{
+public:
+  std::function<void()> Clicked;
+protected:
+  void mouseReleaseEvent(QMouseEvent * e) override
+  {
+    QLabel::mouseReleaseEvent(e);
+    if (Clicked && isEnabled()) Clicked();
+  }
+};
+} // namespace
+
 CopyDialog::CopyDialog(bool toRemote, bool move, const QStringList & names, const QString & targetDir,
-                       QWidget * parent)
-  : QDialog(parent), FToRemote(toRemote)
+                       const CopyParam & params, int protocol, QWidget * parent)
+  : QDialog(parent), FToRemote(toRemote), FParams(params), FAttrs(copyParamAttrs(toRemote, protocol))
 {
   // COPY_COPY_TOREMOTE / COPY_COPY_TOLOCAL; tytuł: COPY_(COPY|MOVE)_TO(REMOTE|LOCAL)_CAPTION
   const QString op = toRemote ? tr("Upload") : tr("Download");
@@ -67,19 +84,44 @@ CopyDialog::CopyDialog(bool toRemote, bool move, const QStringList & names, cons
 
   auto * group = a->place(new QGroupBox(tr("Transfer settings")), 8, 55, 551, 59, akLeft | akTop | akRight);
   auto * ga = new AnchorHost(group, {551, 59});
-  ga->place(new QLabel(tr("Default transfer settings")), 9, 20, 533, 35, akLeft | akTop | akRight | akBottom)
-    ->setAlignment(Qt::AlignLeft | Qt::AlignTop);
+  // CopyParamLabel: opis ustawień (GetInfoStr z separatorem "; "), kliknięcie otwiera ustawienia
+  auto * clickLabel = new ClickLabel;
+  FSettingsLabel = ga->place(clickLabel, 9, 20, 533, 35, akLeft | akTop | akRight | akBottom);
+  FSettingsLabel->setAlignment(Qt::AlignLeft | Qt::AlignTop);
+  FSettingsLabel->setWordWrap(true);
+  FSettingsLabel->setTextFormat(Qt::PlainText);
 
   // QueueCheck2: COPY_QUEUE z COPY_BACKGROUND
   FQueueCheck = a->place(new QCheckBox(tr("%1 (add to transfer queue)").arg(tr("Transfer in &background"))), 10, 120, 317, 17);
 
+  // TransferSettingsButton z menu presetów (CopyParamListPopup): Domyślne, presety, Konfiguruj...
   auto * settingsMenu = new QMenu(this);
-  settingsMenu->addAction(tr("&Default"))->setEnabled(false);
   auto * settings = a->place(new QToolButton, 8, 143, 175, 25);
   settings->setText(tr("Transfer settin&gs..."));
   settings->setMenu(settingsMenu);
   settings->setPopupMode(QToolButton::MenuButtonPopup);
-  settings->setEnabled(false);  // okno ustawień transferu – jeszcze nie przeniesione
+  auto openCustom = [this] {
+    CopyParamCustomDialog d(this, FParams, FAttrs);
+    if (d.exec() == QDialog::Accepted)
+    {
+      FParams = d.params();
+      updateSettings();
+    }
+  };
+  connect(settings, &QToolButton::clicked, this, openCustom);
+  connect(settingsMenu, &QMenu::aboutToShow, this, [this, settingsMenu] {
+    settingsMenu->clear();
+    auto addPreset = [&](const QString & name, const CopyParam & p) {
+      QAction * act = settingsMenu->addAction(name);
+      act->setCheckable(true);
+      act->setChecked(p == FParams);
+      connect(act, &QAction::triggered, this, [this, p] { FParams = p; updateSettings(); });
+    };
+    addPreset(tr("&Default"), config().DefaultCopyParam);
+    for (const CopyParamPreset & p : std::as_const(config().CopyParamList))
+      addPreset(p.Name, p.Params);
+  });
+  clickLabel->Clicked = openCustom;
 
   auto * ok = a->place(new QPushButton(tr("OK")), 307, 143, 80, 25, akTop | akRight);
   ok->setDefault(true);
@@ -89,7 +131,13 @@ CopyDialog::CopyDialog(bool toRemote, bool move, const QStringList & names, cons
   a->place(new QPushButton(tr("&Help")), 479, 143, 80, 25, akTop | akRight)->setEnabled(false);
 
   a->place(new QCheckBox(tr("&Do not show this dialog box again")), 10, 174, 253, 17)->setEnabled(false);
+  updateSettings();
   FDirectoryEdit->setFocus();
+}
+
+void CopyDialog::updateSettings()
+{
+  FSettingsLabel->setText(FParams.infoStr("; ", FAttrs));
 }
 
 QString CopyDialog::targetDirectory() const

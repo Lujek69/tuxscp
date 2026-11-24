@@ -22,6 +22,7 @@ struct Ctx
   HttpSession::Response * Resp;
   CURL * Curl;
   curl_off_t Reported = 0;
+  qint64 Sent = 0;   // bajty pliku przekazane do curl (limit UploadSize)
 };
 
 size_t writeCb(char * p, size_t s, size_t n, void * d)
@@ -52,15 +53,22 @@ size_t headerCb(char * p, size_t s, size_t n, void * d)
 size_t readFileCb(char * p, size_t s, size_t n, void * d)
 {
   auto * c = static_cast<Ctx *>(d);
-  const qint64 r = c->Req->UploadFile->read(p, qint64(s * n));
+  qint64 want = qint64(s * n);
+  if (c->Req->UploadSize >= 0)
+    want = qMin(want, c->Req->UploadSize - c->Sent);
+  if (want <= 0)
+    return 0;
+  const qint64 r = c->Req->UploadFile->read(p, want);
+  if (r > 0) c->Sent += r;
   return r < 0 ? CURL_READFUNC_ABORT : size_t(r);
 }
 
 int seekFileCb(void * d, curl_off_t offset, int origin)
 {
   auto * c = static_cast<Ctx *>(d);
-  if (origin != SEEK_SET || !c->Req->UploadFile->seek(qint64(offset)))
+  if (origin != SEEK_SET || !c->Req->UploadFile->seek(c->Req->UploadOffset + qint64(offset)))
     return CURL_SEEKFUNC_CANTSEEK;
+  c->Sent = qint64(offset);
   return CURL_SEEKFUNC_OK;
 }
 
@@ -100,6 +108,8 @@ HttpSession::Response HttpSession::perform(const Request & r)
 {
   Response resp;
   Ctx ctx{&r, &resp, FCurl};
+  if (r.UploadFile && r.UploadOffset > 0)
+    r.UploadFile->seek(r.UploadOffset);
   curl_easy_reset(FCurl);   // połączenie zostaje w pamięci podręcznej (keep-alive)
   FUrl = r.Url.toUtf8();
   FMethod = r.Method;

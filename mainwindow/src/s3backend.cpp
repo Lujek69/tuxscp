@@ -226,7 +226,7 @@ public:
   }
 
   IoResult upload(const QString & localFile, const QString & remoteFile, qint64 size, quint32, qint64 mtime,
-                  const Progress & progress) override
+                  const Progress & progress, qint64) override
   {
     QFile in(localFile);
     if (!in.open(QIODevice::ReadOnly))
@@ -234,6 +234,8 @@ public:
       FError = in.errorString();
       return IoFailed;
     }
+    if (size > MultipartThreshold)
+      return uploadMultipart(in, split(remoteFile), size, mtime, progress);
     HttpSession::Request q = request("PUT", split(remoteFile), {});
     q.UploadFile = &in;
     q.UploadSize = size;
@@ -246,10 +248,14 @@ public:
     return check(r, {200}) ? IoOk : IoFailed;
   }
 
-  IoResult download(const QString & remoteFile, const QString & localFile, qint64, const Progress & progress) override
+  // Pobieranie da się wznowić nagłówkiem Range; wysyłania (PUT) – nie
+  bool canResume(bool upload) const override { return !upload; }
+
+  IoResult download(const QString & remoteFile, const QString & localFile, qint64, const Progress & progress,
+                    qint64 offset) override
   {
     QFile out(localFile);
-    if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate))
+    if (!out.open(offset > 0 ? QIODevice::WriteOnly | QIODevice::Append : QIODevice::WriteOnly | QIODevice::Truncate))
     {
       FError = out.errorString();
       return IoFailed;
@@ -257,10 +263,12 @@ public:
     HttpSession::Request q = request("GET", split(remoteFile), {});
     q.DownloadFile = &out;
     q.Progress = progress;
+    if (offset > 0)
+      q.Headers << "Range: bytes=" + QByteArray::number(offset) + "-";
     const HttpSession::Response r = perform(q, split(remoteFile).Bucket);
     if (r.Canceled)
       return IoCanceled;
-    return check(r, {200}) ? IoOk : IoFailed;
+    return check(r, {200, 206}) ? IoOk : IoFailed;
   }
 
 private:
@@ -273,6 +281,68 @@ private:
     if (r.Key.endsWith('/'))
       r.Key.chop(1);
     return r;
+  }
+
+  // Wysyłanie wieloczęściowe (pliki powyżej 64 MB; S3 przyjmuje jednym PUT najwyżej 5 GB):
+  // CreateMultipartUpload, UploadPart (min. 5 MB, najwyżej 10 000 części), Complete; przy błędzie Abort
+  static constexpr qint64 MultipartThreshold = 64LL * 1024 * 1024;
+
+  IoResult uploadMultipart(QFile & in, const S3Path & p, qint64 size, qint64 mtime, const Progress & progress)
+  {
+    QList<QByteArray> headers;
+    if (mtime > 0)
+      headers << "x-amz-meta-mtime: " + QByteArray::number(mtime);
+    HttpSession::Response r = send("POST", p, {{"uploads", QString()}}, headers, QByteArray(""));
+    if (!check(r, {200}))
+      return IoFailed;
+    QString uploadId;
+    QXmlStreamReader x(r.Body);
+    while (!x.atEnd())
+      if (x.readNext() == QXmlStreamReader::StartElement && x.name() == u"UploadId")
+        uploadId = x.readElementText();
+    if (uploadId.isEmpty())
+    {
+      FError = errorMessage(r);
+      return IoFailed;
+    }
+    const qint64 minPart = 16LL * 1024 * 1024;
+    qint64 partSize = qMax(minPart, (size + 9999) / 10000);
+    partSize = (partSize + 1024 * 1024 - 1) / (1024 * 1024) * (1024 * 1024);
+    QByteArray complete = "<CompleteMultipartUpload>";
+    IoResult result = IoOk;
+    int part = 1;
+    for (qint64 offset = 0; offset < size; offset += partSize, ++part)
+    {
+      HttpSession::Request q = request("PUT", p, {{"partNumber", QString::number(part)}, {"uploadId", uploadId}});
+      q.UploadFile = &in;
+      q.UploadOffset = offset;
+      q.UploadSize = qMin(partSize, size - offset);
+      q.Progress = progress;
+      const HttpSession::Response pr = perform(q, p.Bucket);
+      if (pr.Canceled) { result = IoCanceled; break; }
+      if (!check(pr, {200})) { result = IoFailed; break; }
+      complete += "<Part><PartNumber>" + QByteArray::number(part) + "</PartNumber><ETag>" +
+                  QString::fromLatin1(pr.header("etag")).toHtmlEscaped().toLatin1() + "</ETag></Part>";
+    }
+    if (result == IoOk)
+    {
+      complete += "</CompleteMultipartUpload>";
+      const HttpSession::Response c = send("POST", p, {{"uploadId", uploadId}}, {"Content-Type: application/xml"}, complete);
+      // CompleteMultipartUpload potrafi zwrócić 200 z <Error> w treści
+      if (!check(c, {200}) || c.Body.contains("<Error>"))
+      {
+        if (c.Body.contains("<Error>"))
+          FError = errorMessage(c);
+        result = IoFailed;
+      }
+    }
+    if (result != IoOk)
+    {
+      const QString error = FError;
+      send("DELETE", p, {{"uploadId", uploadId}});   // AbortMultipartUpload – części nie zostają na serwerze
+      FError = error;
+    }
+    return result;
   }
 
   // Styl adresu (strona S3, S3UrlStyle): wirtualny host (kubełek.host/klucz, domyślny w WinSCP)

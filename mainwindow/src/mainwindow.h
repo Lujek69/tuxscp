@@ -83,6 +83,9 @@ private:
   RemoteFileSystem * FSftp = nullptr;
   TransferQueue * FQueue = nullptr;
   QLabel * FProtocolLabel = nullptr;
+  int FProtocol = fsSFTP;
+  QList<class QComboBox *> FTransferCombos;
+  void updateTransferCombos();
   QLabel * FLockLabel = nullptr;
   QLabel * FTimeLabel = nullptr;
   QTimer * FSessionTimer = nullptr;

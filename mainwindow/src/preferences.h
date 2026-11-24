@@ -2,6 +2,8 @@
 // Okno Preferences (TPreferencesDialog) budowane z Preferences.dfm.
 #pragma once
 
+#include "copyparam.h"
+
 #include <QDialog>
 #include <QSet>
 
@@ -28,4 +30,10 @@ private:
   QSet<QString> FSupported;   // nazwy kontrolek, które naprawdę coś zmieniają
   QString FEditorFont;
   int FEditorFontSize = 10;
+  // Strona Transfer: kopia robocza ustawień domyślnych i presetów (zapis po OK)
+  CopyParam FCopyParams;
+  QList<CopyParamPreset> FCopyParamList;
+  bool FCopyParamListDefaults = true;
+  void updateCopyParamList(int select);
+  void addEditCopyParam(int mode);   // CopyParamPresetDialog::Mode albo -1 = edycja domyślnych
 };

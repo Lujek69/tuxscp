@@ -35,7 +35,7 @@ add_custom_command(
   COMMENT "Generowanie słownika tłumaczeń")
 
 # Okna budowane w całości z .dfm przez DfmForm (tools/gen_form.py)
-set(DFM_FORMS Preferences FullSynchronize SynchronizeChecklist Synchronize SiteAdvanced ImportSessions)
+set(DFM_FORMS Preferences FullSynchronize SynchronizeChecklist Synchronize SiteAdvanced ImportSessions CopyParams CopyParamCustom CopyParamPreset)
 set(DFM_FORM_JSON)
 foreach(form ${DFM_FORMS})
   list(APPEND DFM_FORM_JSON res/forms/${form}.json)
@@ -66,6 +66,7 @@ qt_add_executable(linuxscp
   src/importsessions.cpp src/importsessions.h
   src/transferqueue.cpp src/transferqueue.h
   src/copydialog.cpp src/copydialog.h
+  src/copyparamsframe.cpp src/copyparamsframe.h
   src/opdialogs.cpp src/opdialogs.h
   src/editor.cpp src/editor.h
   src/config.cpp src/config.h src/copyparam.cpp src/copyparam.h src/filemasks.cpp src/filemasks.h

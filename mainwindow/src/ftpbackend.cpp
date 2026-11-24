@@ -237,11 +237,13 @@ public:
     return true;
   }
 
+  bool canResume(bool) const override { return true; }
+
   IoResult upload(const QString & localFile, const QString & remoteFile, qint64 size, quint32, qint64,
-                  const Progress & progress) override
+                  const Progress & progress, qint64 offset) override
   {
     QFile in(localFile);
-    if (!in.open(QIODevice::ReadOnly))
+    if (!in.open(QIODevice::ReadOnly) || (offset > 0 && !in.seek(offset)))
     {
       FError = in.errorString();
       return IoFailed;
@@ -249,7 +251,9 @@ public:
     Transfer t{&in, progress, 0, false};
     prepare(url(remoteFile, false));
     curl_easy_setopt(FCurl, CURLOPT_UPLOAD, 1L);
-    curl_easy_setopt(FCurl, CURLOPT_INFILESIZE_LARGE, curl_off_t(size));
+    curl_easy_setopt(FCurl, CURLOPT_INFILESIZE_LARGE, curl_off_t(size - offset));
+    if (offset > 0)
+      curl_easy_setopt(FCurl, CURLOPT_APPEND, 1L);   // APPE – dopisanie reszty do .filepart
     curl_easy_setopt(FCurl, CURLOPT_READFUNCTION, &readCallback);
     curl_easy_setopt(FCurl, CURLOPT_READDATA, &t);
     setProgress(t, true);
@@ -262,16 +266,19 @@ public:
     return r;
   }
 
-  IoResult download(const QString & remoteFile, const QString & localFile, qint64, const Progress & progress) override
+  IoResult download(const QString & remoteFile, const QString & localFile, qint64, const Progress & progress,
+                    qint64 offset) override
   {
     QFile out(localFile);
-    if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate))
+    if (!out.open(offset > 0 ? QIODevice::WriteOnly | QIODevice::Append : QIODevice::WriteOnly | QIODevice::Truncate))
     {
       FError = out.errorString();
       return IoFailed;
     }
     Transfer t{&out, progress, 0, false};
     prepare(url(remoteFile, false));
+    if (offset > 0)
+      curl_easy_setopt(FCurl, CURLOPT_RESUME_FROM_LARGE, curl_off_t(offset));   // REST
     curl_easy_setopt(FCurl, CURLOPT_WRITEFUNCTION, &fileWriteCallback);
     curl_easy_setopt(FCurl, CURLOPT_WRITEDATA, &t);
     setProgress(t, false);

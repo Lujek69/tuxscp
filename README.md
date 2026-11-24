@@ -124,7 +124,15 @@ Skrypt można uruchamiać wielokrotnie – `~/dane` jest odtwarzany od zera.
 - Hasła stron zapisywane w WinSCP.ini w formacie WinSCP (zaciemnione albo – z hasłem głównym –
   AES-256), okno „Zapisz sesję jako stronę”, hasło główne w Preferencjach > Bezpieczeństwo.
   Tunel SSH (strona Tunel): sesja do serwera pośredniego i kanał direct-tcpip, bez lokalnego portu.
-- Do zrobienia: powłoka SCP z ustawień, wysyłanie wieloczęściowe S3 (pliki > 5 GB), suma kontrolna przy porównaniu, pozostałe okna z `.dfm`,
+- Ustawienia transferu jak w WinSCP: okno „Ustawienia transferu” (z `CopyParams.dfm`), presety
+  (Preferencje > Transfer, lista na pasku narzędzi, menu w oknie kopiowania), zapis w
+  `[Configuration\Interface\CopyParam]`. Działają: tryb tekstowy/binarny/automatyczny (końce linii
+  według EOLType strony, BOM, Ctrl-Z), maska plików (włączanie `|` wykluczanie, katalogi, rozmiar,
+  czas), wykluczanie ukrytych plików i pustych katalogów, wielkość liter nazw, uprawnienia przy
+  wysyłaniu, czas plików i katalogów, tylko nowsze pliki, limit prędkości, wznawianie
+  przerwanych transferów (`.filepart`; SFTP i FTP w obie strony, WebDAV i S3 przy pobieraniu),
+  wysyłanie wieloczęściowe S3 (pliki > 64 MB w częściach, co pozwala przekroczyć limit 5 GB pojedynczego PUT).
+- Do zrobienia: powłoka SCP z ustawień, reguły automatycznego wyboru presetu, okno edycji maski, suma kontrolna przy porównaniu, pozostałe okna z `.dfm`,
   docelowo przeniesiony rdzeń WinSCP.
 
 Test konfiguracji (bez serwera; nie rusza prawdziwych ustawień):

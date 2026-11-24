@@ -30,7 +30,8 @@ public:
     QList<QByteArray> Headers;
     QByteArray Body;                 // treść żądania z pamięci
     QFile * UploadFile = nullptr;    // albo z pliku (PUT)
-    qint64 UploadSize = -1;
+    qint64 UploadSize = -1;          // ile bajtów od UploadOffset (część pliku przy S3 multipart)
+    qint64 UploadOffset = 0;
     QFile * DownloadFile = nullptr;  // odpowiedź do pliku zamiast do Response
     RemoteBackend::Progress Progress;
   };

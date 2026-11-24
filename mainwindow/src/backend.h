@@ -76,10 +76,13 @@ public:
   virtual bool chmod(const QString & path, quint32 mode) = 0;
   virtual bool setModificationTime(const QString & path, qint64 mtime) = 0;
   // mtime: czas modyfikacji źródła – protokoły, które ustawiają go przy wysyłaniu (WebDAV X-OC-Mtime)
+  // offset > 0: wznowienie – dane od tego miejsca dopisywane do istniejącego pliku (.filepart)
   virtual IoResult upload(const QString & localFile, const QString & remoteFile, qint64 size, quint32 mode,
-                          qint64 mtime, const Progress & progress) = 0;
+                          qint64 mtime, const Progress & progress, qint64 offset) = 0;
   virtual IoResult download(const QString & remoteFile, const QString & localFile, qint64 size,
-                            const Progress & progress) = 0;
+                            const Progress & progress, qint64 offset) = 0;
+  // Czy protokół umie wznowić przesyłanie w danym kierunku (WinSCP: SFTP i FTP; SCP nie)
+  virtual bool canResume(bool upload) const { Q_UNUSED(upload); return false; }
 
   // Opis ostatniego błędu (np. "Permission denied.\nError code: 3") – dopisywany pod nagłówkiem WinSCP
   virtual QString lastError() const = 0;

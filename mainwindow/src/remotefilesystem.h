@@ -63,6 +63,7 @@ public:
   Q_INVOKABLE int askHostKey(const QString & host, const QString & keyType, const QString & fingerprint,
                              bool changed);
   Q_INVOKABLE int askCertificate(const QString & siteKey, const QString & details, const QString & fingerprints);
+  Q_INVOKABLE int askResume(const QString & fileName, bool partialBigger);
   Q_INVOKABLE QString askPassword(const QString & title, const QString & prompt, bool echo);
   // 0 = Yes, 1 = Yes to All, 2 = No, 3 = No to All, 4 = Cancel
   Q_INVOKABLE int askOverwrite(const QString & fileName, bool remoteTarget, qint64 newSize,

@@ -213,19 +213,27 @@ public:
     return sftp_utimes(FSftp, path.toUtf8().constData(), times) == 0;
   }
 
+  bool canResume(bool) const override { return true; }
+
   IoResult upload(const QString & localFile, const QString & remoteFile, qint64, quint32 mode, qint64,
-                  const Progress & progress) override
+                  const Progress & progress, qint64 offset) override
   {
     FLocalError.clear();
     QFile in(localFile);
-    if (!in.open(QIODevice::ReadOnly))
+    if (!in.open(QIODevice::ReadOnly) || (offset > 0 && !in.seek(offset)))
     {
       FLocalError = in.errorString();
       return IoFailed;
     }
-    sftp_file f = sftp_open(FSftp, remoteFile.toUtf8().constData(), O_WRONLY | O_CREAT | O_TRUNC, mode_t(mode));
+    sftp_file f = sftp_open(FSftp, remoteFile.toUtf8().constData(), offset > 0 ? O_WRONLY : O_WRONLY | O_CREAT | O_TRUNC,
+                            mode_t(mode));
     if (!f)
       return IoFailed;
+    if (offset > 0 && sftp_seek64(f, quint64(offset)) < 0)
+    {
+      sftp_close(f);
+      return IoFailed;
+    }
     sftp_limits_t lim = sftp_limits(FSftp);
     const size_t chunk = lim ? size_t(qMin<quint64>(lim->max_write_length, 256 * 1024)) : 32768;
     sftp_limits_free(lim);
@@ -270,14 +278,19 @@ public:
   }
 
   IoResult download(const QString & remoteFile, const QString & localFile, qint64 size,
-                    const Progress & progress) override
+                    const Progress & progress, qint64 offset) override
   {
     FLocalError.clear();
     sftp_file f = sftp_open(FSftp, remoteFile.toUtf8().constData(), O_RDONLY, 0);
     if (!f)
       return IoFailed;
+    if (offset > 0 && sftp_seek64(f, quint64(offset)) < 0)
+    {
+      sftp_close(f);
+      return IoFailed;
+    }
     QFile out(localFile);
-    if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate))
+    if (!out.open(offset > 0 ? QIODevice::WriteOnly | QIODevice::Append : QIODevice::WriteOnly | QIODevice::Truncate))
     {
       sftp_close(f);
       FLocalError = out.errorString();
@@ -288,7 +301,7 @@ public:
     sftp_limits_free(lim);
     std::deque<sftp_aio> inflight;
     QByteArray buf(int(chunk), Qt::Uninitialized);
-    qint64 requested = 0;
+    qint64 requested = offset;
     IoResult result = IoOk;
     bool eof = false;
     while (!eof || !inflight.empty())

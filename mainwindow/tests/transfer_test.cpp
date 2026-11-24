@@ -216,7 +216,71 @@ int main(int argc, char ** argv)
   QTemporaryDir tmp2;
   CHECK(!runItem(q, false, {data + "/rzadki_3_GB.img"}, tmp2.path(), &error, 500) && error == "canceled",
         "transfer przerwany (" + error + ")");
-  CHECK(QDir(tmp2.path()).entryList(QDir::Files).isEmpty(), "po przerwaniu nie zostaje plik ani .filepart");
+  // Pobieranie da się wznowić we wszystkich protokołach poza SCP – wtedy zostaje tylko .filepart
+  {
+    const QStringList left = QDir(tmp2.path()).entryList(QDir::Files);
+    const bool resumable = s.Protocol != fsSCPonly;
+    CHECK(resumable ? left == QStringList{"rzadki_3_GB.img.filepart"} : left.isEmpty(),
+          resumable ? "po przerwaniu zostaje .filepart do wznowienia" : "po przerwaniu nie zostaje plik (SCP bez wznawiania)");
+  }
+
+  std::printf("4b. Wznowienie przerwanego pobierania\n");
+  if (s.Protocol != fsSCPonly)
+  {
+    QTemporaryDir tmp4;
+    auto add = [&](int cancelMs) {
+      QEventLoop l;
+      QString e;
+      bool c = false;
+      const int id = q.add(false, {data + "/100_MB.bin"}, tmp4.path(), false, true);   // bez pytań: wznów
+      QObject::connect(&q, &TransferQueue::itemFinished, &l, [&](int i, bool, const QString &, const QString & err, bool cn, bool) {
+        if (i == id) { e = err; c = cn; l.quit(); } });
+      if (cancelMs >= 0)
+        QObject::connect(&q, &TransferQueue::itemProgress, &l, [&](int i) {
+          if (const QueueItem * it = q.item(i); i == id && it && it->Progress.FileDone > 20 * 1024 * 1024) q.cancel(id); });
+      l.exec();
+      return c ? QString("canceled") : e;
+    };
+    CHECK(add(0) == "canceled", "pobieranie przerwane po ok. 20 MB");
+    const qint64 partial = QFileInfo(tmp4.path() + "/100_MB.bin.filepart").size();
+    CHECK(partial > 0 && partial < 100LL * 1024 * 1024, QString("częściowy plik: %1 MB").arg(partial / 1048576));
+    CHECK(add(-1).isEmpty(), "wznowienie bez błędów");
+    const auto remote100 = remoteTree(sshHost, s.PublicKeyFile, srv(data));
+    CHECK(sha(tmp4.path() + "/100_MB.bin") == remote100.value("100_MB.bin") && !QFile::exists(tmp4.path() + "/100_MB.bin.filepart"),
+          "suma SHA-256 wznowionego pliku zgodna z serwerem");
+  }
+  // Wysyłanie wznawiają SFTP i FTP (WebDAV i S3 – PUT całego pliku, SCP – wcale)
+  if (s.Protocol == fsSFTP || s.Protocol == fsSFTPonly || s.Protocol == fsFTP)
+  {
+    std::printf("4c. Wznowienie przerwanego wysyłania\n");
+    const QString R = remoteUpload + "/resume";
+    QProcess::execute("ssh", {"-i", s.PublicKeyFile, "-o", "BatchMode=yes", sshHost,
+                              QString("rm -rf '%1'; mkdir -p '%1'").arg(srv(R))});
+    settle();
+    const QString local = tmp.path() + "/100_MB.bin";
+    auto add = [&](bool cancel) {
+      QEventLoop l;
+      QString e;
+      bool c = false;
+      const int id = q.add(true, {local}, R, false, true);
+      QObject::connect(&q, &TransferQueue::itemFinished, &l, [&](int i, bool, const QString &, const QString & err, bool cn, bool) {
+        if (i == id) { e = err; c = cn; l.quit(); } });
+      if (cancel)
+        QObject::connect(&q, &TransferQueue::itemProgress, &l, [&](int i) {
+          if (const QueueItem * it = q.item(i); i == id && it && it->Progress.FileDone > 30 * 1024 * 1024) q.cancel(id); });
+      l.exec();
+      return c ? QString("canceled") : e;
+    };
+    CHECK(add(true) == "canceled", "wysyłanie przerwane po ok. 30 MB");
+    settle();
+    QProcess pr;
+    pr.start("ssh", {"-i", s.PublicKeyFile, "-o", "BatchMode=yes", sshHost, QString("stat -c %s '%1/100_MB.bin.filepart'").arg(srv(R))});
+    pr.waitForFinished(30000);
+    const qint64 part = QString::fromUtf8(pr.readAllStandardOutput()).trimmed().toLongLong();
+    CHECK(part > 0 && part < 100LL * 1024 * 1024, QString("częściowy plik na serwerze: %1 MB").arg(part / 1048576));
+    CHECK(add(false).isEmpty(), "wznowienie wysyłania bez błędów");
+    CHECK(remoteTree(sshHost, s.PublicKeyFile, srv(R)).value("100_MB.bin") == sha(local), "suma SHA-256 po wznowieniu wysyłania");
+  }
 
   std::printf("5. Katalog bez dostępu (oczekiwany błąd)\n");
   // askError pokazałby okno – w teście pomijamy go przez brak rodzica i automatyczne zamknięcie

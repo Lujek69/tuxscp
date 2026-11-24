@@ -3,6 +3,8 @@
 // oraz okno postępu transferu na pierwszym planie (Progress.dfm, uproszczone).
 #pragma once
 
+#include "copyparam.h"
+
 #include <QDialog>
 
 class QCheckBox;
@@ -17,13 +19,19 @@ class CopyDialog : public QDialog
 public:
   // toRemote = Upload; names = nazwy wybranych plików (do napisu "Upload file 'x' …")
   CopyDialog(bool toRemote, bool move, const QStringList & names, const QString & targetDir,
-             QWidget * parent = nullptr);
+             const CopyParam & params, int protocol, QWidget * parent = nullptr);
 
   QString targetDirectory() const;
   bool background() const;
+  CopyParam params() const { return FParams; }
 
 private:
+  void updateSettings();
+
   bool FToRemote;
+  CopyParam FParams;
+  int FAttrs;
+  class QLabel * FSettingsLabel;
   QComboBox * FDirectoryEdit;
   QCheckBox * FQueueCheck;
 };

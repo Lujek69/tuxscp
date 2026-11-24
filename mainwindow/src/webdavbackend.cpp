@@ -163,7 +163,7 @@ public:
   }
 
   IoResult upload(const QString & localFile, const QString & remoteFile, qint64 size, quint32, qint64 mtime,
-                  const Progress & progress) override
+                  const Progress & progress, qint64) override
   {
     QFile in(localFile);
     if (!in.open(QIODevice::ReadOnly))
@@ -185,10 +185,14 @@ public:
     return check(r, {200, 201, 204}) ? IoOk : IoFailed;
   }
 
-  IoResult download(const QString & remoteFile, const QString & localFile, qint64, const Progress & progress) override
+  // Pobieranie da się wznowić nagłówkiem Range; wysyłania (PUT) – nie
+  bool canResume(bool upload) const override { return !upload; }
+
+  IoResult download(const QString & remoteFile, const QString & localFile, qint64, const Progress & progress,
+                    qint64 offset) override
   {
     QFile out(localFile);
-    if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate))
+    if (!out.open(offset > 0 ? QIODevice::WriteOnly | QIODevice::Append : QIODevice::WriteOnly | QIODevice::Truncate))
     {
       FError = out.errorString();
       return IoFailed;
@@ -197,10 +201,12 @@ public:
     q.Url = url(remoteFile, false);
     q.DownloadFile = &out;
     q.Progress = progress;
+    if (offset > 0)
+      q.Headers << "Range: bytes=" + QByteArray::number(offset) + "-";
     const HttpSession::Response r = FHttp.perform(q);
     if (r.Canceled)
       return IoCanceled;
-    return check(r, {200}) ? IoOk : IoFailed;
+    return check(r, {200, 206}) ? IoOk : IoFailed;
   }
 
 private:
