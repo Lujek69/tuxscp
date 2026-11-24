@@ -6,10 +6,17 @@
 
 #include <libssh/libssh.h>
 
+#include <atomic>
+#include <memory>
+#include <thread>
+
+class SshTunnel;
+
 class SshConnection
 {
 public:
-  ~SshConnection() { close(); }
+  SshConnection();
+  ~SshConnection();
 
   bool open(const SessionData & d, const RemoteBackend::Callbacks & cb, QString & error);
   void close();
@@ -36,6 +43,27 @@ private:
   QByteArray FMarker;
   QByteArray FShellBuffer;
   RemoteBackend::Callbacks FCb;
+  std::unique_ptr<SshTunnel> FTunnel;
+};
+
+// Tunel SSH (strona Tunel, TTerminal::OpenTunnel): sesja do serwera pośredniego, kanał
+// direct-tcpip do celu i para gniazd – jeden koniec dostaje główna sesja libssh (SSH_OPTIONS_FD),
+// drugi obsługuje wątek przepisujący dane, bo sesji libssh używa tylko jeden wątek.
+class SshTunnel
+{
+public:
+  ~SshTunnel() { close(); }
+  // Zwraca gniazdo dla głównej sesji albo -1
+  int open(const SessionData & d, const RemoteBackend::Callbacks & cb, QString & error);
+  void close();
+
+private:
+  void pump(int fd);
+
+  SshConnection FSsh;
+  ssh_channel FChannel = nullptr;
+  std::thread FThread;
+  std::atomic<bool> FStop{false};
 };
 
 QString shellQuote(const QString & s);   // '…' z poprawnym '\''

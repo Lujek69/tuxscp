@@ -172,8 +172,9 @@ const QSet<QString> & SiteAdvancedDialog::supportedControls()
     "CompressionCheck", "CipherListBox", "CipherUpButton", "CipherDownButton",
     "KexListBox", "KexUpButton", "KexDownButton",
     "TimeoutEdit", "IPAutoButton", "IPv4Button", "IPv6Button",
-    // Serwer SFTP; tunel – tylko wyłączenie (połączenie przez tunel zgłasza, że go jeszcze nie ma)
-    "SftpServerEdit", "TunnelCheck",
+    // Serwer SFTP, tunel SSH (bez lokalnego portu – port tunelu jest zbędny)
+    "SftpServerEdit", "TunnelCheck", "TunnelHostNameEdit", "TunnelPortNumberEdit", "TunnelUserNameEdit",
+    "TunnelPasswordEdit", "TunnelPrivateKeyEdit3",
     // Pośrednik (SSH, FTP, WebDAV/S3)
     "SshProxyMethodCombo", "FtpProxyMethodCombo", "NeonProxyMethodCombo", "ProxyHostEdit", "ProxyPortEdit",
     "ProxyUsernameEdit", "ProxyPasswordEdit", "ProxyLocalCommandEdit", "ProxyDNSCombo",

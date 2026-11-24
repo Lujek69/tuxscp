@@ -44,7 +44,6 @@
  "Click to show hidden files": "Kliknij, aby pokazać ukryte pliki",
  "Command '%1'\nfailed with return code %2 and error message": "Polecenie '%1'\nzakończyło się kodem %2 i komunikatem błędu",
  "Comparing directories...": "Porównywanie katalogów...",
- "Connecting through an SSH tunnel is not supported yet. Turn off the tunnel in the Advanced Site Settings (Connection > Tunnel), or use a proxy command such as \"ssh -W %host:%port host\".": "Połączenie przez tunel SSH nie jest jeszcze obsługiwane. Wyłącz tunel w zaawansowanych ustawieniach witryny (Połączenie > Tunel) albo użyj polecenia proxy, np. \"ssh -W %host:%port host\".",
  "Connecting...": "Łączenie...",
  "Connection closed by proxy.": "Proxy zamknęło połączenie.",
  "Copying between two local panels is not supported yet. Connect to a server first.": "Kopiowanie między dwoma panelami lokalnymi nie jest jeszcze obsługiwane. Najpierw połącz się z serwerem.",

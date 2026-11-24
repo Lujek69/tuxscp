@@ -140,7 +140,7 @@ int main(int argc, char ** argv)
     s.setOption(kv.section('=', 0, 0), kv.section('=', 1), QString(QChar(0)));
   s.ProxyPassword = qEnvironmentVariable("PROXY_PASSWORD");
   // S3: login to klucz dostępu, więc konto ssh do sprawdzania plików podaje SSH_USER
-  const QString sshHost = qEnvironmentVariable("SSH_USER", s.UserName) + "@" + s.HostName;
+  const QString sshHost = qEnvironmentVariable("SSH_USER", s.UserName) + "@" + qEnvironmentVariable("SSH_HOST", s.HostName);
   // WebDAV: katalog główny serwera to podkatalog w systemie plików VM (np. /home/test/dav)
   const QString fsRoot = qEnvironmentVariable("REMOTE_FS_ROOT");
   auto srv = [&](const QString & p) { return fsRoot + p; };

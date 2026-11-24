@@ -1062,7 +1062,6 @@
 "Connected": "Połączone",
 "Connected with %1, negotiating TLS connection...": "Połączono z %1, negocjowanie połączenia TLS...",
 "Connected with %1. Waiting for welcome message...": "Połączone z %1. Czekam na komunikat powitalny...",
-"Connecting through an SSH tunnel is not supported yet. Turn off the tunnel in the Advanced Site Settings (Connection > Tunnel), or use a proxy command such as \"ssh -W %host:%port host\".": "Połączenie przez tunel SSH nie jest jeszcze obsługiwane. Wyłącz tunel w zaawansowanych ustawieniach witryny (Połączenie > Tunel) albo użyj polecenia proxy, np. \"ssh -W %host:%port host\".",
 "Connecting through tunnel...": "Połączenie przez tunel...",
 "Connecting to %1 ...": "Łączenie z %1...",
 "Connecting to host...": "Wzywanie hosta...",

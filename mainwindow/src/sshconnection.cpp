@@ -14,6 +14,9 @@
 #include <cerrno>
 #include <cstring>
 #include <netdb.h>
+#include <unistd.h>
+#include <sys/socket.h>
+#include <poll.h>
 
 namespace {
 QString tr(const char * s) { return QCoreApplication::translate("RemoteWorker", s); }
@@ -25,6 +28,9 @@ QString shellQuote(const QString & s)
   q.replace('\'', "'\\''");
   return '\'' + q + '\'';
 }
+
+SshConnection::SshConnection() = default;
+SshConnection::~SshConnection() { close(); }
 
 void SshConnection::close()
 {
@@ -41,20 +47,17 @@ void SshConnection::close()
     ssh_free(FSsh);
     FSsh = nullptr;
   }
+  if (FTunnel)
+  {
+    FTunnel->close();
+    FTunnel.reset();
+  }
 }
 
 bool SshConnection::open(const SessionData & d, const RemoteBackend::Callbacks & cb, QString & error)
 {
   close();
   FCb = cb;
-  if (d.optionBool("Tunnel", false))
-  {
-    // Tunel SSH (strona Tunel, np. z ProxyJump w imporcie OpenSSH) – jeszcze nie ma; nie łączymy
-    // się po cichu bezpośrednio
-    error = tr("Connecting through an SSH tunnel is not supported yet. Turn off the tunnel in the Advanced Site "
-               "Settings (Connection > Tunnel), or use a proxy command such as \"ssh -W %host:%port host\".");
-    return false;
-  }
   FCb.Progress(tr("Searching for host..."));
   FSsh = ssh_new();
   const QByteArray host = d.HostName.toUtf8();
@@ -80,6 +83,18 @@ bool SshConnection::open(const SessionData & d, const RemoteBackend::Callbacks &
     error = tr("The server does not support the operation.") + "\n(Telnet proxy)";
     close();
     return false;
+  }
+  else if (d.optionBool("Tunnel", false))
+  {
+    FTunnel = std::make_unique<SshTunnel>();
+    const int fd = FTunnel->open(d, cb, error);
+    if (fd < 0)
+    {
+      close();
+      return false;
+    }
+    socket_t s = fd;
+    ssh_options_set(FSsh, SSH_OPTIONS_FD, &s);
   }
   else
   {
@@ -473,4 +488,111 @@ int SshConnection::shell(const QString & command, QByteArray * out, QByteArray *
     for (int e; (e = ssh_channel_read_nonblocking(FShell, buf, sizeof buf, 1)) > 0;)
       if (err) err->append(buf, e);
   }
+}
+
+// ---------------------------------------------------------------------------
+int SshTunnel::open(const SessionData & d, const RemoteBackend::Callbacks & cb, QString & error)
+{
+  // Dane sesji tunelu: serwer pośredni z ustawień strony, reszta (pośrednik, limit czasu, szyfry)
+  // jak w stronie głównej – tak jak TTerminal::OpenTunnel
+  SessionData t = d;
+  t.Options.remove("Tunnel");
+  t.Options.remove("SftpServer");
+  t.HostName = d.option("TunnelHostName");
+  t.PortNumber = d.optionInt("TunnelPortNumber", 22);
+  t.UserName = d.option("TunnelUserName");
+  t.Password = d.TunnelPassword;
+  t.PublicKeyFile = d.option("TunnelPublicKeyFile");
+  t.Options.remove("Password");
+  if (t.HostName.isEmpty())
+  {
+    error = tr("Host name must be specified.");
+    return -1;
+  }
+  cb.Progress(tr("Opening tunnel..."));
+  if (!FSsh.open(t, cb, error))
+  {
+    error = tr("Error while tunneling the connection.\n \n%1").arg(error);   // TUNNEL_ERROR
+    return -1;
+  }
+  FChannel = ssh_channel_new(FSsh.session());
+  if (!FChannel ||
+      ssh_channel_open_forward(FChannel, d.HostName.toUtf8().constData(), d.PortNumber, "127.0.0.1", 0) != SSH_OK)
+  {
+    error = tr("Error while tunneling the connection.\n \n%1").arg(FSsh.sshError());
+    close();
+    return -1;
+  }
+  int fds[2];
+  if (socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, fds) != 0)
+  {
+    error = QString::fromLocal8Bit(strerror(errno));
+    close();
+    return -1;
+  }
+  FStop = false;
+  FThread = std::thread([this, fd = fds[1]] { pump(fd); });
+  return fds[0];
+}
+
+void SshTunnel::pump(int fd)
+{
+  ssh_session s = FSsh.session();
+  const int sshFd = ssh_get_fd(s);
+  char buf[65536];
+  auto writeAll = [](int f, const char * p, ssize_t n) {
+    while (n > 0)
+    {
+      const ssize_t w = ::send(f, p, size_t(n), MSG_NOSIGNAL);
+      if (w <= 0) return false;
+      p += w;
+      n -= w;
+    }
+    return true;
+  };
+  while (!FStop)
+  {
+    bool progress = false;
+    // Kanał -> gniazdo (read_nonblocking przetwarza też dane czekające w gnieździe sesji)
+    const int n = ssh_channel_read_nonblocking(FChannel, buf, sizeof buf, 0);
+    if (n > 0)
+    {
+      if (!writeAll(fd, buf, n)) break;
+      progress = true;
+    }
+    else if (n == SSH_ERROR || ssh_channel_is_eof(FChannel) || ssh_channel_is_closed(FChannel))
+      break;
+    // Gniazdo -> kanał
+    pollfd p = {fd, POLLIN, 0};
+    if (::poll(&p, 1, 0) > 0)
+    {
+      const ssize_t r = ::recv(fd, buf, sizeof buf, 0);
+      if (r <= 0) break;
+      if (ssh_channel_write(FChannel, buf, uint32_t(r)) != int(r)) break;
+      progress = true;
+    }
+    if (!progress)
+    {
+      pollfd both[2] = {{fd, POLLIN, 0}, {sshFd, POLLIN, 0}};
+      ::poll(both, 2, 50);
+    }
+  }
+  if (FChannel && !ssh_channel_is_closed(FChannel))
+    ssh_channel_send_eof(FChannel);
+  ::shutdown(fd, SHUT_RDWR);
+  ::close(fd);
+}
+
+void SshTunnel::close()
+{
+  FStop = true;
+  if (FThread.joinable())
+    FThread.join();
+  if (FChannel)
+  {
+    ssh_channel_close(FChannel);
+    ssh_channel_free(FChannel);
+    FChannel = nullptr;
+  }
+  FSsh.close();
 }

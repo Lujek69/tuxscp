@@ -121,8 +121,10 @@ Skrypt można uruchamiać wielokrotnie – `~/dane` jest odtwarzany od zera.
   kompresja, kolejność szyfrów i wymiany kluczy, opcje uwierzytelniania, własny serwer SFTP, FTP
   aktywny/konto/MLSD, zakres TLS i certyfikat klienta, opcje S3; pozostałe pola są wyszarzone),
   import stron z PuTTY, FileZilli, OpenSSH (`~/.ssh/config` z `Include`), innego WinSCP.ini i known_hosts.
-- Do zrobienia: tunel SSH, powłoka SCP z ustawień, hasła w WinSCP.ini, hasło główne,
-  wysyłanie wieloczęściowe S3 (pliki > 5 GB), suma kontrolna przy porównaniu, pozostałe okna z `.dfm`,
+- Hasła stron zapisywane w WinSCP.ini w formacie WinSCP (zaciemnione albo – z hasłem głównym –
+  AES-256), okno „Zapisz sesję jako stronę”, hasło główne w Preferencjach > Bezpieczeństwo.
+  Tunel SSH (strona Tunel): sesja do serwera pośredniego i kanał direct-tcpip, bez lokalnego portu.
+- Do zrobienia: powłoka SCP z ustawień, wysyłanie wieloczęściowe S3 (pliki > 5 GB), suma kontrolna przy porównaniu, pozostałe okna z `.dfm`,
   docelowo przeniesiony rdzeń WinSCP.
 
 Test konfiguracji (bez serwera; nie rusza prawdziwych ustawień):
