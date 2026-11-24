@@ -83,11 +83,24 @@ MainWindow::MainWindow(UiDef * ui, QWidget * parent) : QMainWindow(parent), FUi(
   FTabs->setExpanding(false);
   FTabs->setDrawBase(true);
   FTabs->setIconSize(QSize(16, 16));
-  FTabs->addTab(QIcon::fromTheme("computer"), tr("Local"));
-  FTabs->addTab(QIcon::fromTheme("tab-new"), tr("New Tab"));
+  FTabs->setTabsClosable(true);
+  FTabs->setMovable(false);
+  rebuildTabs();
+  // Ostatnia karta "Nowa karta" otwiera okno logowania; pozostałe przełączają sesje
   connect(FTabs, &QTabBar::tabBarClicked, this, [this](int i) {
-    if (i == 1)
-      QTimer::singleShot(0, this, [this] { FTabs->setCurrentIndex(0); showLogin(); });
+    if (i == FTabs->count() - 1)
+      QTimer::singleShot(0, this, [this] {
+        rebuildTabs();
+        showLogin();
+      });
+  });
+  connect(FTabs, &QTabBar::currentChanged, this, [this](int i) {
+    if (i >= 0 && i < FSessions.size() && FSessions[i] != FCurrent)
+      switchToSession(FSessions[i]);
+  });
+  connect(FTabs, &QTabBar::tabCloseRequested, this, [this](int i) {
+    if (i >= 0 && i < FSessions.size())
+      closeSessionTab(FSessions[i]);
   });
   FTabs->setStyleSheet(
     "QTabBar { background: #f0f0f0; }"
@@ -344,6 +357,25 @@ void MainWindow::connectActions()
   on("SavedSessionsAction2", [this] { showLogin(); });
   on("DisconnectSessionAction", [this] { closeSession(); });
   on("CloseTabAction", [this] { closeSession(); });
+  // Duplikat karty: ta sama strona w nowej karcie, w tym samym katalogu zdalnym
+  on("DuplicateTabAction", [this] {
+    if (!FCurrent)
+      return;
+    SessionData d = FCurrent->Data;
+    d.RemoteDirectory = FRemote->model()->path();
+    openSession(d);
+  });
+  // Ctrl+Tab / Ctrl+Shift+Tab: kolejna/poprzednia karta (TTerminalManager::CycleTerminals)
+  for (const bool forward : {true, false})
+  {
+    auto * cycle = new QShortcut(QKeySequence(forward ? Qt::CTRL | Qt::Key_Tab : Qt::CTRL | Qt::SHIFT | Qt::Key_Backtab), this);
+    connect(cycle, &QShortcut::activated, this, [this, forward] {
+      if (FSessions.size() < 2 || !FCurrent)
+        return;
+      const int i = int(FSessions.indexOf(FCurrent));
+      switchToSession(FSessions[(i + (forward ? 1 : -1) + FSessions.size()) % FSessions.size()]);
+    });
+  }
   for (const char * a : {"LocalCopyAction", "LocalCopyNonQueueAction", "LocalCopyQueueAction"})
     on(a, [this] { copyFiles(FLocal); });
   for (const char * a : {"RemoteCopyAction", "RemoteCopyNonQueueAction", "RemoteCopyQueueAction"})
@@ -967,7 +999,6 @@ void MainWindow::openSession(const SessionData & data)
     showLogin();
     return;
   }
-  closeSession();
 
   // Hasła zapisane w stronie (zaszyfrowane jak w WinSCP); przy haśle głównym – pytanie o nie
   SessionData session = data;
@@ -1015,57 +1046,47 @@ void MainWindow::openSession(const SessionData & data)
     dlg->deleteLater();
     fs->deleteLater();
   });
-  connect(fs, &RemoteFileSystem::opened, this, [=](const QString & home) {
+  connect(fs, &RemoteFileSystem::opened, this, [=, this](const QString & home) {
     if (*done) return;
     *done = true;
     dlg->deleteLater();
-    FSftp = fs;
-    connect(fs, &RemoteFileSystem::connectionLost, this, [this](const QString & msg) {
+    // Nowa karta (TTerminalManager::NewSession) – bieżąca sesja zostaje otwarta w swojej karcie
+    auto * tab = new SessionTab;
+    tab->Fs = fs;
+    tab->Data = data;
+    tab->Protocol = data.Protocol;
+    tab->Start = QDateTime::currentDateTime();
+    tab->RemotePath = data.RemoteDirectory.isEmpty() ? home : data.RemoteDirectory;
+    tab->LocalPath = data.LocalDirectory.isEmpty() ? FLocal->model()->path() : data.LocalDirectory;
+    tab->Queue = new TransferQueue(this, session, this);   // z odszyfrowanymi hasłami
+    tab->Queue->setLog(sessionLog, "[Background 1] ");
+    connect(fs, &RemoteFileSystem::connectionLost, this, [this, tab](const QString & msg) {
+      if (!FSessions.contains(tab))
+        return;
       QMessageBox::critical(this, tr("Error"), msg);
-      closeSession();
+      closeSessionTab(tab);
     });
-    FRemote->setFileSystem(fs, data.RemoteDirectory.isEmpty() ? home : data.RemoteDirectory);
-    FQueue = new TransferQueue(this, session, this);   // z odszyfrowanymi hasłami
-    FQueue->setLog(sessionLog, "[Background 1] ");
-    FProtocol = data.Protocol;
-    connect(FQueue, &TransferQueue::changed, this, &MainWindow::rebuildQueueView);
-    connect(FQueue, &TransferQueue::itemProgress, this, &MainWindow::updateQueueRow);
-    connect(FQueue, &TransferQueue::itemFinished, this,
-            [this](int, bool upload, const QString & target, const QString & error, bool canceled, bool move) {
-      FilePanel * targetPanel = upload ? FRemote : FLocal;
-      if (targetPanel->model()->path() == target || target.startsWith(targetPanel->model()->path() + '/'))
-        targetPanel->refresh();
-      if (move)
-        (upload ? FLocal : FRemote)->refresh();   // oryginały usunięte
+    connect(tab->Queue, &TransferQueue::changed, this, [this, tab] {
+      if (FCurrent == tab) rebuildQueueView();
+    });
+    connect(tab->Queue, &TransferQueue::itemProgress, this, [this, tab](int id) {
+      if (FCurrent == tab) updateQueueRow(id);
+    });
+    connect(tab->Queue, &TransferQueue::itemFinished, this,
+            [this, tab](int, bool upload, const QString & target, const QString & error, bool canceled, bool move) {
+      if (FCurrent == tab)
+      {
+        FilePanel * targetPanel = upload ? FRemote : FLocal;
+        if (targetPanel->model()->path() == target || target.startsWith(targetPanel->model()->path() + '/'))
+          targetPanel->refresh();
+        if (move)
+          (upload ? FLocal : FRemote)->refresh();   // oryginały usunięte
+      }
       if (!error.isEmpty() && !canceled)
         QMessageBox::critical(this, tr("Error"), error);
     });
-    if (!data.LocalDirectory.isEmpty())
-      FLocal->navigate(data.LocalDirectory);
-    FTabs->setTabText(0, data.sessionName());
-    // Kolor strony: ikona karty i tło obu paneli (WinSCP: SessionColor, PanelColor)
-    const int color = data.optionInt("Color", 0);
-    FTabs->setTabIcon(0, color ? SessionColor::icon(color) : QIcon::fromTheme("network-server"));
-    FLocal->setSessionColor(SessionColor::toQColor(color));
-    FRemote->setSessionColor(SessionColor::toQColor(color));
-    FProtocolLabel->setText(fs->protocolName());
-    // Kłódka tylko przy połączeniu szyfrowanym (SSH, FTPS) – jak w pasku stanu WinSCP
-    if (fs->isEncrypted())
-    {
-      FLockLabel->setPixmap(QIcon::fromTheme("dialog-password").pixmap(16, 16));
-      FLockLabel->setToolTip(fs->protocolName().startsWith("S") ? tr("Encryption: SSH") : tr("Encryption: TLS"));
-    }
-    else
-    {
-      FLockLabel->clear();
-      FLockLabel->setToolTip(tr("Not encrypted"));
-    }
-    FSessionStart = QDateTime::currentDateTime();
-    FTimeLabel->setText("0:00:00");
-    FSessionTimer->start();
-    // CanConsole: protokół z poleceniami powłoki (SFTP, SCP, FTP)
-    if (QAction * console = FUi->action("ConsoleAction"))
-      console->setEnabled(FSftp && FSftp->canExecute());
+    FSessions << tab;
+    switchToSession(tab);
     emit sessionOpened();
   });
   connect(fs, &RemoteFileSystem::openFailed, this, [=](const QString & msg) {
@@ -1082,31 +1103,126 @@ void MainWindow::openSession(const SessionData & data)
 
 void MainWindow::closeSession()
 {
-  if (!FSftp)
-    return;
-  FSessionTimer->stop();
-  // HideFileFindDialog: okno wyszukiwania dotyczy tej sesji
-  if (FFindDialog)
+  if (FCurrent)
+    closeSessionTab(FCurrent);
+}
+
+// Karty: sesje, a na końcu "Nowa karta"; bez sesji – karta "Lokalny" (tryb lokalny WinSCP 6)
+void MainWindow::rebuildTabs()
+{
+  const QSignalBlocker b(FTabs);
+  while (FTabs->count() > 0)
+    FTabs->removeTab(0);
+  for (SessionTab * t : std::as_const(FSessions))
   {
-    FFindDialog->init(nullptr, QString());
-    FFindDialog->hide();
+    const int color = t->Data.optionInt("Color", 0);
+    const int i = FTabs->addTab(color ? SessionColor::icon(color) : QIcon::fromTheme("network-server"), t->Data.sessionName());
+    FTabs->setTabToolTip(i, t->Data.sessionName());
   }
-  delete FQueue;
-  FQueue = nullptr;
+  if (FSessions.isEmpty())
+  {
+    FTabs->addTab(QIcon::fromTheme("computer"), tr("Local"));
+    FTabs->setTabButton(0, QTabBar::RightSide, nullptr);
+  }
+  const int newTab = FTabs->addTab(QIcon::fromTheme("tab-new"), tr("New Tab"));
+  FTabs->setTabButton(newTab, QTabBar::RightSide, nullptr);
+  FTabs->setTabButton(newTab, QTabBar::LeftSide, nullptr);
+  FTabs->setCurrentIndex(FCurrent ? int(FSessions.indexOf(FCurrent)) : 0);
+}
+
+// TCustomScpExplorerForm::SessionChanged: panele, kolejka, pasek stanu i tytuł dla wybranej karty
+void MainWindow::switchToSession(SessionTab * s)
+{
+  if (FCurrent && FCurrent != s && FSessions.contains(FCurrent))
+  {
+    FCurrent->LocalPath = FLocal->model()->path();
+    FCurrent->RemotePath = FRemote->model()->path();
+  }
+  FCurrent = s;
+  if (FFindDialog)
+    FFindDialog->hide();   // okno wyszukiwania dotyczy jednej sesji
+  if (s)
+  {
+    FSftp = s->Fs;
+    FQueue = s->Queue;
+    FProtocol = s->Protocol;
+    FSessionStart = s->Start;
+    FRemote->setFileSystem(s->Fs, s->RemotePath);
+    if (!s->LocalPath.isEmpty() && s->LocalPath != FLocal->model()->path())
+      FLocal->navigate(s->LocalPath, false);
+  }
+  else
+  {
+    FSftp = nullptr;
+    FQueue = nullptr;
+    FRemote->setFileSystem(FOtherLocalFs, QDir::homePath());
+  }
+  applySessionLook();
+  rebuildTabs();
   rebuildQueueView();
-  FRemote->setFileSystem(FOtherLocalFs, QDir::homePath());
-  FSftp->deleteLater();
-  FSftp = nullptr;
-  if (QAction * console = FUi->action("ConsoleAction"))
-    console->setEnabled(false);
-  FTabs->setTabText(0, tr("Local"));
-  FTabs->setTabIcon(0, QIcon::fromTheme("computer"));
-  FLocal->setSessionColor(QColor());
-  FRemote->setSessionColor(QColor());
-  FProtocolLabel->clear();
-  FLockLabel->clear();
-  FTimeLabel->clear();
+  if (FQueue)
+    setQueueVisible(config().QueueViewShow == 0 || (config().QueueViewShow == 1 && !FQueue->isEmpty()));
+  transferPresetAutoSelect();
   updateTitle();
+}
+
+void MainWindow::applySessionLook()
+{
+  const int color = FCurrent ? FCurrent->Data.optionInt("Color", 0) : 0;
+  FLocal->setSessionColor(SessionColor::toQColor(color));
+  FRemote->setSessionColor(SessionColor::toQColor(color));
+  if (QAction * console = FUi->action("ConsoleAction"))
+    console->setEnabled(FSftp && FSftp->canExecute());
+  if (!FSftp)
+  {
+    FSessionTimer->stop();
+    FProtocolLabel->clear();
+    FLockLabel->clear();
+    FTimeLabel->clear();
+    return;
+  }
+  FProtocolLabel->setText(FSftp->protocolName());
+  // Kłódka tylko przy połączeniu szyfrowanym (SSH, FTPS) – jak w pasku stanu WinSCP
+  if (FSftp->isEncrypted())
+  {
+    FLockLabel->setPixmap(QIcon::fromTheme("dialog-password").pixmap(16, 16));
+    FLockLabel->setToolTip(FSftp->protocolName().startsWith("S") ? tr("Encryption: SSH") : tr("Encryption: TLS"));
+  }
+  else
+  {
+    FLockLabel->clear();
+    FLockLabel->setToolTip(tr("Not encrypted"));
+  }
+  FSessionTimer->start();
+  const qint64 secs = FSessionStart.secsTo(QDateTime::currentDateTime());
+  FTimeLabel->setText(QString("%1:%2:%3").arg(secs / 3600).arg(secs / 60 % 60, 2, 10, QChar('0')).arg(secs % 60, 2, 10, QChar('0')));
+}
+
+// Zamknięcie karty: kolejka i połączenie tej sesji; bieżąca przechodzi na sąsiednią kartę
+void MainWindow::closeSessionTab(SessionTab * s)
+{
+  const int index = int(FSessions.indexOf(s));
+  if (index < 0)
+    return;
+  FSessions.removeAt(index);
+  if (FCurrent == s)
+  {
+    if (FFindDialog)
+    {
+      FFindDialog->init(nullptr, QString());
+      FFindDialog->hide();
+    }
+    FCurrent = nullptr;
+    FSftp = nullptr;
+    FQueue = nullptr;
+    switchToSession(FSessions.isEmpty() ? nullptr : FSessions.value(qMin(index, int(FSessions.size()) - 1)));
+  }
+  else
+    rebuildTabs();
+  delete s->Queue;
+  disconnect(s->Fs, nullptr, this, nullptr);
+  s->Fs->deleteLater();
+  delete s;
 }
 
 // Upload / Download: okno Copy, potem kolejka (w tle) albo okno postępu (na pierwszym planie)
@@ -1228,6 +1344,36 @@ void MainWindow::debugCopy(const QString & spec)
               a->trigger();
           qWarning("zapisano, odsyłanie...");
         }
+  }
+  else if (op == "closeall")
+  {
+    // Test kart: zamknięcie wszystkich sesji – powrót do karty "Lokalny"
+    while (FCurrent)
+      closeSession();
+  }
+  else if (op == "duplicate")
+  {
+    // Test kart: druga sesja (Duplikuj kartę) w katalogu "name", potem powrót do pierwszej
+    FRemote->navigate(name.isEmpty() ? FRemote->model()->path() : name);
+    QTimer::singleShot(500, this, [this] {
+      FUi->action("DuplicateTabAction")->trigger();
+      QTimer::singleShot(2500, this, [this] {
+        if (FSessions.size() > 1)
+          FRemote->navigate("/home/test");   // druga karta w innym katalogu
+      });
+      QTimer::singleShot(3500, this, [this] {
+        if (FSessions.size() > 1) switchToSession(FSessions.first());
+      });
+      // Kontrola w dzienniku: katalogi obu kart po przełączaniu
+      QTimer::singleShot(4500, this, [this] {
+        qWarning("karta 1: %s", qPrintable(FRemote->model()->path()));
+        if (FSessions.size() > 1) switchToSession(FSessions.last());
+      });
+      QTimer::singleShot(5500, this, [this] {
+        qWarning("karta 2: %s, kart sesji: %d", qPrintable(FRemote->model()->path()), int(FSessions.size()));
+        if (FSessions.size() > 1) switchToSession(FSessions.first());
+      });
+    });
   }
   else if (op == "console")
     openConsole(QString(), name);
@@ -1470,6 +1616,7 @@ void MainWindow::editRemote(const QString & remotePath, const QString & editor, 
   const QString name = remotePath.mid(remotePath.lastIndexOf('/') + 1);
   const QString remoteDir = FileSystem::parentOf(remotePath);
   const QString local = dir + "/" + name;
+  FEditQueues.insert(local, FQueue);
   if (isNew)
   {
     QFile f(local);
@@ -1508,19 +1655,21 @@ void MainWindow::editRemote(const QString & remotePath, const QString & editor, 
 // Odesłanie edytowanego pliku w tle, bez pytania o nadpisanie (jak WinSCP)
 void MainWindow::uploadEdited(const QString & localFile, const QString & remoteDir, EditorWindow * editor)
 {
-  if (!FQueue)
+  // Odsyłanie przez kolejkę sesji, z której plik był otwarty (karta mogła się zmienić)
+  TransferQueue * queue = FEditQueues.contains(localFile) ? FEditQueues.value(localFile).data() : FQueue;
+  if (!queue)
   {
     QMessageBox::critical(editor ? static_cast<QWidget *>(editor) : this, tr("Error"),
                           tr("Cannot upload file '%1': the session was closed.").arg(QFileInfo(localFile).fileName()));
     return;
   }
   const CopyParam params = editCopyParam();
-  const int id = FQueue->add(true, {localFile}, remoteDir, false, true, &params);
+  const int id = queue->add(true, {localFile}, remoteDir, false, true, &params);
   QPointer<EditorWindow> ed(editor);
   if (ed)
     ed->setUploading(true);
   auto c = std::make_shared<QMetaObject::Connection>();
-  *c = connect(FQueue, &TransferQueue::itemFinished, this,
+  *c = connect(queue, &TransferQueue::itemFinished, this,
                [=, this](int i, bool, const QString &, const QString & error, bool canceled, bool) {
     if (i != id) return;
     disconnect(*c);
@@ -1528,7 +1677,7 @@ void MainWindow::uploadEdited(const QString & localFile, const QString & remoteD
       ed->setUploading(false);
     if (!error.isEmpty() && !canceled)
       QMessageBox::critical(ed ? static_cast<QWidget *>(ed) : this, tr("Error"), error);
-    else if (FRemote->model()->path() == remoteDir)
+    else if (queue == FQueue && FRemote->model()->path() == remoteDir)
       FRemote->refresh();
   });
 }

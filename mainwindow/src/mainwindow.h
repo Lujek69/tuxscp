@@ -10,6 +10,7 @@
 #include <QUrl>
 #include "customcommand.h"
 #include <QMainWindow>
+#include <QPointer>
 
 class FilePanel;
 class LocalFileSystem;
@@ -92,6 +93,23 @@ private:
   QTreeWidget * FQueueView = nullptr;
   LocalFileSystem * FLocalFs = nullptr;
   LocalFileSystem * FOtherLocalFs = nullptr;
+  // Sesje w kartach (TTerminalManager): stan każdej karty; FSftp/FQueue/FProtocol = bieżąca
+  struct SessionTab
+  {
+    RemoteFileSystem * Fs = nullptr;
+    TransferQueue * Queue = nullptr;
+    SessionData Data;
+    int Protocol = 0;
+    QDateTime Start;
+    QString LocalPath, RemotePath;
+  };
+  QList<SessionTab *> FSessions;
+  SessionTab * FCurrent = nullptr;
+  void switchToSession(SessionTab * s);
+  void closeSessionTab(SessionTab * s);
+  void rebuildTabs();
+  void applySessionLook();   // karta, kolory, pasek stanu dla bieżącej sesji (albo trybu lokalnego)
+  QHash<QString, QPointer<TransferQueue>> FEditQueues;   // edytowany plik -> kolejka jego sesji
   RemoteFileSystem * FSftp = nullptr;
   class FileFindDialog * FFindDialog = nullptr;
   QString FCopyParamAutoSelected, FCopyParamDefault;   // TCustomScpExplorerForm: ostatni wybrany automatycznie / "domyślny"

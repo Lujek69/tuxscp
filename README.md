@@ -177,7 +177,10 @@ Skrypt można uruchamiać wielokrotnie – `~/dane` jest odtwarzany od zera.
   `-criteria`), `option` (`batch`, `confirm`, `echo`, `transfer`, `failonnomatch`), `echo`, `help`
   (opisy z WinSCP), `%1%` i `%TIMESTAMP#…%`; w skrypcie `batch abort` i `confirm off`, potem
   interaktywnie (pytania z przyciskami jak w WinSCP, np. „(T)ak, (N)ie, (A)nuluj”), kod wyjścia 1 przy błędzie.
-- Do zrobienia: `keepuptodate` w skryptach, grupy użytkowników i pełny czas `ls` na stronie SCP, pasek przycisków poleceń własnych,
+- Wiele sesji w kartach jak w WinSCP: każda karta ma własne połączenie, kolejkę i katalogi paneli;
+  „Nowa karta” (okno logowania), zamykanie kart (×, Ctrl+Shift+D), „Duplikuj kartę”, Ctrl+Tab /
+  Ctrl+Shift+Tab; utrata połączenia zamyka tylko tę kartę; edytowane pliki odsyłane do swojej sesji.
+- Do zrobienia: karta lokalna (Ctrl+Shift+N), zmiana nazwy karty, `keepuptodate` w skryptach, grupy użytkowników i pełny czas `ls` na stronie SCP, pasek przycisków poleceń własnych,
   rozszerzenia WinSCP (polecenia z opcjami), pasek przycisków poleceń własnych, suma kontrolna przy porównaniu, pozostałe okna z `.dfm`,
   docelowo przeniesiony rdzeń WinSCP.
 
