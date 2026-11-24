@@ -73,17 +73,33 @@ Skrypt można uruchamiać wielokrotnie – `~/dane` jest odtwarzany od zera.
   między panelami (kopia, z Shift przeniesienie), w obrębie panelu
   (przeniesienie do katalogu), z menedżera plików na panel zdalny (upload)
   oraz z panelu zdalnego do menedżera plików (pobranie do
-  `~/.cache/LinuxSCP/drag`, jak WinSCP bez rozszerzenia powłoki).
+  `~/.cache/LinuxSCP/drag` albo `DDTemporaryDirectory`, jak WinSCP bez rozszerzenia powłoki).
 - Edycja plików (F4) we wbudowanym edytorze z `Editor.dfm` (szukanie, zamiana,
   skok do wiersza, kodowanie, zachowane BOM i CRLF) albo w aplikacji
   skojarzonej (menu „Edit ▾”); pliki z serwera są pobierane do
   `~/.cache/LinuxSCP/edit` i odsyłane po każdym zapisie. Shift+F4 – nowy plik.
 - Okno Preferences zbudowane w całości z `Preferences.dfm` (wszystkie 24 strony,
-  drzewo nawigacji z `Items.NodeData`). Działające opcje: potwierdzenia,
-  ukryte pliki (też Ctrl+Alt+H), format rozmiarów, sortowanie, zaznaczanie
-  całego wiersza, zmiana nazwy, kosz, odświeżanie po operacji, edytor
-  wbudowany (czcionka, tabulator, zawijanie, duże pliki), widok kolejki,
-  pliki tymczasowe `.filepart`. Pozostałe kontrolki są widoczne, ale wyłączone.
+  drzewo nawigacji z `Items.NodeData`). Działające strony i opcje:
+  - Środowisko: potwierdzenia (także zamknięcie sesji przy wyjściu, okno kopiowania, wznawianie,
+    kontynuowanie po błędzie), dźwięk po długiej operacji, miganie na pasku zadań; Okno: ścieżka
+    w tytule, zachowanie po zamknięciu ostatniej sesji, przycinanie tytułów kart, cicha utrata
+    połączenia; Commander: zamienione panele, profile lokalizacji, kryteria porównania, panel
+    lokalny przy przełączaniu kart;
+  - Panele: ukryte pliki (też Ctrl+Alt+H), format rozmiarów, sortowanie, cały wiersz, zmiana nazwy,
+    akcja podwójnego kliknięcia, własna czcionka, odświeżanie panelu zdalnego co N s, kosz;
+    Kolory plików: lista masek z kolorami (okno „Kolor pliku” z `SelectMask.dfm`, paleta jak
+    w WinSCP), barwienie obu paneli, zapis `FileColors` w formacie WinSCP;
+  - Edytor: lista edytorów (wbudowany, zewnętrzny, aplikacja skojarzona – pierwszy z pasującą maską
+    przy F4), okno „Preferencje edytora”; Wewnętrzny: czcionka i kolory, tabulator, zawijanie,
+    kodowanie, ostrzeżenie o dużych plikach;
+  - Transfer: presety; Przeciągnij i upuść: pobieranie przez katalog tymczasowy z ostrzeżeniem
+    o braku miejsca; W tle: transfery w tle, liczba połączeń kolejki, przechowywanie ukończonych,
+    bez potwierdzeń, widok kolejki; Wytrwałość: automatyczne ponowne łączenie podczas transferu
+    i w bezczynności (z oknem odliczania), limit czasu, `.filepart` i wznawianie;
+  - Sieć: zewnętrzny adres IP i zakres portów lokalnych (FTP aktywny); Bezpieczeństwo: hasło główne;
+    Dziennik; Polecenia; Języki.
+  Opcje bez odpowiednika w Linuksie albo jeszcze nieobsługiwane są widoczne, ale wyszarzone
+  (np. rozszerzenie powłoki „fałszywy plik”, motywy, integracja z PuTTY, aktualizacje).
 - Konfiguracja w `~/.config/LinuxSCP/WinSCP.ini` w sekcjach i kluczach WinSCP.
 - `tools/gen_form.py` + `DfmForm`: dowolne okno `.dfm` → okno Qt
   (pozycje, kotwice, wyrównania, strony, drzewa, listy).
@@ -180,8 +196,10 @@ Skrypt można uruchamiać wielokrotnie – `~/dane` jest odtwarzany od zera.
 - Wiele sesji w kartach jak w WinSCP: każda karta ma własne połączenie, kolejkę i katalogi paneli;
   „Nowa karta” (okno logowania), zamykanie kart (×, Ctrl+Shift+D), „Duplikuj kartę”, Ctrl+Tab /
   Ctrl+Shift+Tab; utrata połączenia zamyka tylko tę kartę; edytowane pliki odsyłane do swojej sesji.
-- Do zrobienia: karta lokalna (Ctrl+Shift+N), zmiana nazwy karty, `keepuptodate` w skryptach, grupy użytkowników i pełny czas `ls` na stronie SCP, pasek przycisków poleceń własnych,
-  rozszerzenia WinSCP (polecenia z opcjami), pasek przycisków poleceń własnych, suma kontrolna przy porównaniu, pozostałe okna z `.dfm`,
+- Do zrobienia: menu Zaznacz (zaznaczanie/odznaczanie maską, filtr – okno maski już jest), karta lokalna
+  (Ctrl+Shift+N), zmiana nazwy karty, `keepuptodate` w skryptach, grupy użytkowników i pełny czas `ls`
+  na stronie SCP, pasek przycisków poleceń własnych, rozszerzenia WinSCP (polecenia z opcjami), suma
+  kontrolna przy porównaniu, strona Miejsce zapisu (katalog tymczasowy), pozostałe okna z `.dfm`,
   docelowo przeniesiony rdzeń WinSCP.
 
 ## Instalacja
