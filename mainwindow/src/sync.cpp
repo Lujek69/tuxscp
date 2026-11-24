@@ -85,6 +85,7 @@ struct Collector
   const std::function<bool()> & Canceled;
   QVector<SyncItem> & Out;
   QString & Error;
+  const SyncChecksum & SameChecksum;
 
   // (!IsDirectory || !spNoRecurse || spSubDirs) z warunków Checked w Terminal.cpp
   bool dirAllowed(const SyncItem & item) const { return !item.IsDir || !P.NoRecurse || P.SubDirs; }
@@ -169,6 +170,16 @@ struct Collector
       modified = true;
       leftModified = true;
     }
+    else if (P.ByChecksum && !P.Timestamp && SameChecksum)
+    {
+      // SameFileChecksum; gdy sumy nie da się policzyć – pliki traktowane jako różne
+      bool same = false;
+      if (!SameChecksum(base.localPath(), base.remotePath(), same) || !same)
+      {
+        modified = true;
+        leftModified = true;
+      }
+    }
     if (leftModified)
       leftNewOrModified(base, true, false);
     if (modified)
@@ -251,9 +262,10 @@ struct Collector
 
 bool collectSynchronization(const SyncParams & params, const QString & localDir, const QString & remoteDir,
                             const SyncLister & listLocal, const SyncLister & listRemote,
-                            const std::function<bool()> & canceled, QVector<SyncItem> & out, QString & error)
+                            const std::function<bool()> & canceled, QVector<SyncItem> & out, QString & error,
+                            const SyncChecksum & sameChecksum)
 {
   out.clear();
-  Collector c{params, listLocal, listRemote, canceled, out, error};
+  Collector c{params, listLocal, listRemote, canceled, out, error, sameChecksum};
   return c.collect(localDir, remoteDir, true);
 }

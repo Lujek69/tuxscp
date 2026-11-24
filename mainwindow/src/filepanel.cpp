@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "filepanel.h"
+#include <QApplication>
 #include "filesystem.h"
 #include "opdialogs.h"
 #include "config.h"
@@ -479,6 +480,13 @@ void FilePanel::resizeEvent(QResizeEvent * e)
   const int barWithoutCombo = FStretchBar->sizeHint().width() - FPathCombo->width();
   const int w = width() - others - barWithoutCombo - 4;
   FPathCombo->setFixedWidth(qMax(90, w));
+}
+
+void FilePanel::setSessionColor(const QColor & color)
+{
+  // Arkusz stylu aplikacji (WinLook) pomija paletę widoku – kolor przez arkusz tej listy
+  // (tylko obszar listy – arkusz na całym widoku zmieniłby nagłówek i wysokość wierszy)
+  FView->viewport()->setStyleSheet(color.isValid() ? QString("background: %1;").arg(color.name()) : QString());
 }
 
 void FilePanel::setActive(bool active)

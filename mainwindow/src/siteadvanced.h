@@ -33,6 +33,8 @@ private:
   int proxyMethod() const;
 
   SessionData FData;
+  int FColor = 0;   // TSessionData::Color
+  void updateColorButton();
   QTreeWidget * FTree = nullptr;
   QTabWidget * FPages = nullptr;
   bool FNoUpdate = false;

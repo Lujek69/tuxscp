@@ -65,6 +65,12 @@ bool SshConnection::open(const SessionData & d, const RemoteBackend::Callbacks &
   FShellCommand = d.option("Shell").trimmed();
   FClearAliases = d.optionBool("ClearAliases", true);
   FUnsetNationalVars = d.optionBool("UnsetNationalVars", true);
+  // Zmienna kodu powrotu (ReturnVar): pusta = wykrywanie – w powłokach sh to "?", w csh "status"
+  FReturnVar = d.option("ReturnVar").trimmed();
+  if (FReturnVar.startsWith('$'))
+    FReturnVar.remove(0, 1);
+  if (FReturnVar.isEmpty())
+    FReturnVar = QStringLiteral("?");
   FCb.Progress(tr("Searching for host..."));
   FSsh = ssh_new();
   // Poziomy Debug 1/2: komunikaty libssh w dzienniku (wywołania w wątku tej sesji – ten sam kanał)
@@ -551,7 +557,7 @@ int SshConnection::shell(const QString & command, QByteArray * out, QByteArray *
   if (!FShell && !startShell())
     return -1;
   // Polecenie nie może czytać ze standardowego wejścia (to nasz kanał poleceń)
-  const QByteArray line = "{ " + command.toUtf8() + "\n} </dev/null\necho \"" + FMarker + "$?\"\n";
+  const QByteArray line = "{ " + command.toUtf8() + "\n} </dev/null\necho \"" + FMarker + "$" + FReturnVar.toUtf8() + "\"\n";
   Log::sent(command);   // TSCPFileSystem: polecenie '>', wynik '<' (długie wyniki – tylko na poziomach Debug)
   if (ssh_channel_write(FShell, line.constData(), uint32_t(line.size())) != int(line.size()))
     return -1;

@@ -99,6 +99,9 @@ public:
     return -1;
   }
 
+  // Suma kontrolna SHA-256 pliku (porównanie "według sumy kontrolnej"); false = nieobsługiwane/błąd
+  virtual bool checksum(const QString & path, QString & sha256) { Q_UNUSED(path); Q_UNUSED(sha256); return false; }
+
   // Opis ostatniego błędu (np. "Permission denied.\nError code: 3") – dopisywany pod nagłówkiem WinSCP
   virtual QString lastError() const = 0;
 };

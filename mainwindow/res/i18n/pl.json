@@ -853,6 +853,7 @@
 "Cannot execute '%1'.": "Nie mogę wykonać '%1'.",
 "Cannot execute SCP to start transfer. Please make sure that SCP is installed on the server and path to it is included in PATH. You may also try SFTP instead of SCP.": "Nie można uruchomić SCP, aby rozpocząć transfer. Upewnij się, że SCP jest zainstalowane na serwerze, a ścieżka do niego jest zawarta w PATH. Możesz też wypróbować SFTP zamiast SCP.",
 "Cannot explore directory '%1'.": "Nie można przeglądać katalogu '%1'.",
+"Cannot find desktop folder.": "Nie można znaleźć folderu pulpitu.",
 "Cannot find free local listening port number for tunnel in range %1 to %2.": "Nie można znaleźć wolnego portu podsłuchu dla tunelu w zakresie %1 to %2.",
 "Cannot get attributes of '%1'.": "Nie można odczytać atrybutów '%1'.",
 "Cannot get real path for '%1'.": "Nie można pobrać rzeczywistej ścieżki dla '%1'.",

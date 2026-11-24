@@ -50,6 +50,7 @@ private:
   QByteArray FMarker;
   QByteArray FShellBuffer;
   QString FShellCommand;
+  QString FReturnVar = QStringLiteral("?");
   bool FClearAliases = true, FUnsetNationalVars = true;
   RemoteBackend::Callbacks FCb;
   std::unique_ptr<SshTunnel> FTunnel;

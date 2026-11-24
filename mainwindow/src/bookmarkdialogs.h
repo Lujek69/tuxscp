@@ -19,6 +19,8 @@ namespace BookmarkDialogs
   // local/remote: bieżące katalogi paneli, po OK – wybrane. false = anulowano.
   bool openDirectory(QWidget * parent, const SessionData & session, bool remote, bool addBookmark,
                      QString & local, QString & remoteDir);
+  // Skrót klawiszowy zakładki wspólnej (TShortCutDialog); true = zmieniony
+  bool editShortCut(QWidget * parent, int & shortCut, const QList<Bookmark> & shared, const Bookmark & self);
 }
 
 class OpenDirectoryDialog : public QDialog

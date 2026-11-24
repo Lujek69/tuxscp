@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "mainwindow.h"
+#include "logindialog.h"
 #include "bookmarkdialogs.h"
 #include "editmask.h"
 #include "customcommanddialogs.h"
 #include <QAbstractButton>
+#include <QPushButton>
 #include "siteadvanced.h"
 #include "importsessions.h"
 #include "passworddialogs.h"
@@ -91,10 +93,20 @@ int main(int argc, char ** argv)
 
   SessionData startSession;
   const QStringList pos = cli.positionalArguments();
-  const bool haveUrl = !pos.isEmpty() && SessionData::parseUrl(pos.first(), startSession);
+  bool haveUrl = !pos.isEmpty() && SessionData::parseUrl(pos.first(), startSession);
+  // Jak "winscp.exe NazwaStrony": zapisana strona (także "Folder/Strona", np. ze skrótu na pulpicie)
+  if (!pos.isEmpty() && !haveUrl)
+    for (const SessionData & site : SiteStore::load())
+      if (site.Name == pos.first())
+      {
+        startSession = site;
+        haveUrl = true;
+        break;
+      }
   if (!pos.isEmpty() && !haveUrl)
     qWarning("Nieprawidłowy adres sesji: %s", qPrintable(pos.first()));
-  startSession.PublicKeyFile = privateKey;
+  if (!privateKey.isEmpty())
+    startSession.PublicKeyFile = privateKey;
   if (haveUrl)
     QTimer::singleShot(0, &w, [&] { w.openSession(startSession); });
   else if (cli.isSet(pwDialog))
@@ -132,6 +144,12 @@ int main(int argc, char ** argv)
         CustomCommandDialogs::edit(&w, which == "adhoc" ? CustomCommandDialogs::AdHoc : CustomCommandDialogs::Edit, c,
                                    config().CustomCommandList);
       }
+      else if (which.startsWith("desktop:"))
+      {
+        QString error;
+        if (!LoginDialog::createDesktopShortcut(which.mid(8), error))
+          qWarning("%s", qPrintable(error));
+      }
       else if (which == "editmask")
       {
         QString m = "*.txt; *.html; photo??.png | *.bak; .git/; node_modules/";
@@ -167,7 +185,16 @@ int main(int argc, char ** argv)
       SessionData d;
       const QString arg = cli.value(siteAdv);
       SessionData::parseUrl(arg.section(' ', 0, 0), d);
+      d.setOptionInt("Color", qEnvironmentVariableIntValue("LINUXSCP_TEST_COLOR"), 0);
       SiteAdvancedDialog dlg(&w, d);
+      if (qEnvironmentVariableIsSet("LINUXSCP_POPUP_SHOT"))
+        QTimer::singleShot(100, &dlg, [&dlg] {
+          if (auto * b = dlg.findChild<QPushButton *>("ColorButton")) b->click();
+          QTimer::singleShot(50, [] {
+            if (QWidget * p = QApplication::activePopupWidget())
+              p->grab().save(qEnvironmentVariable("LINUXSCP_POPUP_SHOT"));
+          });
+        });
       if (const QString sheet = arg.section(' ', 1); !sheet.isEmpty())
         if (auto * page = dlg.findChild<QWidget *>(sheet))
           if (auto * pages = dlg.findChild<QTabWidget *>("PageControl"))

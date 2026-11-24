@@ -44,6 +44,7 @@ public:
   void fillCustomCommandsMenu(QMenu * menu, bool fileCommands);
   void adHocCustomCommand();
   void updateCustomCommandShortcuts();
+  void updateBookmarkShortcuts();   // skróty zakładek wspólnych (FindByShortCut w KeyDown)
   void transferPresetAutoSelect();
   static CopyParam editCopyParam();
   void closeSession();
@@ -96,6 +97,7 @@ private:
   QString FCopyParamAutoSelected, FCopyParamDefault;   // TCustomScpExplorerForm: ostatni wybrany automatycznie / "domyślny"
   CustomCommandType FLastCustomCommand;          // ostatnie polecenie ad hoc
   QList<QAction *> FCustomCommandShortcuts;
+  QList<QAction *> FBookmarkShortcuts;
   bool runRemoteCommand(const RemoteCommandJob & job, QString & output);
   bool runLocalCommand(const QString & command, const QString & dir, bool wait, QString * output);
   TransferQueue * FQueue = nullptr;

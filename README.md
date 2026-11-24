@@ -160,7 +160,13 @@ Skrypt można uruchamiać wielokrotnie – `~/dane` jest odtwarzany od zera.
   i zmiennych narodowych.
 - Automatyczny wybór presetu ustawień transferu według reguł (host, użytkownik, katalog zdalny
   i lokalny) z komunikatem jak w WinSCP; bez pasującej reguły powrót do presetu wybranego ręcznie.
-- Do zrobienia: zmienna kodu powrotu, polecenie listy i grupy użytkowników na stronie SCP, skróty klawiszowe zakładek,
+- Kolor strony (przycisk „Kolor” w ustawieniach strony: paleta WinSCP, „Więcej kolorów...”): ikona karty
+  sesji i tło obu paneli; skrót na pulpicie do strony (Zarządzaj > Ikona na pulpicie, plik `.desktop`);
+  otwieranie zapisanej strony z wiersza poleceń (`linuxscp "Folder/Strona"`).
+- Synchronizacja według sumy kontrolnej (SHA-256, SFTP i SCP przez `sha256sum` w powłoce).
+- Skróty klawiszowe zakładek wspólnych (przycisk „Skrót...”, Ctrl+0..9 i Ctrl+Shift+Alt+A..Z).
+- Strona SCP/Powłoka: także zmienna kodu powrotu, polecenie listy i ignorowanie ostrzeżeń `ls`.
+- Do zrobienia: grupy użytkowników i pełny czas `ls` na stronie SCP, pasek przycisków poleceń własnych,
   rozszerzenia WinSCP (polecenia z opcjami), pasek przycisków poleceń własnych, suma kontrolna przy porównaniu, pozostałe okna z `.dfm`,
   docelowo przeniesiony rdzeń WinSCP.
 

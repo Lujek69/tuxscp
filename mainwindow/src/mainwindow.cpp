@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "mainwindow.h"
 #include "bookmarkdialogs.h"
+#include "bookmarks.h"
 #include "findfiles.h"
+#include "sessioncolor.h"
 #include "copyparamsframe.h"
 #include "customcommanddialogs.h"
 #include "filepanel.h"
@@ -135,6 +137,7 @@ MainWindow::MainWindow(UiDef * ui, QWidget * parent) : QMainWindow(parent), FUi(
   buildStatusBar();
   connectActions();
   updateCustomCommandShortcuts();
+  updateBookmarkShortcuts();
   if (QAction * console = FUi->action("ConsoleAction"))
     console->setEnabled(false);
 
@@ -463,7 +466,9 @@ void MainWindow::openDirectory(FilePanel * panel, bool addBookmark)
   QString local = FLocal->model()->path();
   QString remoteDir = FSftp ? FRemote->model()->path() : QString();
   SessionData session = FSftp ? FSftp->session() : SessionData();
-  if (!BookmarkDialogs::openDirectory(this, session, remote, addBookmark, local, remoteDir))
+  const bool ok = BookmarkDialogs::openDirectory(this, session, remote, addBookmark, local, remoteDir);
+  updateBookmarkShortcuts();
+  if (!ok)
     return;
   if (!local.isEmpty() && local != FLocal->model()->path())
     FLocal->navigate(local);
@@ -649,6 +654,29 @@ void MainWindow::adHocCustomCommand()
     return;
   }
   runCustomCommand(command);
+}
+
+// OpenBookmark(FCurrentSide, ...): katalog zakładki dla strony aktywnego panelu
+void MainWindow::updateBookmarkShortcuts()
+{
+  qDeleteAll(FBookmarkShortcuts);
+  FBookmarkShortcuts.clear();
+  for (const Bookmark & b : Bookmarks::load(Bookmarks::sharedKey()))
+    if (const int k = CustomCommand::toQtKey(b.ShortCut))
+    {
+      auto * a = new QAction(this);
+      a->setShortcut(QKeySequence(k));
+      connect(a, &QAction::triggered, this, [this, b] {
+        FilePanel * panel = FActive ? FActive : FLocal;
+        const bool remote = panel == FRemote;
+        const QString dir = b.side(remote);
+        if (dir.isEmpty() || (remote && !FSftp))
+          return;
+        panel->navigate(dir);
+      });
+      addAction(a);
+      FBookmarkShortcuts << a;
+    }
 }
 
 void MainWindow::updateCustomCommandShortcuts()
@@ -1015,7 +1043,11 @@ void MainWindow::openSession(const SessionData & data)
     if (!data.LocalDirectory.isEmpty())
       FLocal->navigate(data.LocalDirectory);
     FTabs->setTabText(0, data.sessionName());
-    FTabs->setTabIcon(0, QIcon::fromTheme("network-server"));
+    // Kolor strony: ikona karty i tło obu paneli (WinSCP: SessionColor, PanelColor)
+    const int color = data.optionInt("Color", 0);
+    FTabs->setTabIcon(0, color ? SessionColor::icon(color) : QIcon::fromTheme("network-server"));
+    FLocal->setSessionColor(SessionColor::toQColor(color));
+    FRemote->setSessionColor(SessionColor::toQColor(color));
     FProtocolLabel->setText(fs->protocolName());
     // Kłódka tylko przy połączeniu szyfrowanym (SSH, FTPS) – jak w pasku stanu WinSCP
     if (fs->isEncrypted())
@@ -1069,6 +1101,8 @@ void MainWindow::closeSession()
     console->setEnabled(false);
   FTabs->setTabText(0, tr("Local"));
   FTabs->setTabIcon(0, QIcon::fromTheme("computer"));
+  FLocal->setSessionColor(QColor());
+  FRemote->setSessionColor(QColor());
   FProtocolLabel->clear();
   FLockLabel->clear();
   FTimeLabel->clear();
@@ -1228,7 +1262,8 @@ void MainWindow::debugCopy(const QString & spec)
   }
   else if (op == "syncdialog")
   {
-    FullSynchronizeDialog dlg(FLocal->model()->path(), FRemote->model()->path(), false, this);
+    FullSynchronizeDialog dlg(FLocal->model()->path(), FRemote->model()->path(), false, this,
+                              FProtocol == fsSFTP || FProtocol == fsSFTPonly || FProtocol == fsSCPonly);
     dlg.exec();
   }
   else if (op == "checklist")
@@ -1523,7 +1558,8 @@ void MainWindow::synchronize()
   }
   QStringList selected = FLocal->explicitlySelectedNames() + FRemote->explicitlySelectedNames();
   selected.removeDuplicates();
-  FullSynchronizeDialog dlg(FLocal->model()->path(), FRemote->model()->path(), !selected.isEmpty(), this);
+  FullSynchronizeDialog dlg(FLocal->model()->path(), FRemote->model()->path(), !selected.isEmpty(), this,
+                            FProtocol == fsSFTP || FProtocol == fsSFTPonly || FProtocol == fsSCPonly);
   if (dlg.exec() != QDialog::Accepted)
     return;
   SyncParams params = dlg.params();

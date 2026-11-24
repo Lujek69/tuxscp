@@ -68,6 +68,7 @@ qt_add_executable(linuxscp
   src/bookmarks.cpp src/bookmarks.h src/bookmarkdialogs.cpp src/bookmarkdialogs.h
   src/findfiles.cpp src/findfiles.h src/editmask.cpp src/editmask.h
   src/customcommand.cpp src/customcommand.h src/customcommanddialogs.cpp src/customcommanddialogs.h
+  src/sessioncolor.cpp src/sessioncolor.h
   src/logindialog.cpp src/logindialog.h
   src/siteadvanced.cpp src/siteadvanced.h
   src/importsessions.cpp src/importsessions.h

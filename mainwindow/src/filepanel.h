@@ -50,6 +50,8 @@ public:
 
   Side side() const { return FSide; }
   void setActive(bool active);
+  // Kolor strony: tło listy plików (TCustomScpExplorerForm::PanelColor); nieprawidłowy = domyślne
+  void setSessionColor(const QColor & color);
   bool isActive() const { return FActive; }
   QTreeView * view() const { return FView; }
   DirModel * model() const { return FModel; }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "bookmarkdialogs.h"
 #include "config.h"
+#include "customcommand.h"
 #include "customdialog.h"
 #include "dfmform.h"
 
@@ -19,6 +20,14 @@
 namespace {
 
 QString tr(const char * s) { return QCoreApplication::translate("BookmarkDialogs", s); }
+
+QListWidgetItem * findDir(QListWidget * l, const QString & d)
+{
+  for (int i = 0; i < l->count(); ++i)
+    if (l->item(i)->data(Qt::UserRole).toString() == d)
+      return l->item(i);
+  return nullptr;
+}
 
 QString stripSlash(QString d)
 {
@@ -61,8 +70,24 @@ OpenDirectoryDialog::OpenDirectoryDialog(QWidget * parent, const QString & sessi
   setWindowTitle(addBookmark ? tr("Manage bookmarks") : tr("Open directory"));
   findChild<QWidget *>(remote ? "LocalDirectoryEdit" : "RemoteDirectoryEdit")->hide();
   findChild<QWidget *>("LocalDirectoryBrowseButton")->setVisible(!remote);
-  for (const char * n : {"HelpButton", "ShortCutSharedBookmarkButton"})
-    findChild<QWidget *>(n)->setEnabled(false);   // pomoc, skróty klawiszowe zakładek – jeszcze nie
+  findChild<QWidget *>("HelpButton")->setEnabled(false);
+  connect(findChild<QPushButton *>("ShortCutSharedBookmarkButton"), &QPushButton::clicked, this, [this] {
+    QListWidget * l = list(2);
+    if (l->currentRow() < 0)
+      return;
+    const QString d = l->currentItem()->data(Qt::UserRole).toString();
+    for (Bookmark & b : FShared)
+      if (b.side(FRemote) == d)
+      {
+        if (BookmarkDialogs::editShortCut(this, b.ShortCut, FShared, b))
+        {
+          const int row = l->currentRow();
+          fill(2);
+          l->setCurrentRow(row);
+        }
+        break;
+      }
+  });
   edit()->setEditable(true);
   edit()->setEditText(directory);
   if (auto * label = findChild<QLabel *>("EditLabel"))
@@ -137,9 +162,10 @@ void OpenDirectoryDialog::fill(int tag)
   for (const Bookmark & bm : std::as_const(bookmarks(tag)))
   {
     const QString d = bm.side(FRemote);
-    if (d.isEmpty() || !l->findItems(d, Qt::MatchExactly).isEmpty())
+    if (d.isEmpty() || findDir(l, d))
       continue;
-    auto * item = new QListWidgetItem(d, l);
+    // BookmarkText: "katalog (skrót)"
+    auto * item = new QListWidgetItem(bm.ShortCut ? QString("%1 (%2)").arg(d, CustomCommand::shortCutText(bm.ShortCut)) : d, l);
     item->setData(Qt::UserRole, d);
   }
 }
@@ -148,7 +174,7 @@ void OpenDirectoryDialog::add(int tag)
 {
   const QString d = directory();
   QListWidget * l = list(tag);
-  if (d.isEmpty() || !l->findItems(d, Qt::MatchExactly).isEmpty())
+  if (d.isEmpty() || findDir(l, d))
     return;
   Bookmark b;
   b.Name = d;
@@ -219,8 +245,7 @@ void OpenDirectoryDialog::selectMatching()
   {
     QListWidget * l = list(tag);
     const QSignalBlocker b(l);
-    const auto found = l->findItems(directory(), Qt::MatchExactly);
-    l->setCurrentItem(found.isEmpty() ? nullptr : found.first());
+    l->setCurrentItem(findDir(l, directory()));
   }
 }
 
@@ -232,11 +257,12 @@ void OpenDirectoryDialog::updateControls()
     const QString p = tag == 1 ? "Session" : "Shared";
     QListWidget * l = list(tag);
     findChild<QWidget *>("Add" + p + "BookmarkButton")->setEnabled(!directory().isEmpty() &&
-                                                                    l->findItems(directory(), Qt::MatchExactly).isEmpty());
+                                                                    !findDir(l, directory()));
     findChild<QWidget *>("Remove" + p + "BookmarkButton")->setEnabled(l->currentRow() >= 0);
     findChild<QWidget *>("Up" + p + "BookmarkButton")->setEnabled(l->currentRow() > 0);
     findChild<QWidget *>("Down" + p + "BookmarkButton")->setEnabled(l->currentRow() >= 0 && l->currentRow() < l->count() - 1);
   }
+  findChild<QWidget *>("ShortCutSharedBookmarkButton")->setEnabled(list(2)->currentRow() >= 0);
 }
 
 // ---------------------------------------------------------------------------
@@ -246,8 +272,16 @@ LocationProfilesDialog::LocationProfilesDialog(QWidget * parent, const QString &
 {
   DfmForm::build(this, ":/forms/LocationProfiles.json");
   setDialogImage(this, "folder-open");
-  for (const char * n : {"HelpButton", "ShortCutSharedBookmarkButton"})
-    findChild<QWidget *>(n)->setEnabled(false);
+  findChild<QWidget *>("HelpButton")->setEnabled(false);
+  connect(findChild<QPushButton *>("ShortCutSharedBookmarkButton"), &QPushButton::clicked, this, [this] {
+    if (Bookmark * b = selectedBookmark(2))
+      if (BookmarkDialogs::editShortCut(this, b->ShortCut, FShared, *b))
+      {
+        const Bookmark keep = *b;
+        fill(2, &keep);
+        updateControls();
+      }
+  });
   auto * localEdit = findChild<QComboBox *>("LocalDirectoryEdit");
   auto * remoteEdit = findChild<QComboBox *>("RemoteDirectoryEdit");
   localEdit->setEditable(true);
@@ -352,7 +386,8 @@ void LocationProfilesDialog::fill(int tag, const Bookmark * select, const QStrin
         if (bm.Node == selectFolder) current = parent;
       }
     }
-    auto * item = parent ? new QTreeWidgetItem(parent, {bm.Name}) : new QTreeWidgetItem(t, {bm.Name});
+    const QString text = bm.ShortCut ? QString("%1 (%2)").arg(bm.Name, CustomCommand::shortCutText(bm.ShortCut)) : bm.Name;
+    auto * item = parent ? new QTreeWidgetItem(parent, {text}) : new QTreeWidgetItem(t, {text});
     item->setData(0, Qt::UserRole, i);
     item->setIcon(0, QIcon::fromTheme("bookmark-new", QIcon::fromTheme("emblem-favorite")));
     item->setToolTip(0, tr("Local: %1\nRemote: %2").arg(bm.Local, bm.Remote));   // BOOKMARK_INFO_TIP
@@ -475,7 +510,7 @@ void LocationProfilesDialog::rename(int tag)
   Bookmark * b = selectedBookmark(tag);
   CustomDialog d(this, b ? tr("Rename") : tr("Rename"));
   QLineEdit * e = d.addEdit(b ? tr("Location Profile name:") : tr("New folder name:"), false);
-  e->setText(i->text(0));
+  e->setText(b ? b->Name : i->text(0));
   if (d.run() != QDialog::Accepted || e->text().trimmed().isEmpty())
     return;
   const QString name = e->text().trimmed();
@@ -555,6 +590,8 @@ void LocationProfilesDialog::updateControls()
     findChild<QWidget *>("Remove" + p + "BookmarkButton")->setEnabled(i != nullptr);
     findChild<QWidget *>("Rename" + p + "BookmarkButton")->setEnabled(i != nullptr);
     findChild<QWidget *>(p + "BookmarkMoveToButton")->setEnabled(b != nullptr);
+    if (tag == 2)
+      findChild<QWidget *>("ShortCutSharedBookmarkButton")->setEnabled(b != nullptr);
     QTreeWidgetItem * parent = i ? (i->parent() ? i->parent() : tree(tag)->invisibleRootItem()) : nullptr;
     const int pos = parent ? parent->indexOfChild(i) : -1;
     findChild<QWidget *>("Up" + p + "BookmarkButton")->setEnabled(b && pos > 0 && parent->child(pos - 1)->data(0, Qt::UserRole).toInt() >= 0);
@@ -597,4 +634,32 @@ bool BookmarkDialogs::openDirectory(QWidget * parent, const SessionData & sessio
     }
     addBookmark = false;   // kolejne okno już tylko do przeglądania
   }
+}
+
+// ---------------------------------------------------------------------------
+// TShortCutDialog: "Wybierz skrót klawiszowy" – wolne skróty (bez skrótów poleceń własnych
+// i innych zakładek wspólnych)
+bool BookmarkDialogs::editShortCut(QWidget * parent, int & shortCut, const QList<Bookmark> & shared, const Bookmark & self)
+{
+  QList<int> used;
+  for (const CustomCommandType & c : std::as_const(config().CustomCommandList))
+    if (c.ShortCut) used << c.ShortCut;
+  for (const Bookmark & b : shared)
+    if (b.ShortCut && !(b.Name == self.Name && b.Node == self.Node)) used << b.ShortCut;
+  CustomDialog d(parent, tr("Select keyboard shortcut"));
+  QComboBox * combo = d.addCombo(tr("&Keyboard shortcut:"));
+  combo->setEditable(false);
+  combo->addItem(tr("None"), 0);
+  QList<int> keys;
+  for (int k = '0'; k <= '9'; ++k) keys << (k | 0x4000);
+  for (int k = 'A'; k <= 'Z'; ++k) keys << (k | 0x2000 | 0x4000 | 0x8000);
+  if (shortCut && !keys.contains(shortCut)) keys << shortCut;
+  for (int k : keys)
+    if (!used.contains(k))
+      combo->addItem(CustomCommand::shortCutText(k), k);
+  combo->setCurrentIndex(qMax(0, combo->findData(shortCut)));
+  if (d.run() != QDialog::Accepted)
+    return false;
+  shortCut = combo->currentData().toInt();
+  return true;
 }

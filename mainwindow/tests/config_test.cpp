@@ -195,6 +195,8 @@ int main(int argc, char ** argv)
     }
     CHECK(same, "zakładki: zapis i odczyt (folder, '=' i polskie znaki w nazwie)");
     CHECK(Bookmarks::load(Bookmarks::sharedKey()).size() == 1, "zakładki wspólne osobno");
+    Bookmarks::save(Bookmarks::sharedKey(), {{"/etc", "", "", "/etc", 0x4000 | '1'}});
+    CHECK(Bookmarks::load(Bookmarks::sharedKey()).value(0).ShortCut == (0x4000 | '1'), "skrót klawiszowy zakładki wspólnej");
     QFile ini(Configuration::iniPath());
     const QString t = ini.open(QIODevice::ReadOnly) ? QString::fromUtf8(ini.readAll()) : QString();
     CHECK(t.contains("[Configuration\\Bookmarks\\Remote\\jan@example.com%3A2222\\Praca]") &&

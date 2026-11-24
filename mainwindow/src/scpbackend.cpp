@@ -214,6 +214,10 @@ public:
   {
     if (!FSsh.open(d, cb, error))
       return false;
+    FListingCommand = d.option("ListingCommand", "ls -la").trimmed();
+    if (FListingCommand.isEmpty())
+      FListingCommand = QStringLiteral("ls -la");
+    FIgnoreLsWarnings = d.optionBool("IgnoreLsWarnings", true);
     cb.Progress(tr("Starting the session..."));
     // Sprawdzenie powłoki i GNU ls (WinSCP: "Looking up user groups"/"Retrieving current directory")
     QByteArray out, err;
@@ -240,6 +244,14 @@ public:
     closeUpload();
   }
   bool canExecute() const override { return true; }
+  bool checksum(const QString & path, QString & sha256) override
+  {
+    QByteArray out;
+    if (!run("sha256sum -- " + shellQuote(path), &out))
+      return false;
+    sha256 = QString::fromLatin1(out.left(64)).toLower();
+    return sha256.size() == 64;
+  }
   int execute(QString & dir, const QString & command, QString & output) override
   {
     FError.clear();
@@ -272,8 +284,11 @@ public:
   bool list(const QString & dir, QVector<RemoteEntry> & out) override
   {
     // GNU ls z czasem w sekundach od epoki (dokładność do sekundy, jak SFTP)
+    // Polecenie listy ze strony SCP/Powłoka (domyślnie "ls -la", np. "ls -lan"); "Ignoruj
+    // ostrzeżenia LS": niezerowy kod wyjścia nie jest błędem, gdy ls coś wypisał
     QByteArray o;
-    if (!run(QString("LC_ALL=C ls -la --time-style=+%s --quoting-style=literal %1").arg(shellQuote(dir)), &o))
+    if (!run(QString("LC_ALL=C %1 --time-style=+%s --quoting-style=literal %2").arg(FListingCommand, shellQuote(dir)), &o) &&
+        !(FIgnoreLsWarnings && !o.trimmed().isEmpty()))
       return false;
     QStringList links;
     static const QRegularExpression re(R"(^([-dlcbps][-rwxsStT]{9})[.+@]?\s+\d+\s+(\S+)\s+(\S+)\s+(\d+)\s+(-?\d+)\s(.*)$)");
@@ -704,7 +719,9 @@ private:
   ScpChannel FUpload, FDownload;
   QString FUploadDir;
   QStringList FDownloadQueue;   // pliki pozostałe w strumieniu "scp -f"
-  QStringList FPrefetch;        // pliki z planu pobierania bieżącej operacji
+  QStringList FPrefetch;
+  QString FListingCommand = QStringLiteral("ls -la");
+  bool FIgnoreLsWarnings = true;        // pliki z planu pobierania bieżącej operacji
   QList<QPair<QString, qint64>> FPendingTimes;   // czasy plików wysłanych otwartym kanałem
   QSet<QString> FNewDirs, FCreated;
 

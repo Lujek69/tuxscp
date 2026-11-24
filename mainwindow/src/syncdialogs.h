@@ -14,8 +14,9 @@ class FullSynchronizeDialog : public QDialog
 {
   Q_OBJECT
 public:
+  // canChecksum: protokół z powłoką poleceń (CanCalculateChecksum) – SFTP i SCP
   FullSynchronizeDialog(const QString & localDir, const QString & remoteDir, bool haveSelection,
-                        QWidget * parent = nullptr);
+                        QWidget * parent = nullptr, bool canChecksum = false);
   SyncParams params() const;
   QString localDirectory() const;
   QString remoteDirectory() const;
@@ -24,6 +25,7 @@ public:
 private:
   void updateControls();
   template<class T> T * c(const char * name) const;
+  bool FCanChecksum = false;
 };
 
 class SynchronizeChecklistDialog : public QDialog

@@ -11,6 +11,7 @@
 #include "customcommand.h"
 
 #include <QCoreApplication>
+#include <QCryptographicHash>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
@@ -1004,7 +1005,19 @@ void RemoteWorker::syncCollect(int id, const SyncParams & params, const QString 
   const bool ok = collectSynchronization(
     params, localDir, remoteDir, &listLocalDirectory,
     [this](const QString & d, QVector<SyncFileInfo> & o, QString & e) { return listRemoteForSync(d, o, e); },
-    [this] { return canceled(); }, items, error);
+    [this] { return canceled(); }, items, error,
+    [this](const QString & localFile, const QString & remoteFile, bool & same) {
+      QFile f(localFile);
+      QCryptographicHash h(QCryptographicHash::Sha256);
+      QString remote;
+      if (!f.open(QIODevice::ReadOnly) || !h.addData(&f) || !FB->checksum(remoteFile, remote))
+      {
+        Log::message(QString("Cannot compare checksums of \"%1\" and \"%2\".").arg(localFile, remoteFile));
+        return false;
+      }
+      same = QString::fromLatin1(h.result().toHex()) == remote;
+      return true;
+    });
   emit syncCollected(id, items, ok ? QString() : error, !ok && canceled());
 }
 

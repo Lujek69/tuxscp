@@ -3,6 +3,8 @@
 // i UpdateNavigationTree. Wartości zapisywane jak TSessionData::DoSave – pod tymi samymi kluczami,
 // z pominięciem wartości domyślnych (TSessionData::DefaultSettings).
 #include "siteadvanced.h"
+#include "sessioncolor.h"
+#include <QMenu>
 #include "dfmform.h"
 
 #include <QCheckBox>
@@ -179,7 +181,8 @@ const QSet<QString> & SiteAdvancedDialog::supportedControls()
     "SshProxyMethodCombo", "FtpProxyMethodCombo", "NeonProxyMethodCombo", "ProxyHostEdit", "ProxyPortEdit",
     "ProxyUsernameEdit", "ProxyPasswordEdit", "ProxyLocalCommandEdit", "ProxyDNSCombo",
     // SCP/Powłoka: polecenie powłoki (SCP i powłoka poleceń SFTP), aliasy, zmienne narodowe
-    "ShellEdit", "ClearAliasesCheck", "UnsetNationalVarsCheck",
+    "ShellEdit", "ClearAliasesCheck", "UnsetNationalVarsCheck", "ReturnVarEdit", "ListingCommandEdit",
+    "IgnoreLsWarningsCheck",
     // FTP, TLS, S3
     "FtpPasvModeCheck", "FtpAccountEdit", "FtpUseMlsdCombo", "FtpListAllCombo",
     "MinTlsVersionCombo", "MaxTlsVersionCombo", "TlsCertificateFileEdit",
@@ -213,9 +216,20 @@ SiteAdvancedDialog::SiteAdvancedDialog(QWidget * parent, const SessionData & dat
       w->setProperty("unsupported", true);
     }
   }
-  for (const char * name : {"ColorButton", "HelpButton"})   // kolor strony, pomoc – jeszcze nie ma
-    for (QWidget * w : findChildren<QWidget *>(QString::fromLatin1(name)))
-      w->setEnabled(false);
+  for (QWidget * w : findChildren<QWidget *>(QStringLiteral("HelpButton")))   // pomoc – jeszcze nie ma
+    w->setEnabled(false);
+  // Kolor strony (ColorButtonClick): menu z paletą, kolor jako ikona na przycisku
+  FColor = FData.optionInt("Color", 0);
+  connect(c<QPushButton>("ColorButton"), &QPushButton::clicked, this, [this] {
+    QMenu * menu = SessionColor::createMenu(this, FColor, [this](int color) {
+      FColor = color;
+      updateColorButton();
+    });
+    menu->setAttribute(Qt::WA_DeleteOnClose);
+    auto * b = c<QPushButton>("ColorButton");
+    menu->popup(b->mapToGlobal(QPoint(0, b->height())));
+  });
+  updateColorButton();
 
   connect(c<QPushButton>("OKBtn"), &QPushButton::clicked, this, [this] { saveSession(); accept(); });
   connect(c<QPushButton>("CancelBtn"), &QPushButton::clicked, this, &QDialog::reject);
@@ -367,8 +381,16 @@ void SiteAdvancedDialog::loadSession()
   FNoUpdate = false;
 }
 
+void SiteAdvancedDialog::updateColorButton()
+{
+  auto * b = c<QPushButton>("ColorButton");
+  b->setIcon(FColor ? SessionColor::icon(FColor) : QIcon());
+  b->setLayoutDirection(Qt::RightToLeft);   // ImageAlignment = iaRight
+}
+
 void SiteAdvancedDialog::saveSession()
 {
+  FData.setOptionInt("Color", FColor, 0);
   SessionData & d = FData;
   // Wyszarzone (niedziałające w porcie) pola zapisujemy tak samo – to wartości wczytane z pliku
   for (const auto & f : BoolFields)

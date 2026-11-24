@@ -20,6 +20,7 @@ struct SyncParams
   bool ByTime = true;           // !spNotByTime
   bool BySize = false;          // spBySize
   bool CaseSensitive = false;   // spCaseSensitive
+  bool ByChecksum = false;      // spByChecksum
   bool Mirror = false;          // spMirror ("Mirror files")
   bool Timestamp = false;       // spTimestamp ("Synchronize timestamps")
   QStringList Selected;         // spSelectedOnly: nazwy na najwyższym poziomie (puste = wszystko)
@@ -66,11 +67,14 @@ struct SyncItem
 Q_DECLARE_METATYPE(SyncItem)
 
 using SyncLister = std::function<bool(const QString & dir, QVector<SyncFileInfo> & out, QString & error)>;
+// spByChecksum: czy pliki mają tę samą sumę kontrolną (false = nie udało się policzyć)
+using SyncChecksum = std::function<bool(const QString & localFile, const QString & remoteFile, bool & same)>;
 
 // Zbiera listę kontrolną. listLocal/listRemote wywoływane w wątku, w którym działa funkcja.
 // Zwraca false przy błędzie (error) albo anulowaniu (canceled() == true).
 bool collectSynchronization(const SyncParams & params, const QString & localDir, const QString & remoteDir,
                             const SyncLister & listLocal, const SyncLister & listRemote,
-                            const std::function<bool()> & canceled, QVector<SyncItem> & out, QString & error);
+                            const std::function<bool()> & canceled, QVector<SyncItem> & out, QString & error,
+                            const SyncChecksum & sameChecksum = {});
 
 bool listLocalDirectory(const QString & dir, QVector<SyncFileInfo> & out, QString & error);

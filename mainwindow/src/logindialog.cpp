@@ -3,6 +3,11 @@
 // z upstream/source/forms/Login.dfm (nazwy obiektów zachowane), a logika
 // widoczności z TLoginDialog::UpdateControls() w Login.cpp.
 #include "logindialog.h"
+#include <QFile>
+#include <QDir>
+#include <QProcess>
+#include <QTextStream>
+#include <QStandardPaths>
 #include "siteadvanced.h"
 #include "importsessions.h"
 #include "passworddialogs.h"
@@ -181,6 +186,22 @@ void LoginDialog::buildSitesPanel(QWidget * p)
     FCurrent.Name.clear();
     updateControls();
   });
+  manageMenu->addSeparator();
+  // DesktopIconAction: plik .desktop uruchamiający program z nazwą strony
+  FDesktopIconAction = manageMenu->addAction(tr("Desktop &Icon"));
+  connect(FDesktopIconAction, &QAction::triggered, this, [this] {
+    const QString name = FCurrent.Name;
+    if (name.isEmpty())
+      return;
+    if (QMessageBox::question(this, QCoreApplication::applicationName(),
+                              "<b>" + tr("Create desktop shortcut for site '%1'?").arg(name).toHtmlEscaped() + "</b>",
+                              QMessageBox::Yes | QMessageBox::No) != QMessageBox::Yes)
+      return;
+    QString error;
+    if (!createDesktopShortcut(name, error))
+      QMessageBox::critical(this, tr("Error"), error);
+  });
+  connect(manageMenu, &QMenu::aboutToShow, this, [this] { FDesktopIconAction->setEnabled(!FCurrent.Name.isEmpty()); });
   ManageButton = a->place(new QPushButton(tr("&Manage")), 356, 356, 108, 25, akRight | akBottom);
   ManageButton->setMenu(manageMenu);
 }
@@ -582,4 +603,47 @@ void LoginDialog::advanced()
     // Jak w WinSCP: zmiana zaawansowanych ustawień zapisanej strony przełącza w tryb edycji
     setEditable(true);
   }
+}
+
+// CreateDesktopSessionShortCut: ~/Pulpit/<strona>.desktop, Exec = ten program z nazwą strony
+bool LoginDialog::createDesktopShortcut(const QString & site, QString & error)
+{
+  const QString desktop = QStandardPaths::writableLocation(QStandardPaths::DesktopLocation);
+  if (desktop.isEmpty() || !QDir().mkpath(desktop))
+  {
+    error = tr("Cannot find desktop folder.");
+    return false;
+  }
+  // Argument w Exec: cudzysłowy, escapowane " ` $ \ (specyfikacja Desktop Entry), % podwojone
+  auto quote = [](QString v) {
+    v.replace('\\', "\\\\").replace('"', "\\\"").replace('`', "\\`").replace('$', "\\$").replace('%', "%%");
+    return '"' + v + '"';
+  };
+  const QString app = qEnvironmentVariable("APPIMAGE", QCoreApplication::applicationFilePath());
+  const QString leaf = site.mid(site.lastIndexOf('/') + 1);
+  QString fileName = site;
+  fileName.replace('/', " - ");
+  const QString path = desktop + "/" + fileName + ".desktop";
+  QFile f(path);
+  if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate))
+  {
+    error = f.errorString();
+    return false;
+  }
+  QTextStream out(&f);
+  out << "[Desktop Entry]\n"
+      << "Type=Application\n"
+      << "Version=1.0\n"
+      << "Name=" << leaf << "\n"
+      << "Comment=" << QCoreApplication::applicationName() << ": " << site << "\n"
+      << "Exec=" << quote(app) << " " << quote(site) << "\n"
+      << "Icon=network-server\n"
+      << "Terminal=false\n"
+      << "Categories=Network;FileTransfer;\n";
+  out.flush();
+  f.close();
+  f.setPermissions(f.permissions() | QFileDevice::ExeOwner | QFileDevice::ExeUser);
+  // GNOME: plik uruchamialny dopiero po oznaczeniu jako zaufany
+  QProcess::execute("gio", {"set", path, "metadata::trusted", "true"});
+  return true;
 }

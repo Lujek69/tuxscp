@@ -457,11 +457,12 @@ int main(int argc, char ** argv)
     lwrite("newer_remote.txt", "local v1", "2024-01-01T10:00:00");
     lwrite("only_local.txt", "L", "2024-01-01T10:00:00");
     lwrite("size_diff.txt", "longer content", "2024-01-01T10:00:00");
+    lwrite("sum_diff.txt", "abcd", "2024-01-01T10:00:00");
     lwrite("sub/x.txt", "x", "2024-01-01T10:00:00");
     lwrite("nowy katalog ą/plik.txt", "nowy", "2024-01-01T10:00:00");
     remote(QString("rm -rf '%1'; mkdir -p '%1/sub'; cd '%1' && printf same > same.txt && printf 'remote v1' > newer_local.txt "
                    "&& printf 'remote v2' > newer_remote.txt && printf R > only_remote.txt && printf short > size_diff.txt "
-                   "&& touch -d '2024-01-01 10:00:00' same.txt size_diff.txt && touch -d '2024-02-01 10:00:00' newer_local.txt "
+                   "&& printf wxyz > sum_diff.txt && touch -d '2024-01-01 10:00:00' same.txt size_diff.txt sum_diff.txt && touch -d '2024-02-01 10:00:00' newer_local.txt "
                    "&& touch -d '2024-03-01 10:00:00' newer_remote.txt && touch -d '2024-01-01' only_remote.txt").arg(srv(R)));
     auto collect = [&](SyncParams p) {
       QVector<SyncItem> items;
@@ -487,6 +488,14 @@ int main(int argc, char ** argv)
           "tryb Remote: wysyłka nowszych i nowych, usunięcie zdalnych tylko z 'Delete files'");
     p.BySize = true;
     CHECK(collect(p).second.value("size_diff.txt") == "3+", "kryterium rozmiaru: ten sam czas, inny rozmiar");
+    if (s.Protocol == fsSFTP || s.Protocol == fsSFTPonly || s.Protocol == fsSCPonly)
+    {
+      SyncParams pc;
+      pc.ByChecksum = true;
+      const auto mc = collect(pc).second;
+      CHECK(mc.value("sum_diff.txt") == "3+" && !mc.contains("same.txt"),
+            "kryterium sumy kontrolnej: ten sam czas i rozmiar, inna treść");
+    }
     p.BySize = false;
     p.Mirror = true;
     CHECK(collect(p).second.value("newer_remote.txt") == "3+", "Mirror: starszy lokalny zastępuje nowszy zdalny");

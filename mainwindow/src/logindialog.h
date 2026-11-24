@@ -90,4 +90,7 @@ private:
   bool FEditable = true;
   bool FNewSite = true;
   int FDefaultPort = 22;
+  QAction * FDesktopIconAction = nullptr;
+public:
+  static bool createDesktopShortcut(const QString & site, QString & error);
 };

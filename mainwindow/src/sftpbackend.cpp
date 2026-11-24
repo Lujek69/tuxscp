@@ -78,6 +78,15 @@ public:
   // WinSCP otwiera do poleceń osobną sesję SCP ("secondary shell"); tu powłoka w osobnym kanale
   // tej samej sesji SSH
   bool canExecute() const override { return true; }
+  // WinSCP bez rozszerzenia check-file liczy sumy w powłoce poleceń (fcSecondaryShell)
+  bool checksum(const QString & path, QString & sha256) override
+  {
+    QByteArray out;
+    if (FSsh.shell("sha256sum -- " + shellQuote(path), &out, nullptr) != 0)
+      return false;
+    sha256 = QString::fromLatin1(out.left(64)).toLower();
+    return sha256.size() == 64;
+  }
   int execute(QString & dir, const QString & command, QString & output) override
   {
     FLocalError.clear();

@@ -24,7 +24,7 @@ T * FullSynchronizeDialog::c(const char * name) const
 }
 
 FullSynchronizeDialog::FullSynchronizeDialog(const QString & localDir, const QString & remoteDir, bool haveSelection,
-                                             QWidget * parent)
+                                             QWidget * parent, bool canChecksum)
   : QDialog(parent)
 {
   DfmForm::build(this, ":/forms/FullSynchronize.json");
@@ -42,8 +42,7 @@ FullSynchronizeDialog::FullSynchronizeDialog(const QString & localDir, const QSt
   c<QLabel>("CopyParamLabel")->setAlignment(Qt::AlignLeft | Qt::AlignTop);
   c<QWidget>("TransferSettingsButton")->setEnabled(false);
   c<QWidget>("HelpButton")->setEnabled(false);
-  c<QWidget>("SynchronizeByChecksumCheck")->setEnabled(false);
-  c<QWidget>("SynchronizeByChecksumCheck")->setToolTip(tr("Not supported yet"));
+  FCanChecksum = canChecksum;
 
   // Ostatnie ustawienia (SynchronizeParams / SynchronizeMode w WinSCP.ini)
   const Configuration & cfg = config();
@@ -63,6 +62,7 @@ FullSynchronizeDialog::FullSynchronizeDialog(const QString & localDir, const QSt
   c<QCheckBox>("SynchronizeByTimeCheck")->setChecked(!(sp & 0x200));
   c<QCheckBox>("SynchronizeBySizeCheck")->setChecked(sp & 0x400);
   c<QCheckBox>("SynchronizeCaseSensitiveCheck")->setChecked(sp & 0x2000);
+  c<QCheckBox>("SynchronizeByChecksumCheck")->setChecked(sp & 0x4000);
   c<QCheckBox>("SaveSettingsCheck")->setChecked(true);
 
   for (QRadioButton * r : findChildren<QRadioButton *>())
@@ -89,6 +89,10 @@ void FullSynchronizeDialog::updateControls()
   c<QCheckBox>("SynchronizeBySizeCheck")->setEnabled(!both);
   if (both)
     c<QCheckBox>("SynchronizeBySizeCheck")->setChecked(false);
+  // spByChecksum nie łączy się z smBoth ani spTimestamp (fsoDisableByChecksum bez powłoki)
+  if (both || timestamps)
+    c<QCheckBox>("SynchronizeByChecksumCheck")->setChecked(false);
+  c<QCheckBox>("SynchronizeByChecksumCheck")->setEnabled(FCanChecksum && !both && !timestamps);
   // Przynajmniej jedno kryterium porównania
   if (!c<QCheckBox>("SynchronizeByTimeCheck")->isChecked() && !c<QCheckBox>("SynchronizeBySizeCheck")->isChecked())
     c<QCheckBox>("SynchronizeByTimeCheck")->setChecked(true);
@@ -107,6 +111,7 @@ SyncParams FullSynchronizeDialog::params() const
   p.ByTime = c<QCheckBox>("SynchronizeByTimeCheck")->isChecked();
   p.BySize = c<QCheckBox>("SynchronizeBySizeCheck")->isChecked();
   p.CaseSensitive = c<QCheckBox>("SynchronizeCaseSensitiveCheck")->isChecked();
+  p.ByChecksum = c<QCheckBox>("SynchronizeByChecksumCheck")->isEnabled() && c<QCheckBox>("SynchronizeByChecksumCheck")->isChecked();
   return p;
 }
 
@@ -137,6 +142,7 @@ void FullSynchronizeDialog::accept()
     if (p.BySize) sp |= 0x400;
     if (p.Mirror) sp |= 0x1000;
     if (p.CaseSensitive) sp |= 0x2000;
+    if (p.ByChecksum) sp |= 0x4000;
     config().SynchronizeParams = sp;
     config().SynchronizeMode = p.Mode;
     config().save();
