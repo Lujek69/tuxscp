@@ -8,6 +8,8 @@
 #include "translator.h"
 #include "customcommanddialogs.h"
 #include "editorprefsdialog.h"
+#include "selectmask.h"
+#include "sessioncolor.h"
 
 #include <QAbstractButton>
 #include <QCheckBox>
@@ -22,6 +24,7 @@
 #include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
+#include <QPlainTextEdit>
 #include <QPushButton>
 #include <QRadioButton>
 #include <QRegularExpression>
@@ -80,6 +83,9 @@ PreferencesDialog::PreferencesDialog(QWidget * parent, const QString & startShee
     "RefreshRemotePanelCheck", "RefreshRemotePanelIntervalEdit", "PreserveLocalDirectoryCheck",
     "QueueTransferLimitEdit", "QueueKeepDoneItemsForCombo", "QueueCheck", "QueueNoConfirmationCheck",
     "EditorListView3", "AddEditorButton", "EditEditorButton", "UpEditorButton", "DownEditorButton", "RemoveEditorButton",
+    "DDFakeFileDisabledButton", "DDWarnLackOfTempSpaceCheck",
+    "FileColorsView", "AddFileColorButton", "EditFileColorButton", "RemoveFileColorButton", "UpFileColorButton",
+    "DownFileColorButton",
   };
 
   buildNavigation();
@@ -143,6 +149,38 @@ PreferencesDialog::PreferencesDialog(QWidget * parent, const QString & startShee
       updateEditorList(j);
       updateControls();
     });
+  // Strona Kolory plików (TPreferencesDialog: AddEditFileColor, FileColorMove)
+  auto * fcView = c<QTreeWidget>("FileColorsView");
+  connect(fcView, &QTreeWidget::currentItemChanged, this, &PreferencesDialog::updateControls);
+  connect(fcView, &QTreeWidget::itemDoubleClicked, this, [this] { addEditFileColor(false); });
+  connect(c<QPushButton>("AddFileColorButton"), &QPushButton::clicked, this, [this] { addEditFileColor(true); });
+  connect(c<QPushButton>("EditFileColorButton"), &QPushButton::clicked, this, [this] { addEditFileColor(false); });
+  connect(c<QPushButton>("RemoveFileColorButton"), &QPushButton::clicked, this, [this, fcView] {
+    const int i = fcView->indexOfTopLevelItem(fcView->currentItem());
+    if (i < 0) return;
+    FFileColors.removeAt(i);
+    updateFileColorsView(i);
+    updateControls();
+  });
+  for (const char * name : {"UpFileColorButton", "DownFileColorButton"})
+    connect(c<QPushButton>(name), &QPushButton::clicked, this, [this, fcView, up = qstrcmp(name, "UpFileColorButton") == 0] {
+      const int i = fcView->indexOfTopLevelItem(fcView->currentItem());
+      const int j = up ? i - 1 : i + 1;
+      if (i < 0 || j < 0 || j >= FFileColors.size()) return;
+      FFileColors.swapItemsAt(i, j);
+      updateFileColorsView(j);
+      updateControls();
+    });
+  // Strona Przeciągnij i upuść: rozszerzenia powłoki (fałszywy plik) w Linuksie nie ma –
+  // zawsze pobieranie przez katalog tymczasowy (TPreferencesDialog::UpdateControls przy DragExtStatus)
+  {
+    auto * status = c<QLabel>("DragExtStatusLabel");
+    status->setText(tr("Shell extension is not installed."));
+    status->setFixedWidth(status->parentWidget()->width() - status->x() - 8);   // AutoSize
+    c<QPlainTextEdit>("DDDrivesMemo")->clear();
+    for (const char * n : {"DragExtStatusLabel", "DDFakeFileEnabledLabel", "DDDrivesLabel", "DDDrivesMemo"})
+      c<QWidget>(n)->setEnabled(false);
+  }
   // Strona Polecenia (TPreferencesDialog: AddCommandButtonClick, RemoveCommandButtonClick, ...)
   c<QWidget>("ConfigureCommandButton")->hide();   // rozszerzenia – jeszcze nie
   auto * ccView = c<QTreeWidget>("CustomCommandsView");
@@ -174,27 +212,17 @@ PreferencesDialog::PreferencesDialog(QWidget * parent, const QString & startShee
   for (const char * r : {"ResumeOnButton", "ResumeSmartButton", "ResumeOffButton"})
     connect(c<QRadioButton>(r), &QRadioButton::toggled, this, &PreferencesDialog::updateControls);
   connect(c<QCheckBox>("EditorWarnLargeFileCheck"), &QCheckBox::toggled, this, &PreferencesDialog::updateControls);
-  // Kolor tekstu i tła edytora: menu "Domyślny" / "Więcej kolorów..." (CreateColorPopupMenu)
+  // Kolor tekstu i tła edytora: menu "Domyślny", paleta, "Więcej kolorów..." (CreateColorPopupMenu)
   for (const char * name : {"EditorFontColorButton", "EditorBackgroundColorButton"})
     connect(c<QPushButton>(name), &QPushButton::clicked, this, [this, font = qstrcmp(name, "EditorFontColorButton") == 0, name] {
       int & color = font ? FEditorFontColor : FEditorBackgroundColor;
-      QMenu menu(this);
-      QAction * def = menu.addAction(tr("&Default"));
-      def->setCheckable(true);
-      def->setChecked(color == 0);
-      QAction * more = menu.addAction(tr("&More Colors..."));
       auto * b = c<QPushButton>(name);
-      QAction * chosen = menu.exec(b->mapToGlobal(QPoint(0, b->height())));
-      if (chosen == def)
-        color = 0;
-      else if (chosen == more)
-      {
-        const QColor q = QColorDialog::getColor(color ? QColor(color & 0xFF, (color >> 8) & 0xFF, (color >> 16) & 0xFF)
-                                                     : (font ? QColor(Qt::black) : QColor(Qt::white)), this);
-        if (q.isValid())
-          color = q.red() | (q.green() << 8) | (q.blue() << 16) | (q.rgb() == 0xff000000 ? 0x010101 : 0);
-      }
-      updateEditorFontLabel();
+      QMenu * menu = SessionColor::createMenu(this, color, [this, &color](int value) {
+        color = value;
+        updateEditorFontLabel();
+      }, false);
+      menu->exec(b->mapToGlobal(QPoint(0, b->height())));
+      menu->deleteLater();
     });
   // Czcionka paneli (PanelFontButton): okno wyboru czcionki, próbka obok
   connect(c<QPushButton>("PanelFontButton"), &QPushButton::clicked, this, [this] {
@@ -399,6 +427,10 @@ void PreferencesDialog::loadConfiguration()
   FCustomCommands = cfg.CustomCommandList;
   FCustomCommandsDefaults = cfg.CustomCommandsDefaults;
   updateCustomCommandsView(0);
+  FFileColors = cfg.FileColors;
+  updateFileColorsView(0);
+  c<QRadioButton>("DDFakeFileDisabledButton")->setChecked(true);
+  c<QCheckBox>("DDWarnLackOfTempSpaceCheck")->setChecked(cfg.DDWarnLackOfTempSpace);
 
   // Stan, który w tym porcie jest stały – pokazany jak w WinSCP, ale wyłączony
   c<QRadioButton>("CommanderInterfaceButton2")->setChecked(true);
@@ -526,6 +558,14 @@ void PreferencesDialog::saveConfiguration()
   cfg.EditorList = FEditorList;
   cfg.CustomCommandList = FCustomCommands;
   cfg.CustomCommandsDefaults = FCustomCommandsDefaults;
+  {
+    bool same = FFileColors.size() == cfg.FileColors.size();
+    for (int i = 0; same && i < FFileColors.size(); ++i)
+      same = FFileColors[i].Color == cfg.FileColors[i].Color && FFileColors[i].Mask == cfg.FileColors[i].Mask;
+    if (!same)
+      cfg.setFileColors(FFileColors);
+  }
+  cfg.DDWarnLackOfTempSpace = c<QCheckBox>("DDWarnLackOfTempSpaceCheck")->isChecked();
   bool currentExists = cfg.CopyParamCurrent.isEmpty();
   for (const CopyParamPreset & p : std::as_const(FCopyParamList))
     currentExists = currentExists || p.Name == cfg.CopyParamCurrent;
@@ -590,6 +630,15 @@ void PreferencesDialog::updateControls()
     c<QWidget>("RemoveEditorButton")->setEnabled(i >= 0);
     c<QWidget>("UpEditorButton")->setEnabled(i > 0);
     c<QWidget>("DownEditorButton")->setEnabled(i >= 0 && i < view->topLevelItemCount() - 1);
+  }
+  {
+    // Strona Kolory plików
+    auto * view = c<QTreeWidget>("FileColorsView");
+    const int i = view->indexOfTopLevelItem(view->currentItem());
+    c<QWidget>("EditFileColorButton")->setEnabled(i >= 0);
+    c<QWidget>("RemoveFileColorButton")->setEnabled(i >= 0);
+    c<QWidget>("UpFileColorButton")->setEnabled(i > 0);
+    c<QWidget>("DownFileColorButton")->setEnabled(i >= 0 && i < view->topLevelItemCount() - 1);
   }
   {
     // Strona Polecenia
@@ -758,6 +807,48 @@ void PreferencesDialog::addEditEditor(bool add)
   else
     FEditorList.insert(index, e);   // przed zaznaczonym (FEditorList->Insert)
   updateEditorList(at);
+  updateControls();
+}
+
+// UpdateFileColorsView / FileColorsViewCustomDrawItem: maska w kolorze pliku
+void PreferencesDialog::updateFileColorsView(int select)
+{
+  auto * view = c<QTreeWidget>("FileColorsView");
+  view->clear();
+  for (const FileColor & fc : std::as_const(FFileColors))
+  {
+    auto * item = new QTreeWidgetItem(view, {fc.Mask});
+    if (fc.Color)
+      item->setForeground(0, SessionColor::toQColor(fc.Color));
+  }
+  if (view->topLevelItemCount() > 0)
+    view->setCurrentItem(view->topLevelItem(qBound(0, select, view->topLevelItemCount() - 1)));
+}
+
+void PreferencesDialog::addEditFileColor(bool add)
+{
+  auto * view = c<QTreeWidget>("FileColorsView");
+  const int index = view->indexOfTopLevelItem(view->currentItem());
+  if (!add && index < 0)
+    return;
+  FileColor fc;
+  if (add)
+    fc.Mask = QStringLiteral("*.*");   // AnyMask
+  else
+    fc = FFileColors[index];
+  if (!SelectMask::execute(this, SelectMask::FileColor, fc.Mask, nullptr, &fc.Color))
+    return;
+  int at = index;
+  if (!add)
+    FFileColors[index] = fc;
+  else if (index < 0)
+  {
+    at = int(FFileColors.size());
+    FFileColors << fc;
+  }
+  else
+    FFileColors.insert(index, fc);
+  updateFileColorsView(at);
   updateControls();
 }
 

@@ -3,6 +3,7 @@
 // Uruchamiać z tymczasowym XDG_CONFIG_HOME (nie rusza prawdziwej konfiguracji).
 #include "bookmarks.h"
 #include "config.h"
+#include "filemasks.h"
 #include "customcommand.h"
 #include <QKeySequence>
 #include "passwords.h"
@@ -296,6 +297,33 @@ int main(int argc, char ** argv)
     CHECK(c.editorFor("skrypt.sh").Editor == EditorPreference::External && c.editorFor("a.pdf").Editor == EditorPreference::Open &&
             c.editorFor("x.txt").Editor == EditorPreference::Internal && c.EditorList[0].name() == "Gnome-text-editor",
           "wybór edytora według maski");
+  }
+  // Kolory plików (Preferencje > Kolory plików): FileColors = CommaText "BBGGRR:maska"
+  {
+    CHECK(commaTextSplit("a, \"b c\" ,\"d\"\"e\",") == QStringList({"a", "b c", "d\"e", ""}), "CommaText: odczyt");
+    CHECK(commaTextJoin({"a", "b c", "d\"e", "f,g", ""}) == "a,\"b c\",\"d\"\"e\",\"f,g\",\"\"", "CommaText: zapis");
+    Configuration & c = config();
+    const int version = c.FileColorsVersion;
+    c.setFileColors({{0x0000FF, "*.txt"}, {0xFF8000, "*.sh; *.md"}, {0x008000, "*/"}, {0x000000, "*>1M"}});
+    CHECK(c.FileColorsVersion != version, "kolory plików: nowa wersja listy");
+    c.save();
+    c.setFileColors({});
+    c.load();
+    QStringList got;
+    for (const FileColor & fc : c.FileColors) got << QString::number(fc.Color, 16) + "=" + fc.Mask;
+    CHECK(got == QStringList({"ff=*.txt", "ff8000=*.sh; *.md", "8000=*/", "0=*>1M"}), qPrintable("kolory plików: " + got.join(" | ")));
+    QFile f(Configuration::iniPath());
+    f.open(QIODevice::ReadOnly);
+    const QString t = QString::fromUtf8(f.readAll());
+    CHECK(t.contains("FileColors=0000FF:*.txt,\"FF8000:*.sh; *.md\",008000:*/,000000:*>1M\n"), "kolory plików: format WinSCP");
+    // DirViewGetItemColor: dopasowanie bez rekurencji i bez dopasowań niejawnych
+    CHECK(FileMasks("*.txt").matchesColor("a.txt", false, "/x", 0, 0) && !FileMasks("*.txt").matchesColor("d", true, "/x", 0, 0),
+          "kolor: maska plików nie barwi katalogów");
+    CHECK(FileMasks("*/").matchesColor("d", true, "/x", 0, 0) && !FileMasks("*/").matchesColor("a.txt", false, "/x", 0, 0),
+          "kolor: maska katalogów");
+    CHECK(FileMasks("| *.tmp").matchesColor("a.txt", false, "/x", 0, 0) && !FileMasks("| *.tmp").matchesColor("a.tmp", false, "/x", 0, 0),
+          "kolor: sama maska wykluczająca");
+    CHECK(!FileMasks("src/").matchesColor("plik", true, "/home/src", 0, 0), "kolor: katalog nie dziedziczy koloru rodzica");
   }
   std::printf("\n%s (%d błędów)\n", failures ? "NIEUDANE" : "WSZYSTKO OK", failures);
   return failures ? 1 : 0;

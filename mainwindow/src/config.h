@@ -37,6 +37,17 @@ private:
   QList<Section> FSections;
 };
 
+// Kolor pliku z listy Preferencje > Kolory plików (TFileColorData): pierwsza pasująca maska wygrywa
+struct FileColor
+{
+  int Color = 0;     // TColor (0x00BBGGRR)
+  QString Mask;
+};
+
+// TStringList::CommaText Delphi: elementy rozdzielane "," lub białymi znakami, cudzysłowy z "" w środku
+QStringList commaTextSplit(const QString & text);
+QString commaTextJoin(const QStringList & items);
+
 // Edytor z listy Preferencje > Edytory (TEditorData): pierwszy z pasującą maską jest używany przy F4
 struct EditorPreference
 {
@@ -120,6 +131,13 @@ public:
   bool SessionSilentDisconnect = false;
   bool RefreshRemotePanel = false;
   int RefreshRemotePanelInterval = 60; // sekundy
+  // Preferencje > Przeciągnij i upuść, Kolory plików ([Configuration\Interface])
+  bool DDWarnLackOfTempSpace = true;
+  double DDWarnLackOfTempSpaceRatio = 1.1;
+  QString DDTemporaryDirectory;        // pusty = ~/.cache/LinuxSCP/drag
+  QList<FileColor> FileColors;         // "FileColors": CommaText elementów "BBGGRR:maska"
+  int FileColorsVersion = 0;           // zwiększany przy każdej zmianie listy (pamięć podręczna kolorów w panelach)
+  void setFileColors(const QList<FileColor> & list) { FileColors = list; ++FileColorsVersion; }
   // Preferencje > Sieć: FTP w trybie aktywnym
   QString ExternalIpAddress;        // pusty = adres z systemu
   int LocalPortNumberMin = 0, LocalPortNumberMax = 0;

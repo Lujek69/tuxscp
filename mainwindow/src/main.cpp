@@ -5,6 +5,7 @@
 #include "bookmarkdialogs.h"
 #include "editmask.h"
 #include "editorprefsdialog.h"
+#include "selectmask.h"
 #include "customcommanddialogs.h"
 #include <QAbstractButton>
 #include <QPushButton>
@@ -177,6 +178,13 @@ int main(int argc, char ** argv)
         QString error;
         if (!LoginDialog::createDesktopShortcut(which.mid(8), error))
           qWarning("%s", qPrintable(error));
+      }
+      else if (which == "filecolor" || which == "select")
+      {
+        QString mask = "*.txt; *.log";
+        int color = 0x0000FF;
+        bool dirs = false;
+        SelectMask::execute(&w, which == "select" ? SelectMask::Select : SelectMask::FileColor, mask, &dirs, &color);
       }
       else if (which == "editorprefs")
       {

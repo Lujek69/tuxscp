@@ -185,6 +185,17 @@ QString dateTimeHex(int secs)
   return QString::fromLatin1(QByteArray(reinterpret_cast<const char *>(&days), 8).toHex().toUpper());
 }
 
+// Float (WriteFloat) – też binarnie, 8 bajtów double
+double floatValue(const IniFile & ini, const QString & sec, const QString & key, double def)
+{
+  const QByteArray hex = QByteArray::fromHex(ini.value(sec, key).toLatin1());
+  if (hex.size() != 8)
+    return def;
+  double v;
+  memcpy(&v, hex.constData(), 8);
+  return v;
+}
+
 int n(const IniFile & ini, const QString & sec, const QString & key, int def)
 {
   bool ok = false;
@@ -192,6 +203,64 @@ int n(const IniFile & ini, const QString & sec, const QString & key, int def)
   return ok ? v : def;
 }
 } // namespace
+
+QStringList commaTextSplit(const QString & text)
+{
+  QStringList out;
+  int i = 0;
+  const int len = int(text.size());
+  auto skipSpace = [&] { while (i < len && text[i].unicode() <= ' ') ++i; };
+  skipSpace();
+  while (i < len)
+  {
+    QString item;
+    if (text[i] == '"')
+    {
+      ++i;
+      while (i < len)
+      {
+        if (text[i] == '"')
+        {
+          if (i + 1 < len && text[i + 1] == '"') { item += '"'; i += 2; continue; }
+          ++i;
+          break;
+        }
+        item += text[i++];
+      }
+      // tekst po cudzysłowie zamykającym aż do separatora dołączany (jak AnsiExtractQuotedStr)
+      while (i < len && text[i] != ',' && text[i].unicode() > ' ')
+        item += text[i++];
+    }
+    else
+      while (i < len && text[i] != ',' && text[i].unicode() > ' ')
+        item += text[i++];
+    out << item;
+    skipSpace();
+    if (i < len && text[i] == ',')
+    {
+      ++i;
+      skipSpace();
+      if (i >= len)
+        out << QString();   // separator na końcu = pusty element
+    }
+  }
+  return out;
+}
+
+QString commaTextJoin(const QStringList & items)
+{
+  QStringList out;
+  for (QString item : items)
+  {
+    bool quote = item.isEmpty();
+    for (const QChar c : item)
+      if (c.unicode() <= ' ' || c == ',' || c == '"') { quote = true; break; }
+    if (quote)
+      item = '"' + item.replace('"', "\"\"") + '"';
+    out << item;
+  }
+  return out.join(',');
+}
 
 void Configuration::load()
 {
@@ -234,6 +303,22 @@ void Configuration::load()
   SessionSilentDisconnect = b(ini, Interface, "SessionSilentDisconnect", false);
   RefreshRemotePanel = b(ini, Interface, "RefreshRemotePanel", false);
   RefreshRemotePanelInterval = dateTimeSecs(ini, Interface, "RefreshRemotePanelInterval", 60);
+  DDWarnLackOfTempSpace = b(ini, Interface, "DDWarnLackOfTempSpace", true);
+  DDWarnLackOfTempSpaceRatio = floatValue(ini, Interface, "DDWarnLackOfTempSpaceRatio", 1.1);
+  DDTemporaryDirectory = ini.value(Interface, "DDTemporaryDirectory");
+  {
+    // TFileColorData::LoadList: kolor szesnastkowo (RestoreColor), ":" i maska
+    QList<FileColor> colors;
+    for (const QString & item : commaTextSplit(ini.value(Interface, "FileColors")))
+    {
+      const int colon = int(item.indexOf(':'));
+      FileColor fc;
+      fc.Color = (colon < 0 ? item : item.left(colon)).toInt(nullptr, 16);
+      fc.Mask = colon < 0 ? QString() : item.mid(colon + 1);
+      colors << fc;
+    }
+    setFileColors(colors);
+  }
   ExternalIpAddress = ini.value(Interface, "ExternalIpAddress");
   LocalPortNumberMin = n(ini, Interface, "LocalPortNumberMin", 0);
   LocalPortNumberMax = n(ini, Interface, "LocalPortNumberMax", 0);
@@ -361,6 +446,13 @@ bool Configuration::save()
   sb(Interface, "SessionSilentDisconnect", SessionSilentDisconnect);
   sb(Interface, "RefreshRemotePanel", RefreshRemotePanel);
   ini.setValue(Interface, "RefreshRemotePanelInterval", dateTimeHex(RefreshRemotePanelInterval));
+  sb(Interface, "DDWarnLackOfTempSpace", DDWarnLackOfTempSpace);
+  {
+    QStringList items;
+    for (const FileColor & fc : FileColors)   // StoreColor: IntToHex(Color, 6)
+      items << QString::number(fc.Color, 16).toUpper().rightJustified(6, '0') + ':' + fc.Mask;
+    ini.setValue(Interface, "FileColors", commaTextJoin(items));
+  }
   ini.setValue(Interface, "ExternalIpAddress", ExternalIpAddress);
   sn(Interface, "LocalPortNumberMin", LocalPortNumberMin);
   sn(Interface, "LocalPortNumberMax", LocalPortNumberMax);

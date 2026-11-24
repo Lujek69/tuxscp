@@ -29,6 +29,9 @@ public:
   // niejawnie – katalog przeszukiwany, ale nie zgłaszany jako wynik
   bool matchesFind(const QString & name, bool directory, const QString & path, qint64 size, qint64 mtime,
                    bool & implicit) const;
+  // Kolory plików (TCustomScpExplorerForm::DirViewGetItemColor): Matches bez rekurencji
+  // włączania, z pominięciem dopasowań niejawnych (pusta lista włączanych i wykluczanych)
+  bool matchesColor(const QString & name, bool directory, const QString & path, qint64 size, qint64 mtime) const;
   // Okno "Edytuj maskę": podział na [pliki włączane, pliki wykluczane, katalogi włączane,
   // katalogi wykluczane] (katalogi bez końcowego "/") i złożenie z powrotem (TFileMasks::ComposeMaskStr)
   static void split(const QString & masks, QStringList out[4]);

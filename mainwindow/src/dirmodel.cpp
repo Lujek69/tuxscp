@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "dirmodel.h"
+#include "filemasks.h"
 #include "config.h"
 
 #include <QCollator>
@@ -164,6 +165,40 @@ int DirModel::rowOf(const QString & name) const
   return -1;
 }
 
+// TCustomScpExplorerForm::DirViewGetItemColor: pierwsza pasująca maska z listy kolorów
+QColor DirModel::fileColor(const DirEntry & e) const
+{
+  const Configuration & cfg = config();
+  if (cfg.FileColors.isEmpty() || e.IsParent)
+    return {};
+  if (e.ColorVersion != cfg.FileColorsVersion)
+  {
+    static int compiledVersion = -1;
+    static QList<QPair<FileMasks, int>> compiled;
+    if (compiledVersion != cfg.FileColorsVersion)
+    {
+      compiled.clear();
+      for (const FileColor & fc : cfg.FileColors)
+        compiled.append({FileMasks(fc.Mask), fc.Color});
+      compiledVersion = cfg.FileColorsVersion;
+    }
+    QString dir = FPath;
+    while (dir.size() > 1 && dir.endsWith('/'))
+      dir.chop(1);
+    const qint64 mtime = e.Modified.isValid() ? e.Modified.toSecsSinceEpoch() : 0;
+    e.Color = QColor();
+    for (const auto & [masks, color] : std::as_const(compiled))
+      if (masks.matchesColor(e.Name, e.IsDir, dir, e.IsDir ? 0 : e.Size, mtime))
+      {
+        if (color != 0)
+          e.Color = QColor(color & 0xFF, (color >> 8) & 0xFF, (color >> 16) & 0xFF);
+        break;
+      }
+    e.ColorVersion = cfg.FileColorsVersion;
+  }
+  return e.Color;
+}
+
 QVariant DirModel::data(const QModelIndex & index, int role) const
 {
   if (!index.isValid())
@@ -175,8 +210,14 @@ QVariant DirModel::data(const QModelIndex & index, int role) const
     return e.Icon;
   if (role == Qt::TextAlignmentRole)
     return col == Size ? QVariant(Qt::AlignRight | Qt::AlignVCenter) : QVariant(Qt::AlignLeft | Qt::AlignVCenter);
-  if (role == Qt::ForegroundRole && e.IsHidden)
-    return QColor(0x6d, 0x6d, 0x6d);  // ukryte pliki wyszarzone jak w WinSCP
+  if (role == Qt::ForegroundRole)
+  {
+    if (const QColor c = fileColor(e); c.isValid())
+      return c;
+    if (e.IsHidden)
+      return QColor(0x6d, 0x6d, 0x6d);  // ukryte pliki wyszarzone jak w WinSCP
+    return {};
+  }
   if (role == Qt::ToolTipRole && col == Name && e.IsLink)
     return QString("%1 → %2").arg(e.Name, e.LinkTarget);
   if (role == Qt::EditRole && col == Name)

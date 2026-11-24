@@ -4,6 +4,7 @@
 #pragma once
 
 #include <QAbstractTableModel>
+#include <QColor>
 #include <QDateTime>
 #include <QFile>
 #include <QIcon>
@@ -30,6 +31,9 @@ struct DirEntry
   QString Group;
   QString LinkTarget;
   QIcon Icon;
+  // Pamięć podręczna koloru z Preferencje > Kolory plików (ważna dla Configuration::FileColorsVersion)
+  mutable int ColorVersion = -1;
+  mutable QColor Color;
 };
 Q_DECLARE_METATYPE(DirEntry)
 
@@ -59,6 +63,7 @@ public:
   int rowCount(const QModelIndex & = {}) const override { return FEntries.size(); }
   int columnCount(const QModelIndex & = {}) const override { return FColumns.size(); }
   QVariant data(const QModelIndex & index, int role) const override;
+  QColor fileColor(const DirEntry & e) const;   // kolor z Preferencje > Kolory plików, nieprawidłowy = brak
   QVariant headerData(int section, Qt::Orientation o, int role) const override;
   Qt::ItemFlags flags(const QModelIndex & index) const override;
   QStringList mimeTypes() const override;

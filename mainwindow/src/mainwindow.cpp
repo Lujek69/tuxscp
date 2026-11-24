@@ -44,6 +44,7 @@
 #include <QInputDialog>
 #include <QDragEnterEvent>
 #include <QMimeData>
+#include <QStorageInfo>
 #include <QStandardPaths>
 #include <QMenu>
 #include <QMenuBar>
@@ -393,6 +394,7 @@ void MainWindow::connectActions()
   on("CurrentEditInternalAction", [this] { editFiles(FActive, QString()); });
   on("CurrentEditWithAction", [this] { editWith(FActive); });
   on("EditorListCustomizeAction", [this] { showPreferences("EditorSheet"); });
+  on("FileColorsPreferencesAction", [this] { showPreferences("FileColorsSheet"); });
   on("LocalEditAction2", [this] { editFiles(FLocal); });
   on("RemoteEditAction2", [this] { editFiles(FRemote); });
   on("NewFileAction", [this] { newFile(FActive); });
@@ -1650,10 +1652,47 @@ QList<QUrl> MainWindow::downloadForDrag(const QStringList & remotePaths)
   QList<QUrl> urls;
   if (!FQueue)
     return urls;
-  const QString base = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/drag";
+  const QString base = !config().DDTemporaryDirectory.isEmpty()
+                         ? config().DDTemporaryDirectory
+                         : QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/drag";
   const QString dir = base + "/" + QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss-zzz");
   if (!QDir().mkpath(dir))
     return urls;
+  // DoWarnLackOfTempSpace: za mało miejsca na pliki (z zapasem DDWarnLackOfTempSpaceRatio)
+  if (config().DDWarnLackOfTempSpace)
+  {
+    qint64 required = 0;
+    for (const QString & p : remotePaths)
+    {
+      const int row = FRemote->model()->rowOf(p.mid(p.lastIndexOf('/') + 1));
+      if (row >= 0 && !FRemote->model()->entry(row).IsDir)
+        required += FRemote->model()->entry(row).Size;
+    }
+    const qint64 free = QStorageInfo(dir).bytesAvailable();
+    if (free >= 0 && free < qint64(required * config().DDWarnLackOfTempSpaceRatio))
+    {
+      QMessageBox box(QMessageBox::Warning, AppName,
+                      tr("Too little space on temporary drive!\n\nWhen dragging files from remote directory, files are "
+                         "downloaded first to temporary directory '%1'. There are %2 free on the drive. Total size of "
+                         "dragged files is %3.\n\nNote: Temporary directory can be changed from Preferences window.\n\n"
+                         "Do you still want to download files?")
+                        .arg(base, DirModel::formatBytes(free), DirModel::formatBytes(required)),
+                      QMessageBox::Yes | QMessageBox::No, this);
+      auto * never = new QCheckBox(tr("Never ask me a&gain"));
+      box.setCheckBox(never);
+      const bool yes = box.exec() == QMessageBox::Yes;
+      if (yes && never->isChecked())
+      {
+        config().DDWarnLackOfTempSpace = false;
+        config().save();
+      }
+      if (!yes)
+      {
+        QDir(dir).removeRecursively();
+        return urls;
+      }
+    }
+  }
   const int id = FQueue->add(false, remotePaths, dir);
   bool ok = false;
   QMetaObject::Connection c = connect(FQueue, &TransferQueue::itemFinished, this,
