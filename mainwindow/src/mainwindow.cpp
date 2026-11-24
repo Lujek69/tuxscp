@@ -2,6 +2,7 @@
 #include "mainwindow.h"
 #include "bookmarkdialogs.h"
 #include "findfiles.h"
+#include "customcommanddialogs.h"
 #include "filepanel.h"
 #include "filesystem.h"
 #include "logindialog.h"
@@ -20,6 +21,9 @@
 #include <QAction>
 #include <QApplication>
 #include <QComboBox>
+#include <QEventLoop>
+#include <QClipboard>
+#include <QProcess>
 #include <QDir>
 #include <QHeaderView>
 #include <QJsonArray>
@@ -127,6 +131,9 @@ MainWindow::MainWindow(UiDef * ui, QWidget * parent) : QMainWindow(parent), FUi(
   setCentralWidget(central);
   buildStatusBar();
   connectActions();
+  updateCustomCommandShortcuts();
+  if (QAction * console = FUi->action("ConsoleAction"))
+    console->setEnabled(false);
 
   // Tab przełącza panele jak w trybie Commander
   auto * tab = new QShortcut(QKeySequence(Qt::Key_Tab), this);
@@ -381,6 +388,19 @@ void MainWindow::connectActions()
   on("LocalAddBookmarkAction2", [this] { openDirectory(FLocal, true); });
   on("RemoteAddBookmarkAction2", [this] { openDirectory(FRemote, true); });
   on("RemoteFindFilesAction2", [this] { findFiles(); });
+  // Konsola (Ctrl+Shift+T) i polecenia własne: podmenu wypełniane przy otwarciu
+  on("ConsoleAction", [this] { openConsole(); });
+  on("CustomCommandsEnterAction", [this] { adHocCustomCommand(); });
+  on("CustomCommandsEnterFocusedAction", [this] { adHocCustomCommand(); });
+  on("CustomCommandsCustomizeAction", [this] { showPreferences("CustomCommandsSheet"); });
+  for (const char * a : {"CustomCommandsLastAction", "CustomCommandsLastFocusedAction"})
+    on(a, [this] {
+      if (!FLastCustomCommand.Command.isEmpty() && customCommandState(FLastCustomCommand, 0) > 0)
+        runCustomCommand(FLastCustomCommand);
+    });
+  for (const auto & [name, file] : {std::pair{"CustomCommandsFileAction", true}, std::pair{"CustomCommandsNonFileAction", false}})
+    if (QMenu * m = FUi->runtimeMenu(name))
+      connect(m, &QMenu::aboutToShow, this, [this, m, file = file] { fillCustomCommandsMenu(m, file); });
   // Skróty trybu Commander – TNonVisualDataModule::CommanderShortcuts() z NonVisual.cpp.
   // Local*/Remote* mają kontekst swojego panelu, więc F5/F6 działają według aktywnego panelu.
   // Akcje Current* i ich odpowiedniki Local*/Remote* nie mogą mieć tego samego skrótu
@@ -443,6 +463,341 @@ void MainWindow::openDirectory(FilePanel * panel, bool addBookmark)
     FLocal->navigate(local);
   if (FSftp && !remoteDir.isEmpty() && remoteDir != FRemote->model()->path())
     FRemote->navigate(remoteDir);
+}
+
+// ---------------------------------------------------------------------------
+// Konsola (TConsoleDialog): po zamknięciu panel zdalny przechodzi do katalogu z "cd" albo się odświeża
+void MainWindow::openConsole(const QString & log, const QString & command)
+{
+  if (!FSftp || !FSftp->canExecute())
+    return;
+  ConsoleDialog d(this, FSftp, FRemote->model()->path(), log, command);
+  d.exec();
+  if (!FSftp)
+    return;
+  if (d.directoryChanged())
+    FRemote->navigate(d.directory());
+  else
+    FRemote->refresh();
+}
+
+// TCustomScpExplorerForm::CustomCommandState; listType: 0 = wszystkie (ad hoc, ostatnie, skróty),
+// 1 = plikowe (Pliki > Polecenia własne), 2 = bez plików (Polecenia > Statyczne polecenia własne)
+int MainWindow::customCommandState(const CustomCommandType & command, int listType) const
+{
+  const bool local = command.Params & ccLocal;
+  const auto kind = local ? CustomCommand::Local : CustomCommand::Remote;
+  const QString cmd = CustomCommand::interactive(command.Command, kind, {}, nullptr);
+  const bool fileCommand = CustomCommand::isFileCommand(cmd, kind);
+  const bool anySelected = FActive && !FActive->selectedNames().isEmpty();
+  int result;
+  if (!local)
+  {
+    const int allowed = FSftp && FSftp->canExecute() ? 1 : 0;
+    if (!fileCommand)
+      result = listType == 0 || listType == 2 ? allowed : -1;
+    else if (listType == 0 || (listType == 1 && FActive == FRemote))
+      result = FActive == FRemote && anySelected ? allowed : 0;
+    else
+      result = -1;
+  }
+  else
+  {
+    if (!fileCommand)
+      result = listType == 0 || listType == 2 ? 1 : -1;
+    else if (CustomCommand::hasLocalFileName(cmd))
+      // Polecenie "diff": plik zaznaczony w obu panelach
+      result = listType == 0 || listType == 1
+                 ? (FSftp && !FLocal->selectedNames().isEmpty() && !FRemote->selectedNames().isEmpty() ? 1 : 0)
+                 : -1;
+    else if (listType == 0 || (listType == 1 && (FActive == FRemote || !(command.Params & ccRemoteFiles))))
+      result = anySelected ? 1 : 0;
+    else
+      result = -1;
+    if (result > 0 && CustomCommand::isSessionCommand(cmd, kind) && !FSftp)
+      result = 0;
+  }
+  return result;
+}
+
+// TNonVisualDataModule::CreateCustomCommandsMenu
+void MainWindow::fillCustomCommandsMenu(QMenu * menu, bool fileCommands)
+{
+  menu->clear();
+  auto addList = [this](QMenu * m, int listType) {
+    int n = 0;
+    for (const CustomCommandType & c : std::as_const(config().CustomCommandList))
+    {
+      const int state = customCommandState(c, listType);
+      if (state < 0)
+        continue;
+      QAction * a = m->addAction(c.Name);
+      a->setEnabled(state > 0);
+      a->setToolTip(tr("Execute custom command '%1' as '%2'").arg(QString(c.Name).remove('&'), c.Command));
+      if (const int k = CustomCommand::toQtKey(c.ShortCut))
+        a->setShortcut(QKeySequence(k));
+      connect(a, &QAction::triggered, this, [this, c] { runCustomCommand(c); });
+      ++n;
+    }
+    return n;
+  };
+  addList(menu, fileCommands ? 1 : 2);
+  menu->addAction(FUi->action("CustomCommandsEnterAction"));
+  if (!FLastCustomCommand.Command.isEmpty())
+  {
+    // CustomCommandsLastUpdate: "&Ostatnie: <polecenie>" (najwyżej 20 znaków)
+    QString title = FLastCustomCommand.Command;
+    if (title.size() > 20)
+      title = title.left(17) + "...";
+    QAction * last = FUi->action("CustomCommandsLastAction");
+    last->setText(tr("&Last: %1").arg(title.replace("&", "&&")));
+    last->setToolTip(FLastCustomCommand.Command);
+    last->setEnabled(customCommandState(FLastCustomCommand, 0) > 0);
+    menu->addAction(last);
+  }
+  menu->addSeparator();
+  // Podmenu z drugim rodzajem poleceń (dla plikowych także w menu Polecenia i odwrotnie)
+  QMenu * sub = menu->addMenu(FUi->action(fileCommands ? "CustomCommandsNonFileAction" : "CustomCommandsFileAction")->text());
+  sub->setEnabled(addList(sub, fileCommands ? 2 : 1) > 0);
+  menu->addSeparator();
+  menu->addAction(FUi->action("CustomCommandsCustomizeAction"));
+}
+
+void MainWindow::adHocCustomCommand()
+{
+  const bool remoteAllowed = FSftp && FSftp->canExecute();
+  CustomCommandType command;
+  if (remoteAllowed || (FLastCustomCommand.Params & ccLocal))
+    command = FLastCustomCommand;
+  else
+    command.Params |= ccLocal;
+  command.Name = tr("Ad Hoc");   // CUSTOM_COMMAND_AD_HOC_NAME
+  if (!CustomCommandDialogs::edit(this, CustomCommandDialogs::AdHoc, command, config().CustomCommandList,
+                                  !remoteAllowed || FActive == FLocal))
+    return;
+  FLastCustomCommand = command;
+  if (customCommandState(command, 0) <= 0)
+  {
+    // CUSTOM_COMMAND_IMPOSSIBLE2: pierwsze zdanie pogrubione
+    const QString text = tr("Custom command '%1' cannot be executed right now. You may need to select files for the "
+                            "command or open a session first.").arg(command.Command);
+    const int dot = int(text.indexOf(". "));
+    QMessageBox::critical(this, tr("Error"), "<b>" + text.left(dot + 1).toHtmlEscaped() + "</b> " +
+                                               text.mid(dot + 2).toHtmlEscaped());
+    return;
+  }
+  runCustomCommand(command);
+}
+
+void MainWindow::updateCustomCommandShortcuts()
+{
+  qDeleteAll(FCustomCommandShortcuts);
+  FCustomCommandShortcuts.clear();
+  for (const CustomCommandType & c : std::as_const(config().CustomCommandList))
+    if (const int k = CustomCommand::toQtKey(c.ShortCut))
+    {
+      auto * a = new QAction(this);
+      a->setShortcut(QKeySequence(k));
+      connect(a, &QAction::triggered, this, [this, c] {
+        if (customCommandState(c, 0) > 0)
+          runCustomCommand(c);
+      });
+      addAction(a);
+      FCustomCommandShortcuts << a;
+    }
+}
+
+// Polecenie zdalne w wątku połączenia; okno postępu z możliwością przerwania
+bool MainWindow::runRemoteCommand(const RemoteCommandJob & job, QString & output)
+{
+  QProgressDialog progress(tr("Executing custom command..."), tr("Cancel"), 0, 0, this);
+  progress.setWindowModality(Qt::WindowModal);
+  progress.setMinimumDuration(500);
+  QEventLoop loop;
+  QString error;
+  const int id = FSftp->runCommand(job);
+  auto c1 = connect(FSftp, &RemoteFileSystem::commandOutput, &loop, [&](int i, const QString &, const QString & out) {
+    if (i == id) output += out;
+  });
+  auto c2 = connect(FSftp, &RemoteFileSystem::commandFinished, &loop, [&](int i, const QString &, const QString & e) {
+    if (i == id) { error = e; loop.quit(); }
+  });
+  connect(&progress, &QProgressDialog::canceled, &loop, [&] { FSftp->cancelTransfer(id); });
+  loop.exec();
+  disconnect(c1);
+  disconnect(c2);
+  progress.reset();
+  if (!error.isEmpty())
+  {
+    QMessageBox::critical(this, tr("Error"), error);
+    return false;
+  }
+  return true;
+}
+
+// ExecuteShellChecked / ExecuteProcessChecked: bez czekania, chyba że trzeba wyniku albo
+// usunąć potem pliki tymczasowe
+bool MainWindow::runLocalCommand(const QString & command, const QString & dir, bool wait, QString * output)
+{
+  if (!wait && !output)
+  {
+    if (!QProcess::startDetached("/bin/sh", {"-c", command}, dir))
+    {
+      QMessageBox::critical(this, tr("Error"), tr("Cannot execute '%1'.").arg(command));
+      return false;
+    }
+    return true;
+  }
+  QProcess p;
+  p.setWorkingDirectory(dir);
+  p.setProcessChannelMode(QProcess::MergedChannels);
+  QEventLoop loop;
+  connect(&p, &QProcess::finished, &loop, &QEventLoop::quit);
+  connect(&p, &QProcess::errorOccurred, &loop, &QEventLoop::quit);
+  p.start("/bin/sh", {"-c", command});
+  if (!p.waitForStarted())
+  {
+    QMessageBox::critical(this, tr("Error"), tr("Cannot execute '%1'.").arg(command));
+    return false;
+  }
+  p.closeWriteChannel();
+  if (p.state() != QProcess::NotRunning)
+    loop.exec();
+  if (output)
+    *output += QString::fromUtf8(p.readAll());
+  return true;
+}
+
+// TCustomScpExplorerForm::CustomCommand / RemoteCustomCommand / LocalCustomCommand
+void MainWindow::runCustomCommand(const CustomCommandType & command)
+{
+  const bool local = command.Params & ccLocal;
+  const auto kind = local ? CustomCommand::Local : CustomCommand::Remote;
+  QString cmd;
+  if (!CustomCommandDialogs::interactive(this, command, cmd))
+    return;
+  const CustomCommandData data = FSftp ? CustomCommandData::fromSession(FSftp->session()) : CustomCommandData();
+  const QString remotePath = FSftp ? FRemote->model()->path() : QString();
+  const QString localPath = FLocal->model()->path();
+  const bool capture = command.Params & (ccShowResults | ccCopyResults | ccShowResultsInMsgBox);
+  QString output;
+
+  if (!local)
+  {
+    if (!FSftp || !FSftp->canExecute())
+      return;
+    RemoteCommandJob job;
+    job.Directory = remotePath;
+    job.Command = cmd;
+    job.Params = command.Params;
+    job.FileCommand = CustomCommand::isFileCommand(cmd, kind);
+    job.Data = data;
+    if (job.FileCommand)
+      for (const DirEntry & e : FRemote->selectedEntries())
+      {
+        job.Files << e.Name;
+        job.IsDirectory << e.IsDir;
+      }
+    const bool ok = runRemoteCommand(job, output);
+    FRemote->refresh();
+    if (!ok)
+      return;
+    if (!output.isEmpty())
+    {
+      if (command.Params & ccCopyResults)
+        QApplication::clipboard()->setText(output);
+      if (command.Params & ccShowResults)
+        openConsole(output);
+      else if (command.Params & ccShowResultsInMsgBox)
+        QMessageBox::information(this, AppName, output.trimmed());
+    }
+    return;
+  }
+
+  // Polecenie lokalne
+  const bool fileList = CustomCommand::isFileListCommand(cmd, kind);
+  auto expand = [&](const QString & file, const QString & list, const QString & localFile = QString()) {
+    return CustomCommand::fileCommand(cmd, kind, data, remotePath, file, list, localPath, localFile);
+  };
+  bool ok = true;
+  if (!CustomCommand::isFileCommand(cmd, kind))
+    ok = runLocalCommand(expand(QString(), QString()), localPath, false, capture ? &output : nullptr);
+  else
+  {
+    // Pliki: lokalne (pełne ścieżki), zdalne bez pobierania (ccRemoteFiles) albo pobrane do katalogu tymczasowego
+    QStringList files;
+    QString tempDir;
+    const bool localFileName = CustomCommand::hasLocalFileName(cmd);
+    FilePanel * side = localFileName ? FRemote : FActive;
+    QList<DirEntry> entries = side->selectedEntries();
+    if (!(command.Params & ccApplyToDirectories))
+      entries.erase(std::remove_if(entries.begin(), entries.end(), [](const DirEntry & e) { return e.IsDir; }), entries.end());
+    if (side == FLocal || (command.Params & ccRemoteFiles))
+      for (const DirEntry & e : entries)
+        files << FileSystem::join(side->model()->path(), e.Name);
+    else if (FSftp && FQueue)
+    {
+      QStringList remoteFiles;
+      for (const DirEntry & e : entries)
+        remoteFiles << FileSystem::join(remotePath, e.Name);
+      tempDir = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) +
+                QString("/command/%1-%2").arg(QCoreApplication::applicationPid()).arg(++FEditCounter);
+      QDir().mkpath(tempDir);
+      const CopyParam params = editCopyParam();
+      if (!remoteFiles.isEmpty() && !runModal(FQueue->add(false, remoteFiles, tempDir, false, true, &params)))
+      {
+        QDir(tempDir).removeRecursively();
+        return;
+      }
+      for (const DirEntry & e : entries)
+        files << tempDir + "/" + e.Name;
+    }
+    const bool wait = !tempDir.isEmpty();
+    if (localFileName)
+    {
+      // "!^!" = plik z panelu lokalnego, "!" = plik zdalny (pary albo jeden lokalny dla wszystkich)
+      const QStringList locals = [&] {
+        QStringList l;
+        for (const QString & n : FLocal->selectedNames()) l << FileSystem::join(localPath, n);
+        return l;
+      }();
+      if (locals.size() != 1 && locals.size() != files.size())
+      {
+        QMessageBox::critical(this, tr("Error"),
+                              tr("To use selected custom command only one file must be selected in one panel to execute the command "
+                                 "with the file for each selected file in an opposite panel. Alternatively same number of files can "
+                                 "be selected in both panels to execute the command for file pairs."));
+        ok = false;
+      }
+      else
+        for (int i = 0; i < files.size() && ok; ++i)
+          ok = runLocalCommand(expand(files[i], QString(), locals.value(locals.size() == 1 ? 0 : i)), localPath, wait,
+                               capture ? &output : nullptr);
+    }
+    else if (fileList)
+    {
+      QStringList quoted;
+      for (const QString & f : files) quoted << """ + f + """;
+      ok = runLocalCommand(expand(QString(), quoted.join(' ')), localPath, wait, capture ? &output : nullptr);
+    }
+    else
+      for (const QString & f : files)
+        if (!(ok = runLocalCommand(expand(f, QString()), localPath, wait, capture ? &output : nullptr)))
+          break;
+    if (!tempDir.isEmpty())
+      QDir(tempDir).removeRecursively();
+    if (side == FLocal)
+      FLocal->refresh();
+  }
+  if (!ok || !capture)
+    return;
+  // Wynik jednowierszowy bez końcowego znaku nowej linii (jak CopyToClipboard)
+  if (output.endsWith('\n') && output.indexOf('\n') == output.size() - 1)
+    output.chop(1);
+  if (command.Params & ccCopyResults)
+    QApplication::clipboard()->setText(output);
+  if ((command.Params & ccShowResultsInMsgBox) && !output.isEmpty())
+    QMessageBox::information(this, AppName, output);
 }
 
 // TCustomScpExplorerForm::RemoteFindFiles / ShowFileFindDialog: jedno niemodalne okno,
@@ -614,6 +969,9 @@ void MainWindow::openSession(const SessionData & data)
     FSessionStart = QDateTime::currentDateTime();
     FTimeLabel->setText("0:00:00");
     FSessionTimer->start();
+    // CanConsole: protokół z poleceniami powłoki (SFTP, SCP, FTP)
+    if (QAction * console = FUi->action("ConsoleAction"))
+      console->setEnabled(FSftp && FSftp->canExecute());
     emit sessionOpened();
   });
   connect(fs, &RemoteFileSystem::openFailed, this, [=](const QString & msg) {
@@ -645,6 +1003,8 @@ void MainWindow::closeSession()
   FRemote->setFileSystem(FOtherLocalFs, QDir::homePath());
   FSftp->deleteLater();
   FSftp = nullptr;
+  if (QAction * console = FUi->action("ConsoleAction"))
+    console->setEnabled(false);
   FTabs->setTabText(0, tr("Local"));
   FTabs->setTabIcon(0, QIcon::fromTheme("computer"));
   FProtocolLabel->clear();
@@ -751,6 +1111,7 @@ void MainWindow::debugCopy(const QString & spec)
   if (row >= 0)
     FRemote->view()->setCurrentIndex(FRemote->model()->index(row, 0));
   FRemote->view()->setFocus();
+  setActivePanel(FRemote);
   if (op == "copy") copyFiles(FRemote);
   else if (op == "properties") FRemote->showProperties();
   else if (op == "mkdir") FRemote->createDirectory();
@@ -771,6 +1132,15 @@ void MainWindow::debugCopy(const QString & spec)
               a->trigger();
           qWarning("zapisano, odsyłanie...");
         }
+  }
+  else if (op == "console")
+    openConsole(QString(), name);
+  else if (op.startsWith("custom"))
+  {
+    // Test: polecenie własne o nazwie "custom=Nazwa" na zaznaczonym pliku
+    for (const CustomCommandType & c : std::as_const(config().CustomCommandList))
+      if (QString(c.Name).remove('&') == spec.section(':', 0, 0).section('=', 1))
+        runCustomCommand(c);
   }
   else if (op == "find")
   {
@@ -1075,6 +1445,7 @@ void MainWindow::showPreferences(const QString & sheet)
 
 void MainWindow::applyConfiguration()
 {
+  updateCustomCommandShortcuts();
   FLocal->applyConfiguration();
   FRemote->applyConfiguration();
   setQueueVisible(config().QueueViewShow == 0 || (config().QueueViewShow == 1 && FQueue && !FQueue->isEmpty()));

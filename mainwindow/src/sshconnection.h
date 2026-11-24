@@ -30,6 +30,8 @@ public:
   // koniec wyniku rozpoznawany po znaczniku z kodem wyjścia ("end-of-file:$?")
   bool startShell();
   int shell(const QString & command, QByteArray * out, QByteArray * err);
+  // AnyCommand w powłoce: "cd" do katalogu, polecenie (stderr razem z stdout), potem "pwd"
+  int anyCommand(QString & dir, const QString & command, QString & output);
 
 private:
   bool verifyHostKey(const SessionData & d, QString & error);

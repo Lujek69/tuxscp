@@ -10,6 +10,7 @@
 #include "filesystem.h"
 #include "sessiondata.h"
 #include "sync.h"
+#include "customcommand.h"
 
 class QThread;
 class RemoteWorker;
@@ -61,6 +62,10 @@ public:
   int synchronizeExecute(const QVector<SyncItem> & items, bool timestamp, const CopyParam & params = CopyParam());
   // Wyszukiwanie plików (Alt+F7); wyniki sygnałami findingIn/filesFound/findFinished, przerwanie cancelTransfer
   int findFiles(const QString & directory, const QString & mask);
+  // Polecenie (konsola, polecenia własne): wyjście sygnałem commandOutput, koniec commandFinished
+  // (katalog po poleceniu); przerwanie cancelTransfer
+  int runCommand(const RemoteCommandJob & job);
+  bool canExecute() const { return FCanExecute; }
 
   // Pytania do użytkownika, wywoływane z wątku roboczego (BlockingQueuedConnection)
   Q_INVOKABLE int askHostKey(const QString & host, const QString & keyType, const QString & fingerprint,
@@ -86,6 +91,8 @@ signals:
   void findingIn(int id, const QString & directory);
   void filesFound(int id, const QString & directory, const QVector<RemoteEntry> & entries);
   void findFinished(int id, const QString & error, bool canceled);
+  void commandOutput(int id, const QString & command, const QString & output);
+  void commandFinished(int id, const QString & directory, const QString & error);
 
 private:
   void onListed(const QString & path, const QVector<RemoteEntry> & entries);
@@ -101,5 +108,6 @@ private:
   QString FHome;
   QString FProtocolName;
   bool FEncrypted = true;
+  bool FCanExecute = false;
   int FNextTransferId = 1;
 };

@@ -8,6 +8,7 @@
 #include <QDateTime>
 #include <QHash>
 #include <QUrl>
+#include "customcommand.h"
 #include <QMainWindow>
 
 class FilePanel;
@@ -36,6 +37,13 @@ public:
   void openSession(const SessionData & data);
   void openDirectory(FilePanel * panel, bool addBookmark);
   void findFiles();
+  // Polecenia własne i konsola
+  void openConsole(const QString & log = QString(), const QString & command = QString());
+  void runCustomCommand(const CustomCommandType & command);
+  int customCommandState(const CustomCommandType & command, int listType) const;   // -1 ukryte, 0 wyłączone, 1
+  void fillCustomCommandsMenu(QMenu * menu, bool fileCommands);
+  void adHocCustomCommand();
+  void updateCustomCommandShortcuts();
   static CopyParam editCopyParam();
   void closeSession();
   void showPreferences(const QString & sheet = QString());
@@ -84,6 +92,10 @@ private:
   LocalFileSystem * FOtherLocalFs = nullptr;
   RemoteFileSystem * FSftp = nullptr;
   class FileFindDialog * FFindDialog = nullptr;
+  CustomCommandType FLastCustomCommand;          // ostatnie polecenie ad hoc
+  QList<QAction *> FCustomCommandShortcuts;
+  bool runRemoteCommand(const RemoteCommandJob & job, QString & output);
+  bool runLocalCommand(const QString & command, const QString & dir, bool wait, QString * output);
   TransferQueue * FQueue = nullptr;
   QLabel * FProtocolLabel = nullptr;
   int FProtocol = fsSFTP;

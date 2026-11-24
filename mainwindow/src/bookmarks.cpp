@@ -2,32 +2,11 @@
 #include "bookmarks.h"
 #include "config.h"
 
-#include <QUrl>
 
 namespace {
 
 const QString Base = QStringLiteral("Configuration\\Bookmarks\\");
 const char * const Kinds[] = {"Local", "Remote", "ShortCuts"};
-
-// Nazwa wartości w INI (MungeIniName): "=" i znaki spoza ASCII jako %XX
-QString mungeValueName(const QString & s)
-{
-  QString out;
-  for (const QChar c : s)
-  {
-    if (c.unicode() < 0x80 && c != '=' && c != '%')
-      out += c;
-    else
-      for (const char b : QString(c).toUtf8())
-        out += QString("%%1").arg(uchar(b), 2, 16, QChar('0')).toUpper();
-  }
-  return out;
-}
-
-QString unmungeValueName(const QString & s)
-{
-  return s.contains('%') ? QUrl::fromPercentEncoding(s.toUtf8()) : s;
-}
 
 } // namespace
 
@@ -66,7 +45,7 @@ QList<Bookmark> Bookmarks::load(const QString & key)
         continue;
       for (const auto & [rawName, value] : ini.keys(section))
       {
-        QString name = unmungeValueName(rawName);
+        QString name = IniFile::unmungeName(rawName);
         bool numeric = false;
         name.toInt(&numeric);
         if (numeric && kind < 2)
@@ -102,9 +81,9 @@ void Bookmarks::save(const QString & key, const QList<Bookmark> & list)
     {
       const QString section = b.Node.isEmpty() ? root : root + '\\' + SiteStore::encodeName(b.Node);
       // Jak TBookmarks::SaveLevel: puste strony nie są zapisywane
-      if (kind == 0 && !b.Local.isEmpty()) ini.setValue(section, mungeValueName(b.Name), b.Local);
-      else if (kind == 1 && !b.Remote.isEmpty()) ini.setValue(section, mungeValueName(b.Name), b.Remote);
-      else if (b.ShortCut) ini.setValue(section, mungeValueName(b.Name), QString::number(b.ShortCut));
+      if (kind == 0 && !b.Local.isEmpty()) ini.setValue(section, IniFile::mungeName(b.Name), b.Local);
+      else if (kind == 1 && !b.Remote.isEmpty()) ini.setValue(section, IniFile::mungeName(b.Name), b.Remote);
+      else if (b.ShortCut) ini.setValue(section, IniFile::mungeName(b.Name), QString::number(b.ShortCut));
     }
   }
   ini.save(Configuration::iniPath());

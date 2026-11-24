@@ -6,6 +6,7 @@
 #include "anchors.h"
 #include "dfmform.h"
 #include "translator.h"
+#include "customcommanddialogs.h"
 
 #include <QAbstractButton>
 #include <QCheckBox>
@@ -59,6 +60,8 @@ PreferencesDialog::PreferencesDialog(QWidget * parent, const QString & startShee
     "EnableActionsLoggingCheck", "ActionsLogFileNameEdit",
     "CopyParamListView", "AddCopyParamButton", "RemoveCopyParamButton", "UpCopyParamButton", "DownCopyParamButton",
     "EditCopyParamButton", "DuplicateCopyParamButton",
+    "CustomCommandsView", "AddCommandButton", "RemoveCommandButton", "UpCommandButton", "DownCommandButton",
+    "EditCommandButton",
   };
 
   buildNavigation();
@@ -98,6 +101,31 @@ PreferencesDialog::PreferencesDialog(QWidget * parent, const QString & startShee
       FCopyParamList.swapItemsAt(i - 1, j - 1);
       FCopyParamListDefaults = false;
       updateCopyParamList(j);
+      updateControls();
+    });
+  // Strona Polecenia (TPreferencesDialog: AddCommandButtonClick, RemoveCommandButtonClick, ...)
+  c<QWidget>("ConfigureCommandButton")->hide();   // rozszerzenia – jeszcze nie
+  auto * ccView = c<QTreeWidget>("CustomCommandsView");
+  connect(ccView, &QTreeWidget::currentItemChanged, this, &PreferencesDialog::updateControls);
+  connect(ccView, &QTreeWidget::itemDoubleClicked, this, [this] { addEditCommand(false); });
+  connect(c<QPushButton>("AddCommandButton"), &QPushButton::clicked, this, [this] { addEditCommand(true); });
+  connect(c<QPushButton>("EditCommandButton"), &QPushButton::clicked, this, [this] { addEditCommand(false); });
+  connect(c<QPushButton>("RemoveCommandButton"), &QPushButton::clicked, this, [this, ccView] {
+    const int i = ccView->indexOfTopLevelItem(ccView->currentItem());
+    if (i < 0) return;
+    FCustomCommands.removeAt(i);
+    FCustomCommandsDefaults = false;
+    updateCustomCommandsView(i);
+    updateControls();
+  });
+  for (const char * name : {"UpCommandButton", "DownCommandButton"})
+    connect(c<QPushButton>(name), &QPushButton::clicked, this, [this, ccView, up = qstrcmp(name, "UpCommandButton") == 0] {
+      const int i = ccView->indexOfTopLevelItem(ccView->currentItem());
+      const int j = up ? i - 1 : i + 1;
+      if (i < 0 || j < 0 || j >= FCustomCommands.size()) return;
+      FCustomCommands.swapItemsAt(i, j);
+      FCustomCommandsDefaults = false;
+      updateCustomCommandsView(j);
       updateControls();
     });
   disableUnsupported();
@@ -212,6 +240,9 @@ void PreferencesDialog::loadConfiguration()
   FCopyParamList = cfg.CopyParamList;
   FCopyParamListDefaults = cfg.CopyParamListDefaults;
   updateCopyParamList(0);
+  FCustomCommands = cfg.CustomCommandList;
+  FCustomCommandsDefaults = cfg.CustomCommandsDefaults;
+  updateCustomCommandsView(0);
 
   // Stan, który w tym porcie jest stały – pokazany jak w WinSCP, ale wyłączony
   c<QRadioButton>("CommanderInterfaceButton2")->setChecked(true);
@@ -287,6 +318,8 @@ void PreferencesDialog::saveConfiguration()
   cfg.ActionsLogFileName = c<BrowseEdit>("ActionsLogFileNameEdit")->text().trimmed();
   cfg.CopyParamList = FCopyParamList;
   cfg.CopyParamListDefaults = FCopyParamListDefaults;
+  cfg.CustomCommandList = FCustomCommands;
+  cfg.CustomCommandsDefaults = FCustomCommandsDefaults;
   bool currentExists = cfg.CopyParamCurrent.isEmpty();
   for (const CopyParamPreset & p : std::as_const(FCopyParamList))
     currentExists = currentExists || p.Name == cfg.CopyParamCurrent;
@@ -326,6 +359,15 @@ void PreferencesDialog::disableUnsupported()
 
 void PreferencesDialog::updateControls()
 {
+  {
+    // Strona Polecenia
+    auto * view = c<QTreeWidget>("CustomCommandsView");
+    const int i = view->indexOfTopLevelItem(view->currentItem());
+    c<QWidget>("EditCommandButton")->setEnabled(i >= 0);
+    c<QWidget>("RemoveCommandButton")->setEnabled(i >= 0);
+    c<QWidget>("UpCommandButton")->setEnabled(i > 0);
+    c<QWidget>("DownCommandButton")->setEnabled(i >= 0 && i < view->topLevelItemCount() - 1);
+  }
   {
     // Strona Dziennik (TPreferencesDialog::UpdateControls)
     const bool on = c<QCheckBox>("EnableLoggingCheck")->isChecked();
@@ -404,5 +446,43 @@ void PreferencesDialog::addEditCopyParam(int mode)
     FCopyParamListDefaults = false;
     updateCopyParamList(d.resultIndex() + 1);
   }
+  updateControls();
+}
+
+// CustomCommandsView: opis, polecenie, L/R (CUSTOM_COMMAND_LOCAL / CUSTOM_COMMAND_REMOTE)
+void PreferencesDialog::updateCustomCommandsView(int select)
+{
+  auto * view = c<QTreeWidget>("CustomCommandsView");
+  view->clear();
+  for (const CustomCommandType & cmd : std::as_const(FCustomCommands))
+  {
+    auto * item = new QTreeWidgetItem(view, {QString(cmd.Name).remove('&'), cmd.Command,
+                                            cmd.Params & ccLocal ? tr("L") : tr("R")});
+    item->setToolTip(1, cmd.Command);
+  }
+  if (view->topLevelItemCount() > 0)
+    view->setCurrentItem(view->topLevelItem(qBound(0, select, view->topLevelItemCount() - 1)));
+}
+
+void PreferencesDialog::addEditCommand(bool add)
+{
+  auto * view = c<QTreeWidget>("CustomCommandsView");
+  const int index = view->indexOfTopLevelItem(view->currentItem());
+  if (!add && index < 0)
+    return;
+  CustomCommandType cmd = add ? CustomCommandType() : FCustomCommands[index];
+  if (!CustomCommandDialogs::edit(this, add ? CustomCommandDialogs::Add : CustomCommandDialogs::Edit, cmd, FCustomCommands))
+    return;
+  int at = index;
+  if (add)
+  {
+    // Za zaznaczonym poleceniem, bez zaznaczenia na końcu
+    at = index < 0 ? int(FCustomCommands.size()) : index + 1;
+    FCustomCommands.insert(at, cmd);
+  }
+  else
+    FCustomCommands[index] = cmd;
+  FCustomCommandsDefaults = false;
+  updateCustomCommandsView(at);
   updateControls();
 }

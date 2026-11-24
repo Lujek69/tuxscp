@@ -425,6 +425,20 @@ private:
     return true;
   }
 
+  // Konsola na FTP (TFTPFileSystem::AnyCommand): polecenie wysyłane bez zmian, wynik = odpowiedź serwera
+  bool canExecute() const override { return true; }
+  int execute(QString & dir, const QString & command, QString & output) override
+  {
+    FCaptureCommand = command.trimmed();
+    FCaptured.clear();
+    const bool ok = quote({FCaptureCommand}, dir);
+    FCaptureCommand.clear();
+    output = FCaptured.join('\n');
+    if (!ok && FCaptured.isEmpty())
+      return -1;
+    return FLastCode >= 400 ? 1 : 0;
+  }
+
   bool check(CURLcode rc)
   {
     long code = 0;
@@ -660,6 +674,8 @@ private:
     auto * self = static_cast<FtpBackend *>(data);
     const QString line = QString::fromUtf8(text, qsizetype(size)).trimmed();
     Log::received(line);
+    if (!self->FCaptureCommand.isEmpty() && self->FPendingCommand == self->FCaptureCommand)
+      self->FCaptured << line;
     // Odpowiedź końcowa ("226 …", nie "226-…") na ostatnie wysłane polecenie
     if (!self->FPendingCommand.isEmpty() && line.size() >= 4 && line[3] == ' ')
     {
@@ -681,6 +697,8 @@ private:
   int FMlsd = -1;   // -1 nieznane, 0 brak, 1 obsługiwane
   int FMfmt = -1;   // jak wyżej, dla MFMT
   QString FPendingCommand;
+  QString FCaptureCommand;   // execute(): zbierane linie odpowiedzi na to polecenie
+  QStringList FCaptured;
   QList<QPair<QString, QString>> FCommandResults;   // polecenie -> odpowiedź (bieżące żądanie)
   int FListAll = 2;
   int FLastCode = 0;

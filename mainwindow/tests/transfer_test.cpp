@@ -654,6 +654,123 @@ int main(int argc, char ** argv)
     }
   }
 
+  std::printf("9. Polecenia (konsola i polecenia własne)\n");
+  {
+    RemoteFileSystem fs(nullptr);
+    QEventLoop loop;
+    QObject::connect(&fs, &RemoteFileSystem::opened, &loop, &QEventLoop::quit);
+    fs.open(s);
+    loop.exec();
+    auto remote = [&](const QString & cmd) {
+      QProcess pr;
+      pr.start("ssh", {"-i", s.PublicKeyFile, "-o", "BatchMode=yes", sshHost, cmd});
+      pr.waitForFinished(60000);
+      return QString::fromUtf8(pr.readAllStandardOutput()).trimmed();
+    };
+    // Wykonanie zadania; zwraca wyjście, dir = katalog po poleceniu
+    auto exec = [&](RemoteCommandJob job, QString * dir = nullptr, QString * error = nullptr) {
+      QString out, err, newDir;
+      QEventLoop l;
+      const int id = fs.runCommand(job);
+      QObject::connect(&fs, &RemoteFileSystem::commandOutput, &l, [&](int i, const QString &, const QString & o) {
+        if (i == id) out += o; });
+      QObject::connect(&fs, &RemoteFileSystem::commandFinished, &l, [&](int i, const QString & d, const QString & e) {
+        if (i == id) { newDir = d; err = e; l.quit(); } });
+      l.exec();
+      if (dir) *dir = newDir;
+      if (error) *error = err;
+      else if (!err.isEmpty()) std::printf("    %s\n", qPrintable(err));
+      return out;
+    };
+    const QString R = remoteUpload + "/cmd";
+    const CustomCommandData data = CustomCommandData::fromSession(s);
+    if (!fs.canExecute())
+    {
+      QString err;
+      RemoteCommandJob job;
+      job.Directory = remoteUpload;
+      job.Command = "ls";
+      exec(job, nullptr, &err);
+      CHECK(!err.isEmpty(), "protokół bez poleceń: Otwórz terminal niedostępne, polecenie odrzucone");
+    }
+    else if (s.Protocol == fsFTP)
+    {
+      RemoteCommandJob job;
+      job.Directory = remoteUpload;
+      job.Command = "SYST";
+      const QString out = exec(job);
+      CHECK(out.startsWith("215"), "FTP: polecenie surowe SYST -> " + out.section('\n', 0, 0));
+      job.Command = "HELP";
+      const QString help = exec(job);
+      CHECK(help.count('\n') >= 1 && help.startsWith("214"), "FTP: odpowiedź wielowierszowa (HELP)");
+    }
+    else
+    {
+      remote(QString("rm -rf '%1'; mkdir -p '%1/sub/głęboki' && cd '%1' && echo 1 > a.txt && echo 22 > 'b c.txt' && "
+                     "echo x > sub/x.txt && echo y > 'sub/głęboki/y \"\\$z.txt'").arg(srv(R)));
+      // Konsola: wynik, stderr razem z wyjściem, "cd" zmienia katalog
+      RemoteCommandJob job;
+      job.Directory = R;
+      job.Command = "echo konsola; ls nie_ma_takiego 2>/dev/null || echo błąd >&2; cd sub";
+      QString dir;
+      const QString out = exec(job, &dir);
+      CHECK(out.contains("konsola") && out.contains("błąd") && dir == R + "/sub",
+            QString("konsola: wyjście i katalog po cd (%1)").arg(dir));
+      // "!" dla każdego pliku (nazwa ze spacją w cudzysłowie)
+      job = RemoteCommandJob();
+      job.Directory = R;
+      job.Data = data;
+      job.FileCommand = true;
+      job.Command = "cp \"!\" \"!.kopia\"";
+      job.Files = {"a.txt", "b c.txt"};
+      job.IsDirectory = {false, false};
+      exec(job);
+      CHECK(remote(QString("cd '%1' && cat a.txt.kopia 'b c.txt.kopia'").arg(srv(R))) == "1\n22", "polecenie dla każdego pliku");
+      // "!&" – jedno wywołanie z listą, katalog pominięty bez ccApplyToDirectories
+      job.Command = "wc -c !&";
+      job.Files = {"a.txt", "b c.txt", "sub"};
+      job.IsDirectory = {false, false, true};
+      const QString wc = exec(job);
+      CHECK(wc.contains("2 a.txt") && wc.contains("3 b c.txt") && wc.contains("5 ") && !wc.contains("sub"),
+            "lista plików !& (bez katalogu): " + wc.simplified());
+      // Rekurencja: zawartość katalogu (pełne ścieżki, znaki specjalne) i sam katalog
+      job.Command = "printf '%s\\n' \"!\" >> lista.txt";
+      job.Files = {"sub"};
+      job.IsDirectory = {true};
+      job.Params = ccRecursive | ccApplyToDirectories;
+      exec(job);
+      const QStringList list = remote(QString("cd '%1' && sort lista.txt").arg(srv(R))).split('\n');
+      const QString full = R + "/sub";
+      CHECK(list.size() == 4 && list.contains("sub") && list.contains(full + "/x.txt") && list.contains(full + "/głęboki") &&
+              list.contains(full + "/głęboki/y \"\\$z.txt"),
+            "rekurencja z katalogami: " + list.join(" | "));
+      // Niedomknięty cudzysłów nie blokuje powłoki
+      job = RemoteCommandJob();
+      job.Directory = R;
+      job.Command = "echo \"niedomknięty";
+      QString unterminated;
+      exec(job, nullptr, &unterminated);
+      job.Command = "echo dalej";
+      CHECK(exec(job).trimmed() == "dalej", "błąd składni polecenia nie blokuje powłoki");
+      job.Command = "exit 3";
+      exec(job, nullptr, &unterminated);
+      job.Command = "echo po exit";
+      CHECK(exec(job).trimmed() == "po exit", "po \"exit\" nowa powłoka");
+      // Wzorce sesji i katalogu
+      job = RemoteCommandJob();
+      job.Directory = R;
+      job.Data = data;
+      job.Command = "echo '!/' '!@' '!u' '!#' 'x!!y'";
+      CHECK(exec(job).trimmed() == QString("%1/ %2 %3 %4 x!y").arg(R, s.HostName, s.UserName).arg(s.PortNumber),
+            "wzorce !/ !@ !U !# !!");
+      // Kod wyjścia różny od zera nie jest błędem połączenia
+      job.Command = "false";
+      QString err;
+      exec(job, nullptr, &err);
+      CHECK(err.isEmpty(), "polecenie z kodem wyjścia 1 bez błędu");
+    }
+  }
+
   QProcess::execute("ssh", {"-i", s.PublicKeyFile, "-o", "BatchMode=yes", sshHost,
                             QString("rm -rf '%1'").arg(srv(remoteUpload))});
   std::printf("\n%s (%d błędów)\n", failures ? "NIEUDANE" : "WSZYSTKO OK", failures);

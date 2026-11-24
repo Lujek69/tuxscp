@@ -8,6 +8,7 @@
 #include "mainwindow.h"
 #include "sync.h"
 #include "filemasks.h"
+#include "customcommand.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -67,13 +68,14 @@ public slots:
   void syncCollect(int id, const SyncParams & params, const QString & localDir, const QString & remoteDir);
   void syncExecute(int id, const QVector<SyncItem> & items, bool timestamp, const CopyParam & params);
   void findFiles(int id, const QString & directory, const QString & mask);
+  void runCommand(int id, const RemoteCommandJob & job);
 
 public:
   std::atomic<int> FCancelId{0};   // ustawiane bezpośrednio z wątku GUI
 
 signals:
   void progress(const QString & message);
-  void opened(const QString & home, const QString & protocolName, bool encrypted);
+  void opened(const QString & home, const QString & protocolName, bool encrypted, bool canExecute);
   void openFailed(const QString & message);
   void listed(const QString & path, const QVector<RemoteEntry> & entries);
   void failed(const QString & path, const QString & message);
@@ -86,6 +88,8 @@ signals:
   void findingIn(int id, const QString & directory);
   void filesFound(int id, const QString & directory, const QVector<RemoteEntry> & entries);
   void findFinished(int id, const QString & error, bool canceled);
+  void commandOutput(int id, const QString & command, const QString & output);
+  void commandFinished(int id, const QString & directory, const QString & error);
 
 private:
   struct PlanItem { QString Src, Dst; bool Dir = false; qint64 Size = 0; qint64 MTime = 0; quint32 Mode = 0; };
@@ -178,7 +182,7 @@ void RemoteWorker::open(const SessionData & d)
     emit openFailed(error);
     return;
   }
-  emit opened(FB->homeDirectory(), FB->protocolName(), FB->isEncrypted());
+  emit opened(FB->homeDirectory(), FB->protocolName(), FB->isEncrypted(), FB->canExecute());
 }
 
 void RemoteWorker::list(const QString & path)
@@ -692,6 +696,7 @@ void RemoteWorker::transfer(int id, bool upload, const QStringList & sources, co
   FOverwriteAll = noConfirm ? 1 : 0;   // odsyłanie edytowanego pliku nadpisuje bez pytania
   if (!FB)
   {
+    if (FB) FB->endOperation();
     emit transferFinished(id, tr("Not connected."), false);
     return;
   }
@@ -702,6 +707,7 @@ void RemoteWorker::transfer(int id, bool upload, const QStringList & sources, co
     const bool ok = upload ? planUpload(src, targetDir, plan, 0) : planDownload(src, targetDir, plan, 0);
     if (!ok || canceled())
     {
+      if (FB) FB->endOperation();
       emit transferFinished(id, QString(), true);
       return;
     }
@@ -726,6 +732,7 @@ void RemoteWorker::transfer(int id, bool upload, const QStringList & sources, co
   {
     if (canceled())
     {
+      if (FB) FB->endOperation();
       emit transferFinished(id, QString(), true);
       return;
     }
@@ -735,6 +742,7 @@ void RemoteWorker::transfer(int id, bool upload, const QStringList & sources, co
       const Result r = transferItem(item, upload, error);
       if (r == Canceled)
       {
+        if (FB) FB->endOperation();
         emit transferFinished(id, QString(), true);
         return;
       }
@@ -742,6 +750,7 @@ void RemoteWorker::transfer(int id, bool upload, const QStringList & sources, co
       {
         if (!connected())
         {
+          if (FB) FB->endOperation();
           emit transferFinished(id, tr("Connection has been unexpectedly closed."), false);
           return;
         }
@@ -749,6 +758,7 @@ void RemoteWorker::transfer(int id, bool upload, const QStringList & sources, co
         if (answer == 1) continue;           // Retry
         if (answer == 0)                     // Abort
         {
+          if (FB) FB->endOperation();
           emit transferFinished(id, QString(), true);
           return;
         }
@@ -794,6 +804,7 @@ void RemoteWorker::transfer(int id, bool upload, const QStringList & sources, co
     }
   }
   reportProgress(true);
+  if (FB) FB->endOperation();
   emit transferFinished(id, skipped.isEmpty() ? QString()
                                               : tr("%n file(s) skipped:", nullptr, int(skipped.size())) + "\n" +
                                                   skipped.mid(0, 10).join('\n'),
@@ -991,6 +1002,72 @@ void RemoteWorker::syncCollect(int id, const SyncParams & params, const QString 
 }
 
 // ---------------------------------------------------------------------------
+// Polecenie z konsoli albo polecenie własne (TTerminal::AnyCommand, CustomCommandOnFiles,
+// TSCPFileSystem::CustomCommandOnFile): bez plików – raz; z "!&" – raz z listą plików (katalogi
+// tylko z ccApplyToDirectories); z "!" – dla każdego pliku, z ccRecursive najpierw zawartość katalogu
+void RemoteWorker::runCommand(int id, const RemoteCommandJob & job)
+{
+  if (FB) FB->beginOperation();
+  FTransferId = id;
+  QString dir = job.Directory;
+  QString error;
+  auto run = [&](const QString & cmd, const QString & fileName) {
+    if (canceled() || !error.isEmpty())
+      return;
+    Log::message(QString("Executing user defined command."));
+    QString output;
+    const int status = FB->execute(dir, cmd, output);
+    if (status < 0)
+    {
+      // CUSTOM_COMMAND_ERROR przy poleceniu na pliku, inaczej sam błąd
+      error = fileName.isEmpty() ? FB->lastError()
+                                 : tr("Error executing custom command '%1' on file '%2'.").arg(job.Command, fileName) +
+                                     "\n\n" + FB->lastError();
+      return;
+    }
+    emit commandOutput(id, cmd, output);
+  };
+  std::function<void(const QString &, bool, int)> onFile = [&](const QString & name, bool isDir, int depth) {
+    if (canceled() || !error.isEmpty() || depth > 64)
+      return;
+    if (isDir && (job.Params & ccRecursive))
+    {
+      // ProcessDirectory: pełne ścieżki elementów katalogu
+      const QString full = name.startsWith('/') ? name : FileSystem::join(job.Directory, name);
+      QVector<RemoteEntry> entries;
+      if (FB->list(full, entries))
+        for (const RemoteEntry & e : std::as_const(entries))
+          if (e.Name != "." && e.Name != "..")
+            onFile(FileSystem::join(full, e.Name), e.IsDir && !e.IsLink, depth + 1);
+    }
+    if (!isDir || (job.Params & ccApplyToDirectories))
+    {
+      Log::message(QString("Executing custom command \"%1\" (%2) on file \"%3\".").arg(job.Command).arg(job.Params).arg(name));
+      run(CustomCommand::fileCommand(job.Command, CustomCommand::Remote, job.Data, job.Directory, name, QString()), name);
+    }
+  };
+  if (!connected())
+    error = tr("Connection has been unexpectedly closed.");
+  else if (!FB->canExecute())
+    error = tr("Operation not supported.");
+  else if (!job.FileCommand)
+    run(CustomCommand::fileCommand(job.Command, CustomCommand::Remote, job.Data, job.Directory, QString(), QString()), QString());
+  else if (CustomCommand::isFileListCommand(job.Command, CustomCommand::Remote))
+  {
+    QStringList names;
+    for (int i = 0; i < job.Files.size(); ++i)
+      if (!job.IsDirectory.value(i) || (job.Params & ccApplyToDirectories))
+        names << job.Files[i];
+    run(CustomCommand::fileCommand(job.Command, CustomCommand::Remote, job.Data, job.Directory, QString(),
+                                   CustomCommand::shellFileList(names)), QString());
+  }
+  else
+    for (int i = 0; i < job.Files.size(); ++i)
+      onFile(job.Files[i], job.IsDirectory.value(i), 0);
+  emit commandFinished(id, dir, error);
+}
+
+// ---------------------------------------------------------------------------
 // Wyszukiwanie plików (TTerminal::FilesFind / DoFilesFind / FileFind): rekurencyjnie, katalogi
 // przeszukiwane zawsze (chyba że wykluczone maską), dowiązania do katalogów z wykrywaniem pętli
 void RemoteWorker::findFiles(int id, const QString & directory, const QString & mask)
@@ -1086,6 +1163,7 @@ void RemoteWorker::syncExecute(int id, const QVector<SyncItem> & items, bool tim
     steps.append(s);
     if (canceled())
     {
+      if (FB) FB->endOperation();
       emit transferFinished(id, QString(), true);
       return;
     }
@@ -1097,6 +1175,7 @@ void RemoteWorker::syncExecute(int id, const QVector<SyncItem> & items, bool tim
     const SyncItem & it = s.Item;
     if (canceled())
     {
+      if (FB) FB->endOperation();
       emit transferFinished(id, QString(), true);
       return;
     }
@@ -1126,6 +1205,7 @@ void RemoteWorker::syncExecute(int id, const QVector<SyncItem> & items, bool tim
     {
       if (removeRecursive(it.remotePath(), 0) == OpAbort)
       {
+        if (FB) FB->endOperation();
         emit transferFinished(id, QString(), true);
         return;
       }
@@ -1150,6 +1230,7 @@ void RemoteWorker::syncExecute(int id, const QVector<SyncItem> & items, bool tim
           ++FProgress.FilesDone;
         if (r == Canceled)
         {
+          if (FB) FB->endOperation();
           emit transferFinished(id, QString(), true);
           return;
         }
@@ -1157,6 +1238,7 @@ void RemoteWorker::syncExecute(int id, const QVector<SyncItem> & items, bool tim
         {
           if (!connected())
           {
+            if (FB) FB->endOperation();
             emit transferFinished(id, tr("Connection has been unexpectedly closed."), false);
             return;
           }
@@ -1164,6 +1246,7 @@ void RemoteWorker::syncExecute(int id, const QVector<SyncItem> & items, bool tim
           if (answer == 1) continue;
           if (answer == 0)
           {
+            if (FB) FB->endOperation();
             emit transferFinished(id, QString(), true);
             return;
           }
@@ -1174,6 +1257,7 @@ void RemoteWorker::syncExecute(int id, const QVector<SyncItem> & items, bool tim
     }
   }
   reportProgress(true);
+  if (FB) FB->endOperation();
   emit transferFinished(id, FSkipped.isEmpty() ? QString()
                                                : tr("%n file(s) skipped:", nullptr, int(FSkipped.size())) + "\n" +
                                                    FSkipped.mid(0, 10).join('\n'),
@@ -1188,14 +1272,16 @@ RemoteFileSystem::RemoteFileSystem(QWidget * dialogParent, QObject * parent)
   qRegisterMetaType<QVector<RemoteEntry>>();
   qRegisterMetaType<TransferProgress>();
   qRegisterMetaType<SyncParams>();
+  qRegisterMetaType<RemoteCommandJob>();
   qRegisterMetaType<SyncItem>();
   qRegisterMetaType<CopyParam>();
   qRegisterMetaType<QVector<SyncItem>>();
   FWorker->moveToThread(FThread);
   connect(FThread, &QThread::finished, FWorker, &QObject::deleteLater);
   connect(FWorker, &RemoteWorker::progress, this, &RemoteFileSystem::progress);
-  connect(FWorker, &RemoteWorker::opened, this, [this](const QString & home, const QString & proto, bool encrypted) {
+  connect(FWorker, &RemoteWorker::opened, this, [this](const QString & home, const QString & proto, bool encrypted, bool canExecute) {
     FHome = home;
+    FCanExecute = canExecute;
     FProtocolName = proto;
     FEncrypted = encrypted;
     emit opened(home);
@@ -1212,6 +1298,8 @@ RemoteFileSystem::RemoteFileSystem(QWidget * dialogParent, QObject * parent)
   connect(FWorker, &RemoteWorker::findingIn, this, &RemoteFileSystem::findingIn);
   connect(FWorker, &RemoteWorker::filesFound, this, &RemoteFileSystem::filesFound);
   connect(FWorker, &RemoteWorker::findFinished, this, &RemoteFileSystem::findFinished);
+  connect(FWorker, &RemoteWorker::commandOutput, this, &RemoteFileSystem::commandOutput);
+  connect(FWorker, &RemoteWorker::commandFinished, this, &RemoteFileSystem::commandFinished);
   FThread->start();
 }
 
@@ -1301,6 +1389,13 @@ int RemoteFileSystem::synchronizeExecute(const QVector<SyncItem> & items, bool t
   const int id = FNextTransferId++;
   QMetaObject::invokeMethod(FWorker, "syncExecute", Qt::QueuedConnection, Q_ARG(int, id),
                             Q_ARG(QVector<SyncItem>, items), Q_ARG(bool, timestamp), Q_ARG(CopyParam, params));
+  return id;
+}
+
+int RemoteFileSystem::runCommand(const RemoteCommandJob & job)
+{
+  const int id = FNextTransferId++;
+  QMetaObject::invokeMethod(FWorker, "runCommand", Qt::QueuedConnection, Q_ARG(int, id), Q_ARG(RemoteCommandJob, job));
   return id;
 }
 

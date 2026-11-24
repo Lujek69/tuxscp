@@ -146,7 +146,16 @@ Skrypt można uruchamiać wielokrotnie – `~/dane` jest odtwarzany od zera.
   Fokus, Edytuj, Pobierz, Usuń, Kopiuj wyniki.
 - Okno „Edytuj maskę plików” (maski plików i katalogów, „Wszystkie (nie rekursywnie)”) w ustawieniach
   transferu i w wyszukiwaniu; rozwijana ramka uprawnień przy „Ustaw prawa dostępu” z „Nadaj X katalogom”.
-- Do zrobienia: powłoka SCP z ustawień, reguły automatycznego wyboru presetu, skróty klawiszowe zakładek, suma kontrolna przy porównaniu, pozostałe okna z `.dfm`,
+- Konsola „Otwórz terminal” (Ctrl+Shift+T, `Console.dfm`): polecenia w sesji SFTP/SCP (powłoka w osobnym
+  kanale tej samej sesji SSH; `cd` zmienia katalog panelu po zamknięciu) i polecenia surowe FTP.
+- Polecenia własne jak w WinSCP: Preferencje > Polecenia, okno „Dodaj/Edytuj polecenie własne”
+  (`CustomCommand.dfm`), menu Pliki > Własne polecenia plików i Polecenia > Własne polecenia, „Wpisz...”
+  (ad hoc), „Ostatnie”, skróty klawiszowe; wzorce `!`, `!&`, `!/`, `!@`, `!U`, `!P`, `!#`, `!N`, `!S`, `!E`,
+  `!K`, `!?pytanie?domyślna!`, `` !`polecenie` ``, `!^!`, `!\`; polecenia zdalne na plikach, liście plików
+  i rekurencyjnie, lokalne na plikach lokalnych, zdalnych (pobranych do katalogu tymczasowego) albo
+  na nazwach zdalnych; wynik w terminalu albo w schowku; zapis w `[Configuration\Interface\CustomCommands]`.
+- Do zrobienia: powłoka SCP z ustawień, reguły automatycznego wyboru presetu, skróty klawiszowe zakładek,
+  rozszerzenia WinSCP (polecenia z opcjami), pasek przycisków poleceń własnych, suma kontrolna przy porównaniu, pozostałe okna z `.dfm`,
   docelowo przeniesiony rdzeń WinSCP.
 
 Test konfiguracji (bez serwera; nie rusza prawdziwych ustawień):

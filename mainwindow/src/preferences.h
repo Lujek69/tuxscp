@@ -3,6 +3,7 @@
 #pragma once
 
 #include "copyparam.h"
+#include "customcommand.h"
 
 #include <QDialog>
 #include <QSet>
@@ -36,4 +37,9 @@ private:
   bool FCopyParamListDefaults = true;
   void updateCopyParamList(int select);
   void addEditCopyParam(int mode);   // CopyParamPresetDialog::Mode albo -1 = edycja domyślnych
+  // Strona Polecenia (polecenia własne)
+  QList<CustomCommandType> FCustomCommands;
+  bool FCustomCommandsDefaults = true;
+  void updateCustomCommandsView(int select);
+  void addEditCommand(bool add);
 };

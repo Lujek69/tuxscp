@@ -503,6 +503,13 @@ bool SshConnection::startShell()
 
 int SshConnection::shell(const QString & command, QByteArray * out, QByteArray * err)
 {
+  // Powłoka zakończona (np. "exit" w konsoli) – nowa w miejsce starej
+  if (FShell && (ssh_channel_is_closed(FShell) || ssh_channel_is_eof(FShell)))
+  {
+    ssh_channel_free(FShell);
+    FShell = nullptr;
+    FShellBuffer.clear();
+  }
   if (!FShell && !startShell())
     return -1;
   // Polecenie nie może czytać ze standardowego wejścia (to nasz kanał poleceń)
@@ -547,6 +554,25 @@ int SshConnection::shell(const QString & command, QByteArray * out, QByteArray *
     for (int e; (e = ssh_channel_read_nonblocking(FShell, buf, sizeof buf, 1)) > 0;)
       if (err) err->append(buf, e);
   }
+}
+
+int SshConnection::anyCommand(QString & dir, const QString & command, QString & output)
+{
+  QByteArray out, err;
+  if (!dir.isEmpty() && shell("cd " + shellQuote(dir), nullptr, &err) != 0)
+  {
+    output = QString::fromUtf8(err).trimmed();
+    return -1;
+  }
+  // eval: niedomknięty cudzysłów albo inny błąd składni kończy się komunikatem powłoki, a nie
+  // oczekiwaniem stałej powłoki na dalszy ciąg polecenia; "cd" nadal zmienia jej katalog
+  // ("command eval": błąd składni nie kończy nieinteraktywnej powłoki, jak przy samym eval w dash)
+  const int status = shell("command eval " + shellQuote(command) + " 2>&1", &out, &err);
+  output = QString::fromUtf8(out + err);
+  QByteArray pwd;
+  if (status >= 0 && shell("pwd", &pwd, nullptr) == 0 && !pwd.trimmed().isEmpty())
+    dir = QString::fromUtf8(pwd.trimmed());
+  return status;
 }
 
 // ---------------------------------------------------------------------------

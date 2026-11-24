@@ -75,6 +75,18 @@ public:
 
   QString protocolName() const override { return QString("SFTP-%1").arg(sftp_server_version(FSftp)); }
 
+  // WinSCP otwiera do poleceń osobną sesję SCP ("secondary shell"); tu powłoka w osobnym kanale
+  // tej samej sesji SSH
+  bool canExecute() const override { return true; }
+  int execute(QString & dir, const QString & command, QString & output) override
+  {
+    FLocalError.clear();
+    const int status = FSsh.anyCommand(dir, command, output);
+    if (status < 0)
+      FLocalError = output.isEmpty() ? tr("Cannot open shell session.") + "\n" + FSsh.sshError() : output;
+    return status;
+  }
+
   // Komunikaty jak SFTP_STATUS_* w TextsCore WinSCP + "Error code: N"
   QString lastError() const override
   {

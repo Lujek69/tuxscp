@@ -2,6 +2,7 @@
 #include "mainwindow.h"
 #include "bookmarkdialogs.h"
 #include "editmask.h"
+#include "customcommanddialogs.h"
 #include <QAbstractButton>
 #include "siteadvanced.h"
 #include "importsessions.h"
@@ -65,6 +66,8 @@ int main(int argc, char ** argv)
   // Presety domyślne mają nazwy w języku interfejsu (TGUIConfiguration::DefaultLocalized)
   if (config().CopyParamListDefaults)
     config().CopyParamList = CopyParams::defaultPresets(config().DefaultCopyParam);
+  if (config().CustomCommandsDefaults)
+    config().CustomCommandList = CustomCommand::defaults();
   UiDef ui;
   if (!ui.load(":/mainwindow.json"))
     qFatal("Nie można wczytać :/mainwindow.json");
@@ -122,6 +125,12 @@ int main(int argc, char ** argv)
         config().UseLocationProfiles = which == "profiles";
         QString l = "/home/user/projekty", r = "/var/www/html";
         BookmarkDialogs::openDirectory(&w, d, true, which == "addbookmark", l, r);
+      }
+      else if (which == "customcommand" || which == "adhoc")
+      {
+        CustomCommandType c = config().CustomCommandList.value(2);
+        CustomCommandDialogs::edit(&w, which == "adhoc" ? CustomCommandDialogs::AdHoc : CustomCommandDialogs::Edit, c,
+                                   config().CustomCommandList);
       }
       else if (which == "editmask")
       {

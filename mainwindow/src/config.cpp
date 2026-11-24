@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "config.h"
+#include <QUrl>
 #include "passwords.h"
 #include "sessiondata.h"
 
@@ -129,6 +130,25 @@ Configuration & Configuration::instance()
   return c;
 }
 
+QString IniFile::mungeName(const QString & s)
+{
+  QString out;
+  for (const QChar c : s)
+  {
+    if (c.unicode() < 0x80 && c != '=' && c != '%')
+      out += c;
+    else
+      for (const char b : QString(c).toUtf8())
+        out += QString("%%1").arg(uchar(b), 2, 16, QChar('0')).toUpper();
+  }
+  return out;
+}
+
+QString IniFile::unmungeName(const QString & s)
+{
+  return s.contains('%') ? QUrl::fromPercentEncoding(s.toUtf8()) : s;
+}
+
 QString Configuration::iniPath()
 {
   return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/LinuxSCP/WinSCP.ini";
@@ -188,6 +208,7 @@ void Configuration::load()
   DefaultCopyParam = CopyParam();
   DefaultCopyParam.load(ini, CopyParamSec);
   CopyParamCurrent = ini.value(Interface, "CopyParamCurrent");
+  CustomCommandList = CustomCommand::load(ini, &CustomCommandsDefaults);
   const int presets = n(ini, CopyParamSec, "CopyParamList", -1);
   CopyParamListDefaults = presets < 0;
   CopyParamList.clear();
@@ -260,6 +281,8 @@ bool Configuration::save()
   sn(QueueView, "Show", QueueViewShow);
   DefaultCopyParam.save(ini, CopyParamSec);
   ini.setValue(Interface, "CopyParamCurrent", CopyParamCurrent);
+  if (!CustomCommandsDefaults)
+    CustomCommand::save(ini, CustomCommandList);
   ini.removeSectionsWithPrefix(CopyParamSec + "\\");
   if (CopyParamListDefaults)
     sn(CopyParamSec, "CopyParamList", -1);

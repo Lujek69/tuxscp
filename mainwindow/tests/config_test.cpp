@@ -3,6 +3,8 @@
 // Uruchamiać z tymczasowym XDG_CONFIG_HOME (nie rusza prawdziwej konfiguracji).
 #include "bookmarks.h"
 #include "config.h"
+#include "customcommand.h"
+#include <QKeySequence>
 #include "passwords.h"
 #include "sessionlog.h"
 #include <QDir>
@@ -198,6 +200,64 @@ int main(int argc, char ** argv)
     CHECK(t.contains("[Configuration\\Bookmarks\\Remote\\jan@example.com%3A2222\\Praca]") &&
             t.contains("Projekt %3D wa%C5%BCny=/srv/projekt"), "zakładki: format WinSCP.ini");
     CHECK(!t.contains("Kopie=\n") && !t.contains("/var/www=\n"), "zakładki: puste strony pomijane");
+  }
+  // Polecenia własne: wzorce jak TCustomCommand/TFileCustomCommand/TLocalCustomCommand
+  {
+    CustomCommandData d;
+    d.HostName = "example.com";
+    d.UserName = "jan";
+    d.PortNumber = 2222;
+    d.SessionName = "Praca";
+    using CC = CustomCommand::Kind;
+    const QString f = CustomCommand::fileCommand("cat \"!\" '!' ! !!x", CustomCommand::Remote, d, "/srv/www", "a \"$b\".txt", QString());
+    CHECK(f == "cat \"a \\\"\\$b\\\".txt\" 'a \"$b\".txt' a \"\\$b\".txt !x", qPrintable("escapowanie nazw w cudzysłowach: " + f));
+    CHECK(CustomCommand::fileCommand("echo !/ !@ !u !# !N", CustomCommand::Remote, d, "/srv", QString(), QString()) ==
+            "echo /srv/ example.com jan 2222 Praca", "wzorce sesji");
+    CHECK(CustomCommand::fileCommand("ls !&", CustomCommand::Remote, d, "/", QString(),
+                                     CustomCommand::shellFileList({"a b", "-x", "c$"})) == "ls \"a b\" \"./-x\" \"c\\$\"",
+          "lista plików !&");
+    CHECK(CustomCommand::fileCommand("diff \"!^!\" \"!\" !\\", CustomCommand::Local, d, "/r", "/tmp/x", QString(), "/home/l/", "/home/l/y") ==
+            "diff \"/home/l/y\" \"/tmp/x\" /home/l", "polecenie lokalne bez escapowania, !^! i !\\");
+    const auto ps = CustomCommand::prompts("tar -f \"!?&Archive Name:?archive.tgz!\" !?Raw\\?x y! !&", CustomCommand::Remote);
+    CHECK(ps.size() == 2 && ps[0].Text == "&Archive Name:" && ps[0].Default == "archive.tgz" && ps[1].Text == "Raw" &&
+            ps[1].Default == "x y" && !ps[1].Delimit, "pytania !?…?…! (z \\? bez escapowania)");
+    const QString inter = CustomCommand::interactive("grep \"!?P?!\" !& !`echo 1`", CustomCommand::Remote, {"a!b$"},
+                                                     [](const QString & c) { return c == "echo 1" ? QString("w!") : QString(); });
+    CHECK(inter == "grep \"a!!b\\$\" !& w!!", qPrintable("przebieg interaktywny: " + inter));
+    CHECK(CustomCommand::fileCommand(inter, CustomCommand::Remote, d, "/", QString(), "\"f\"") == "grep \"a!b\\$\" \"f\" w!",
+          "przebieg końcowy po interaktywnym");
+    QString err;
+    CHECK(!CustomCommand::validate("cp ! !&", CustomCommand::Remote, err) && err.contains("4") && err.contains("6"),
+          qPrintable("! i !& naraz – błąd: " + err));
+    CHECK(!CustomCommand::validate("echo !?niedomknięte", CustomCommand::Remote, err), "niedomknięty wzorzec");
+    CHECK(CustomCommand::isFileCommand("touch \"!\"", CC::Remote) && !CustomCommand::isFileCommand("ls -la", CC::Remote) &&
+            CustomCommand::isFileListCommand("ls !&", CC::Remote) && CustomCommand::hasLocalFileName("diff !^! !"),
+          "rodzaje poleceń");
+    // Lista w WinSCP.ini: domyślne nie są zapisywane; zmienione – nazwa=polecenie, flagi, skróty
+    Configuration & c = config();
+    c.load();
+    CHECK(c.CustomCommandsDefaults && c.CustomCommandList.size() == 6, "domyślne polecenia własne");
+    c.CustomCommandList = {{"&Moje = 1", "ls -la !&", ccShowResults, 0x4000 | '1'}, {"Lokalne", "xdg-open \"!\"", ccLocal, 0}};
+    c.CustomCommandsDefaults = false;
+    c.save();
+    c.CustomCommandList.clear();
+    c.load();
+    CHECK(!c.CustomCommandsDefaults && c.CustomCommandList.size() == 2 && c.CustomCommandList[0].Name == "&Moje = 1" &&
+            c.CustomCommandList[0].Params == ccShowResults && c.CustomCommandList[0].ShortCut == (0x4000 | '1') &&
+            c.CustomCommandList[1].Params == ccLocal,
+          "polecenia własne: zapis i odczyt");
+    QFile ini(Configuration::iniPath());
+    const QString t = ini.open(QIODevice::ReadOnly) ? QString::fromUtf8(ini.readAll()) : QString();
+    CHECK(t.contains("[Configuration\\Interface\\CustomCommands]\n&Moje %3D 1=ls -la !&") &&
+            t.contains("[Configuration\\Interface\\CustomCommandsShortCuts]\n&Moje %3D 1=16433"),
+          "polecenia własne: format WinSCP.ini");
+    c.CustomCommandList.clear();
+    c.save();
+    c.load();
+    CHECK(!c.CustomCommandsDefaults && c.CustomCommandList.isEmpty(), "pusta lista (CustomCommandsNone)");
+    CHECK(CustomCommand::shortCutText(0x4000 | '1') == QKeySequence(Qt::CTRL | Qt::Key_1).toString(QKeySequence::NativeText) &&
+            CustomCommand::toShortCut(Qt::CTRL | Qt::SHIFT | Qt::ALT | Qt::Key_G) == (0x2000 | 0x4000 | 0x8000 | 'G'),
+          "skróty klawiszowe TShortCut");
   }
   std::printf("\n%s (%d błędów)\n", failures ? "NIEUDANE" : "WSZYSTKO OK", failures);
   return failures ? 1 : 0;

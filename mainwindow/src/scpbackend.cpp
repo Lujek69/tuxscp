@@ -64,6 +64,16 @@ public:
     closeUpload();
     FSsh.close();
   }
+  void endOperation() override { closeUpload(); }
+  bool canExecute() const override { return true; }
+  int execute(QString & dir, const QString & command, QString & output) override
+  {
+    FError.clear();
+    const int status = FSsh.anyCommand(dir, command, output);
+    if (status < 0)
+      FError = output.isEmpty() ? FSsh.sshError() : output;
+    return status;
+  }
   void beginOperation() override
   {
     closeUpload();
@@ -212,11 +222,15 @@ public:
   }
   bool setModificationTime(const QString & path, qint64 mtime) override
   {
-    // GNU touch: -d @epoch; inaczej -t w UTC
-    if (run(QString("touch -d @%1 %2").arg(mtime).arg(shellQuote(path))))
+    // Plik wysłany otwartym kanałem "scp -t": libssh nie czeka na potwierdzenie zapisu, więc
+    // zdalny scp może jeszcze pisać – "touch" teraz zostałby nadpisany. Czas ustawiany po
+    // zamknięciu kanału, wszystkie naraz (flushTimes).
+    if (FUpload && FileSystem::parentOf(path) == FUploadDir)
+    {
+      FPendingTimes.append({path, mtime});
       return true;
-    const QString t = QDateTime::fromSecsSinceEpoch(mtime, QTimeZone::UTC).toString("yyyyMMddHHmm.ss");
-    return run(QString("TZ=UTC touch -t %1 %2").arg(t, shellQuote(path)));
+    }
+    return run(touchCommand(path, mtime));
   }
 
   IoResult upload(const QString & localFile, const QString & remoteFile, qint64 size, quint32 mode, qint64,
@@ -360,10 +374,32 @@ private:
       FUpload = nullptr;
     }
     FUploadDir.clear();
+    flushTimes();
+  }
+
+  // GNU touch: -d @epoch; inaczej -t w UTC
+  static QString touchCommand(const QString & path, qint64 mtime)
+  {
+    const QString t = QDateTime::fromSecsSinceEpoch(mtime, QTimeZone::UTC).toString("yyyyMMddHHmm.ss");
+    return QString("touch -d @%1 %2 2>/dev/null || TZ=UTC touch -t %3 %2").arg(mtime).arg(shellQuote(path), t);
+  }
+
+  void flushTimes()
+  {
+    const auto pending = std::exchange(FPendingTimes, {});
+    for (int i = 0; i < pending.size(); i += 100)
+    {
+      QStringList cmds;
+      for (int j = i; j < qMin(i + 100, int(pending.size())); ++j)
+        cmds << touchCommand(pending[j].first, pending[j].second);
+      QByteArray o, e;
+      FSsh.shell(cmds.join("; "), &o, &e);
+    }
   }
 
   ssh_scp FUpload = nullptr;
   QString FUploadDir;
+  QList<QPair<QString, qint64>> FPendingTimes;   // czasy plików wysłanych otwartym kanałem
   QSet<QString> FNewDirs, FCreated;
 
   // Polecenie; przy niezerowym kodzie wyjścia FError = polecenie + jego wyjście (jak WinSCP)

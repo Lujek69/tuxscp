@@ -39,7 +39,7 @@ add_custom_command(
   COMMENT "Generowanie słownika tłumaczeń")
 
 # Okna budowane w całości z .dfm przez DfmForm (tools/gen_form.py)
-set(DFM_FORMS Preferences FullSynchronize SynchronizeChecklist Synchronize SiteAdvanced ImportSessions CopyParams CopyParamCustom CopyParamPreset OpenDirectory LocationProfiles FileFind EditMask)
+set(DFM_FORMS Preferences FullSynchronize SynchronizeChecklist Synchronize SiteAdvanced ImportSessions CopyParams CopyParamCustom CopyParamPreset OpenDirectory LocationProfiles FileFind EditMask CustomCommand Console)
 set(DFM_FORM_JSON)
 foreach(form ${DFM_FORMS})
   list(APPEND DFM_FORM_JSON res/forms/${form}.json)
@@ -67,6 +67,7 @@ qt_add_executable(linuxscp
   src/sessiondata.cpp src/sessiondata.h src/passwords.cpp src/passwords.h src/passworddialogs.cpp src/passworddialogs.h src/customdialog.h
   src/bookmarks.cpp src/bookmarks.h src/bookmarkdialogs.cpp src/bookmarkdialogs.h
   src/findfiles.cpp src/findfiles.h src/editmask.cpp src/editmask.h
+  src/customcommand.cpp src/customcommand.h src/customcommanddialogs.cpp src/customcommanddialogs.h
   src/logindialog.cpp src/logindialog.h
   src/siteadvanced.cpp src/siteadvanced.h
   src/importsessions.cpp src/importsessions.h
@@ -100,7 +101,7 @@ endif()
 # Test integracyjny przesyłania (wymaga serwera testowego, zob. testenv/vm-setup.sh)
 qt_add_executable(transfer_test
   tests/transfer_test.cpp
-  src/transferqueue.cpp src/remotefilesystem.cpp src/sshconnection.cpp src/ppkkey.cpp src/netconnect.cpp src/sftpbackend.cpp src/scpbackend.cpp src/ftpbackend.cpp src/httpsession.cpp src/tlscert.cpp src/webdavbackend.cpp src/s3backend.cpp src/filesystem.cpp src/dirmodel.cpp src/sessiondata.cpp src/passwords.cpp
+  src/transferqueue.cpp src/remotefilesystem.cpp src/sshconnection.cpp src/ppkkey.cpp src/netconnect.cpp src/sftpbackend.cpp src/scpbackend.cpp src/ftpbackend.cpp src/httpsession.cpp src/tlscert.cpp src/webdavbackend.cpp src/s3backend.cpp src/customcommand.cpp src/filesystem.cpp src/dirmodel.cpp src/sessiondata.cpp src/passwords.cpp
   src/config.cpp src/sessionlog.cpp src/copyparam.cpp src/filemasks.cpp src/translator.cpp src/sync.cpp)
 target_include_directories(transfer_test PRIVATE src)
 target_link_libraries(transfer_test PRIVATE Qt6::Widgets PkgConfig::LIBSSH PkgConfig::OPENSSL)
@@ -110,16 +111,16 @@ if(LIBCURL_FOUND)
 endif()
 
 # Test konfiguracji (bez serwera): XDG_CONFIG_HOME=<tmp> ./config_test
-qt_add_executable(config_test tests/config_test.cpp src/bookmarks.cpp src/sessionlog.cpp src/config.cpp src/copyparam.cpp src/filemasks.cpp src/sessiondata.cpp src/passwords.cpp)
+qt_add_executable(config_test tests/config_test.cpp src/bookmarks.cpp src/customcommand.cpp src/sessionlog.cpp src/config.cpp src/copyparam.cpp src/filemasks.cpp src/sessiondata.cpp src/passwords.cpp)
 target_include_directories(config_test PRIVATE src)
-target_link_libraries(config_test PRIVATE Qt6::Core PkgConfig::OPENSSL)
+target_link_libraries(config_test PRIVATE Qt6::Gui PkgConfig::OPENSSL)
 
 # Klucze PuTTY (.ppk) – logowanie na serwer testowy (klucze z puttygen, zob. README)
-qt_add_executable(ppk_test tests/ppk_test.cpp src/ppkkey.cpp src/netconnect.cpp src/sshconnection.cpp src/sessiondata.cpp src/passwords.cpp src/config.cpp src/sessionlog.cpp src/copyparam.cpp src/filemasks.cpp)
+qt_add_executable(ppk_test tests/ppk_test.cpp src/customcommand.cpp src/ppkkey.cpp src/netconnect.cpp src/sshconnection.cpp src/sessiondata.cpp src/passwords.cpp src/config.cpp src/sessionlog.cpp src/copyparam.cpp src/filemasks.cpp)
 target_include_directories(ppk_test PRIVATE src)
-target_link_libraries(ppk_test PRIVATE Qt6::Core PkgConfig::LIBSSH PkgConfig::OPENSSL)
+target_link_libraries(ppk_test PRIVATE Qt6::Gui PkgConfig::LIBSSH PkgConfig::OPENSSL)
 
 # Import stron (bez serwera): ./import_test ../tests/import
-qt_add_executable(import_test tests/import_test.cpp src/importsessions.cpp src/sessiondata.cpp src/passwords.cpp src/config.cpp src/copyparam.cpp src/filemasks.cpp src/dfmform.cpp src/translator.cpp)
+qt_add_executable(import_test tests/import_test.cpp src/customcommand.cpp src/importsessions.cpp src/sessiondata.cpp src/passwords.cpp src/config.cpp src/copyparam.cpp src/filemasks.cpp src/dfmform.cpp src/translator.cpp)
 target_include_directories(import_test PRIVATE src)
 target_link_libraries(import_test PRIVATE Qt6::Widgets PkgConfig::OPENSSL)

@@ -6,6 +6,7 @@
 #include <QList>
 #include <QObject>
 #include "copyparam.h"
+#include "customcommand.h"
 #include <functional>
 #include <QPair>
 #include <QString>
@@ -25,6 +26,9 @@ public:
   void removeSection(const QString & section);
   void removeSectionsWithPrefix(const QString & prefix);
   QList<QPair<QString, QString>> keys(const QString & section) const;
+  // Nazwy wartości jak MungeIniName w WinSCP: "=", "%" i znaki spoza ASCII jako %XX
+  static QString mungeName(const QString & s);
+  static QString unmungeName(const QString & s);
 
 private:
   struct Section { QString Name; QList<QPair<QString, QString>> Keys; };
@@ -74,6 +78,9 @@ public:
   CopyParam DefaultCopyParam;
   QList<CopyParamPreset> CopyParamList;   // gdy CopyParamListDefaults – presety domyślne WinSCP
   bool CopyParamListDefaults = true;
+  // Polecenia własne ([...\Interface\CustomCommands]); domyślne nie są zapisywane
+  QList<CustomCommandType> CustomCommandList;
+  bool CustomCommandsDefaults = true;
   QString CopyParamCurrent;               // [Configuration\Interface] – pusty = "Domyślne"
   CopyParam currentCopyParam() const;     // CopyParamPreset[CopyParamCurrent]
 

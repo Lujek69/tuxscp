@@ -64,6 +64,9 @@ public:
   virtual bool isEncrypted() const { return true; }
   // Początek operacji użytkownika (np. FTP czyści zapamiętane listingi katalogów)
   virtual void beginOperation() {}
+  // Koniec przesyłania: dokończ odłożone potwierdzenia (SCP: zamknięcie kanału "scp -t"; libssh
+  // nie czyta odpowiedzi po ostatnim pliku, więc bez tego czas pliku mógłby być ustawiony później)
+  virtual void endOperation() {}
 
   virtual bool list(const QString & dir, QVector<RemoteEntry> & out) = 0;   // dowiązania rozwiązane
   virtual bool stat(const QString & path, RemoteStat & st) = 0;             // podąża za dowiązaniami
@@ -83,6 +86,16 @@ public:
                             const Progress & progress, qint64 offset) = 0;
   // Czy protokół umie wznowić przesyłanie w danym kierunku (WinSCP: SFTP i FTP; SCP nie)
   virtual bool canResume(bool upload) const { Q_UNUSED(upload); return false; }
+
+  // Dowolne polecenie (TTerminal::AnyCommand) – konsola i polecenia własne. dir: katalog bieżący,
+  // po wykonaniu katalog po poleceniu (np. "cd" w konsoli); output: wyjście razem z błędami.
+  // Zwraca kod wyjścia, -1 = polecenia nie dało się wykonać (lastError).
+  virtual bool canExecute() const { return false; }
+  virtual int execute(QString & dir, const QString & command, QString & output)
+  {
+    Q_UNUSED(dir); Q_UNUSED(command); Q_UNUSED(output);
+    return -1;
+  }
 
   // Opis ostatniego błędu (np. "Permission denied.\nError code: 3") – dopisywany pod nagłówkiem WinSCP
   virtual QString lastError() const = 0;
