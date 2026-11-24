@@ -184,6 +184,23 @@ Skrypt można uruchamiać wielokrotnie – `~/dane` jest odtwarzany od zera.
   rozszerzenia WinSCP (polecenia z opcjami), pasek przycisków poleceń własnych, suma kontrolna przy porównaniu, pozostałe okna z `.dfm`,
   docelowo przeniesiony rdzeń WinSCP.
 
+## Instalacja
+
+Paczka RPM dla Fedory (zależności – Qt 6, libssh, libcurl, OpenSSL, `adwaita-icon-theme-legacy`,
+`liberation-sans-fonts`, `qt6-qtsvg` – dopisuje rpmbuild):
+
+```bash
+cmake -S mainwindow -B mainwindow/build-release -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build mainwindow/build-release
+(cd mainwindow/build-release && cpack)
+sudo dnf install ./mainwindow/build-release/linuxscp-0.1.0-1.fc45.x86_64.rpm
+```
+
+Bez paczki (np. do katalogu domowego): `cmake --install mainwindow/build-release --prefix ~/.local`.
+Instalowane są: program `linuxscp`, wpis w menu (`linuxscp.desktop`, także obsługa adresów `sftp://`,
+`scp://`, `ftp://`, `ftps://`, `ftpes://`, `dav://`, `davs://`, `s3://`), własna ikona
+(`packaging/linuxscp.svg` – ikony WinSCP nie są na licencji GPL) i metadane AppStream.
+
 Test konfiguracji (bez serwera; nie rusza prawdziwych ustawień):
 
 ```bash

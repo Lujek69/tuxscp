@@ -1,9 +1,12 @@
 cmake_minimum_required(VERSION 3.21)
-project(linuxscp-mainwindow LANGUAGES CXX)
+project(linuxscp VERSION 0.1.0 LANGUAGES CXX)
 # Wersja do dziennika sesji: skrót commita z gita (przy konfiguracji)
 execute_process(COMMAND git describe --always --dirty WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
                 OUTPUT_VARIABLE LINUXSCP_GIT OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
-add_compile_definitions(LINUXSCP_VERSION="0.1-${LINUXSCP_GIT}")
+add_compile_definitions(LINUXSCP_VERSION="${PROJECT_VERSION}-${LINUXSCP_GIT}")
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+  set(CMAKE_BUILD_TYPE RelWithDebInfo CACHE STRING "Typ kompilacji" FORCE)
+endif()
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -94,6 +97,12 @@ qt_add_resources(linuxscp ui_data
   PREFIX "/"
   BASE res
   FILES res/mainwindow.json ${DFM_FORM_JSON} res/i18n/pl.json res/script_help.json)
+# Ikona programu (własna, packaging/linuxscp.svg) – także jako ikona okien
+qt_add_resources(linuxscp app_icons
+  PREFIX "/icons"
+  BASE packaging
+  FILES packaging/linuxscp-16.png packaging/linuxscp-32.png packaging/linuxscp-48.png
+        packaging/linuxscp-64.png packaging/linuxscp-128.png packaging/linuxscp-256.png)
 target_link_libraries(linuxscp PRIVATE Qt6::Widgets PkgConfig::LIBSSH PkgConfig::OPENSSL)
 if(LIBCURL_FOUND)
   target_link_libraries(linuxscp PRIVATE PkgConfig::LIBCURL)
@@ -126,3 +135,43 @@ target_link_libraries(ppk_test PRIVATE Qt6::Gui PkgConfig::LIBSSH PkgConfig::OPE
 qt_add_executable(import_test tests/import_test.cpp src/customcommand.cpp src/importsessions.cpp src/sessiondata.cpp src/passwords.cpp src/config.cpp src/copyparam.cpp src/filemasks.cpp src/dfmform.cpp src/translator.cpp)
 target_include_directories(import_test PRIVATE src)
 target_link_libraries(import_test PRIVATE Qt6::Widgets PkgConfig::OPENSSL)
+
+# ---------------------------------------------------------------------------
+# Instalacja: cmake --install build [--prefix ~/.local]; paczki: cpack (RPM i tar.gz)
+include(GNUInstallDirs)
+install(TARGETS linuxscp RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(FILES packaging/linuxscp.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+install(FILES packaging/linuxscp.metainfo.xml DESTINATION ${CMAKE_INSTALL_DATADIR}/metainfo)
+install(FILES packaging/linuxscp.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
+foreach(size 16 22 24 32 48 64 128 256)
+  install(FILES packaging/linuxscp-${size}.png DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/${size}x${size}/apps
+          RENAME linuxscp.png)
+endforeach()
+install(FILES ../README.md ../LICENSE DESTINATION ${CMAKE_INSTALL_DOCDIR})
+
+set(CPACK_PACKAGE_NAME linuxscp)
+set(CPACK_PACKAGE_VENDOR "LinuxSCP")
+set(CPACK_PACKAGE_CONTACT "LinuxSCP")
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "SFTP, SCP, FTP, WebDAV and S3 client (Linux port of WinSCP)")
+set(CPACK_PACKAGE_DESCRIPTION "Native Linux port of WinSCP: two-panel Commander interface, sites stored in WinSCP.ini, transfer queue, synchronization, custom commands and scripting.")
+set(CPACK_RESOURCE_FILE_LICENSE ${CMAKE_CURRENT_SOURCE_DIR}/../LICENSE)
+set(CPACK_GENERATOR "RPM;TGZ")
+set(CPACK_PACKAGING_INSTALL_PREFIX /usr)
+set(CPACK_RPM_PACKAGE_LICENSE "GPL-3.0-or-later")
+set(CPACK_RPM_PACKAGE_GROUP "Applications/Internet")
+set(CPACK_RPM_PACKAGE_RELEASE 1)
+set(CPACK_RPM_PACKAGE_RELEASE_DIST ON)
+set(CPACK_RPM_FILE_NAME RPM-DEFAULT)
+# Biblioteki (Qt, libssh, libcurl, OpenSSL) dopisuje automatycznie rpmbuild; motyw ikon i czcionka – jawnie
+set(CPACK_RPM_PACKAGE_REQUIRES "adwaita-icon-theme-legacy, liberation-sans-fonts, qt6-qtsvg")
+set(CPACK_RPM_PACKAGE_DESCRIPTION "${CPACK_PACKAGE_DESCRIPTION}")
+set(CPACK_RPM_EXCLUDE_FROM_AUTO_FILELIST_ADDITION
+    /usr/share/applications /usr/share/metainfo /usr/share/icons /usr/share/icons/hicolor
+    /usr/share/icons/hicolor/scalable /usr/share/icons/hicolor/scalable/apps)
+foreach(size 16 22 24 32 48 64 128 256)
+  list(APPEND CPACK_RPM_EXCLUDE_FROM_AUTO_FILELIST_ADDITION
+       /usr/share/icons/hicolor/${size}x${size} /usr/share/icons/hicolor/${size}x${size}/apps)
+endforeach()
+set(CPACK_RPM_POST_INSTALL_SCRIPT_FILE ${CMAKE_CURRENT_SOURCE_DIR}/packaging/rpm-post.sh)
+set(CPACK_RPM_POST_UNINSTALL_SCRIPT_FILE ${CMAKE_CURRENT_SOURCE_DIR}/packaging/rpm-post.sh)
+include(CPack)

@@ -4,3 +4,5 @@ build/
 # zrzuty ekranu generowane przez --screenshot
 */shots/
 __pycache__/
+build-release/
+*/build-release/

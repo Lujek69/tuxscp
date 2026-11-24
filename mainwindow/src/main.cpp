@@ -52,6 +52,14 @@ int main(int argc, char ** argv)
   QCoreApplication::setApplicationVersion(QStringLiteral(LINUXSCP_VERSION));
 #endif
   app.setApplicationName(AppName);
+  // Ikona okien i powiązanie z linuxscp.desktop (Wayland: app_id)
+  QGuiApplication::setDesktopFileName("linuxscp");
+  {
+    QIcon icon;
+    for (int s : {16, 32, 48, 64, 128, 256})
+      icon.addFile(QString(":/icons/linuxscp-%1.png").arg(s), QSize(s, s));
+    app.setWindowIcon(icon);
+  }
   WinLook::apply(app);
 
   QCommandLineParser cli;

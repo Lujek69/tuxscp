@@ -66,7 +66,6 @@ MainWindow::MainWindow(UiDef * ui, QWidget * parent) : QMainWindow(parent), FUi(
   setObjectName("ScpCommanderForm");
   // ClientWidth = 898, ClientHeight = 670
   resize(898, 670);
-  setWindowIcon(QIcon::fromTheme("network-server"));
 
   buildMenu();
   buildToolbars();
