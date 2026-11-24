@@ -179,6 +179,8 @@ int main(int argc, char ** argv)
         if (!LoginDialog::createDesktopShortcut(which.mid(8), error))
           qWarning("%s", qPrintable(error));
       }
+      else if (which.startsWith("mark:"))
+        QTimer::singleShot(700, &w, [&w, spec = which.mid(5)] { w.debugMark(spec); });
       else if (which == "filecolor" || which == "select")
       {
         QString mask = "*.txt; *.log";
@@ -323,7 +325,7 @@ int main(int argc, char ** argv)
       QTimer::singleShot(30000, &app, [&] { qWarning("Przekroczono czas połączenia"); takeShot(); });
     }
     else
-      QTimer::singleShot(400, &w, takeShot);
+      QTimer::singleShot(cli.value(pwDialog).startsWith("mark:") ? 1500 : 400, &w, takeShot);
   }
   return app.exec();
 }

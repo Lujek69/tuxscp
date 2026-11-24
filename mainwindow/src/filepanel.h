@@ -25,16 +25,22 @@ class PathLabel : public QWidget
 public:
   explicit PathLabel(QWidget * parent = nullptr);
   void setPath(const QString & path) { FPath = path; update(); }
+  void setMask(const QString & mask) { FMask = mask; update(); }
   void setActive(bool active) { FActive = active; update(); }
   QSize sizeHint() const override { return {100, 21}; }
 signals:
   void clicked();
+  void maskClicked();   // TPathLabel.OnMaskClick: filtr panelu
 protected:
   void paintEvent(QPaintEvent *) override;
-  void mousePressEvent(QMouseEvent *) override { emit clicked(); }
+  void mousePressEvent(QMouseEvent * e) override;
+  void enterEvent(QEnterEvent *) override { FHover = true; update(); }
+  void leaveEvent(QEvent *) override { FHover = false; update(); }
 private:
-  QString FPath;
+  QString FPath, FMask;
+  QRect FMaskRect;
   bool FActive = false;
+  bool FHover = false;
 };
 
 class FilePanel : public QMainWindow
@@ -63,6 +69,18 @@ public:
   QStringList explicitlySelectedNames() const;   // tylko zaznaczone (bez pliku pod kursorem)
   void selectNames(const QStringList & names);
 
+  // Zaznaczanie (menu Zaznacz; TCustomDirView::SelectFiles, SelectAll, Save/RestoreSelectedNames)
+  enum SelectMode { SelectAllItems, SelectNone, SelectInvert };   // TSelectMode: smAll, smNone, smInvert
+  void selectAll(SelectMode mode);
+  void selectFiles(const QString & masks, bool directories, bool select);
+  void selectSameExt(bool select);
+  void selectCurrentItem();             // Insert: przełącz zaznaczenie i przejdź do następnego (NortonLike)
+  void saveSelectedNames();             // przed operacją na plikach
+  void restoreSelectedNames();
+  bool selectedNamesSaved() const { return !FSavedNames.isEmpty(); }
+  void setFilterMask(const QString & mask);   // filtr panelu (Mask), "" = brak
+  QString filterMask() const;
+
   // Operacje na plikach (Current*/Local*/Remote* akcje z WinSCP)
   void deleteSelected();
   void renameCurrent();
@@ -81,6 +99,7 @@ signals:
                     bool move);
   void pathChanged(FilePanel * panel);
   void fileOpenRequested(FilePanel * panel, const QString & name);   // Enter / podwójne kliknięcie na pliku
+  void filterRequested(FilePanel * panel);   // kliknięcie maski w ścieżce albo "N odfiltrowanych"
 
 protected:
   bool eventFilter(QObject * o, QEvent * e) override;
@@ -117,6 +136,7 @@ private:
   QComboBox * FPathCombo = nullptr;
   QToolBar * FStretchBar = nullptr;
   QList<QToolBar *> FFirstRow;
+  QStringList FSavedNames;
   QLabel * FStatusSelection;
   QLabel * FStatusHidden;
   QLabel * FStatusFilter;

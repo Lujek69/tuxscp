@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "filepanel.h"
+#include "filemasks.h"
 #include <QApplication>
 #include "filesystem.h"
 #include "opdialogs.h"
@@ -46,9 +47,34 @@ void PathLabel::paintEvent(QPaintEvent *)
   p.fillRect(rect(), FActive ? WinLook::ActiveCaption : WinLook::InactiveCaption);
   p.setPen(Qt::black);
   const QRect r = rect().adjusted(5, 0, -5, 0);
-  // TPathLabel skraca ścieżkę od środka, gdy się nie mieści
-  p.drawText(r, Qt::AlignVCenter | Qt::AlignLeft,
-             fontMetrics().elidedText(FPath, Qt::ElideMiddle, r.width()));
+  // TCustomPathLabel: maska dopisana do ścieżki ("*.*" tylko pod kursorem myszy, bez filtra),
+  // na maskę przypada najwyżej 1/3 szerokości; ścieżka skracana od środka
+  const QString mask = !FMask.isEmpty() ? FMask : (FHover && !FPath.isEmpty() ? QStringLiteral("*.*") : QString());
+  QString path = FPath;
+  if (!mask.isEmpty() && !path.endsWith('/'))
+    path += '/';
+  const QFontMetrics fm = fontMetrics();
+  int maskWidth = mask.isEmpty() ? 0 : fm.horizontalAdvance(mask);
+  const int pathWidth = maskWidth > r.width() / 3 ? r.width() - r.width() / 3 : r.width() - maskWidth;
+  const QString shownPath = fm.elidedText(path, Qt::ElideMiddle, pathWidth);
+  p.drawText(r, Qt::AlignVCenter | Qt::AlignLeft, shownPath);
+  FMaskRect = QRect();
+  if (!mask.isEmpty())
+  {
+    const int x = r.left() + fm.horizontalAdvance(shownPath);
+    FMaskRect = QRect(x, 0, qMin(maskWidth, r.right() - x), height());
+    if (FMask.isEmpty())
+      p.setPen(QColor(0x6d, 0x6d, 0x6d));   // maska wirtualna
+    p.drawText(FMaskRect, Qt::AlignVCenter | Qt::AlignLeft, fm.elidedText(mask, Qt::ElideRight, FMaskRect.width()));
+  }
+}
+
+void PathLabel::mousePressEvent(QMouseEvent * e)
+{
+  if (FMaskRect.contains(e->position().toPoint()))
+    emit maskClicked();
+  else
+    emit clicked();
 }
 
 // ---------------------------------------------------------------------------
@@ -173,6 +199,8 @@ FilePanel::FilePanel(Side side, UiDef * ui, QWidget * parent)
   FPathLabel = new PathLabel(central);
   v->addWidget(FPathLabel);
   connect(FPathLabel, &PathLabel::clicked, this, [this] { FView->setFocus(); });
+  connect(FPathLabel, &PathLabel::maskClicked, this, [this] { emit filterRequested(this); });
+  FPathLabel->setMouseTracking(true);
 
   FView = new QTreeView(central);
   FView->setModel(FModel);
@@ -228,6 +256,8 @@ FilePanel::FilePanel(Side side, UiDef * ui, QWidget * parent)
   h->addWidget(FStatusSelection, 1);
   h->addWidget(FStatusHidden);
   h->addWidget(FStatusFilter);
+  FStatusFilter->setCursor(Qt::PointingHandCursor);
+  FStatusFilter->installEventFilter(this);
   v->addWidget(status);
 
   setCentralWidget(central);
@@ -468,6 +498,9 @@ void FilePanel::updateStatus()
   // FILE_INFO_HIDDEN2 "%s hidden"
   FStatusHidden->setText(FModel->hiddenCount() > 0 ? tr("%1 hidden").arg(l.toString(FModel->hiddenCount())) : QString());
   FStatusHidden->setVisible(FModel->hiddenCount() > 0);
+  // FILE_INFO_FILTERED2 "%s filtered"
+  FStatusFilter->setText(FModel->filteredCount() > 0 ? tr("%1 filtered").arg(l.toString(FModel->filteredCount())) : QString());
+  FStatusFilter->setVisible(FModel->filteredCount() > 0);
 }
 
 // TTBXToolbar.Stretch = True: pasek ścieżki zajmuje wolne miejsce w swoim rzędzie
@@ -513,7 +546,10 @@ bool FilePanel::eventFilter(QObject * o, QEvent * e)
       if (auto * a = FUi->action(prefix() + "ParentDirAction")) a->trigger();
       return true;
     }
+
   }
+  if (o == FStatusFilter && e->type() == QEvent::MouseButtonPress)
+    emit filterRequested(this);
   if (o == FStatusHidden && e->type() == QEvent::MouseButtonPress)
   {
     // Kliknięcie "N hidden" włącza ShowHiddenFiles (jak Ctrl+Alt+H w WinSCP) dla obu paneli
@@ -558,6 +594,7 @@ void FilePanel::deleteSelected()
   const QStringList names = selectedNames();
   if (!FFs || names.isEmpty())
     return;
+  saveSelectedNames();
   // CONFIRM_DELETE_FILE(S) / CONFIRM_RECYCLE_FILE(S)
   QString text;
   if (FFs->usesTrash())
@@ -612,6 +649,7 @@ void FilePanel::showProperties()
   PropertiesDialog dlg(FFs, FModel->path(), entries, this);
   if (dlg.exec() != QDialog::Accepted || !dlg.isChanged())
     return;
+  saveSelectedNames();
   QStringList paths;
   for (const DirEntry & e : entries)
     paths << FileSystem::join(FModel->path(), e.Name);
@@ -764,4 +802,106 @@ void FilePanel::selectNames(const QStringList & names)
   }
   FView->selectionModel()->select(sel, QItemSelectionModel::ClearAndSelect);
   updateStatus();
+}
+
+// ---------------------------------------------------------------------------
+// Zaznaczanie
+
+void FilePanel::selectAll(SelectMode mode)
+{
+  QItemSelection sel;
+  for (int r = 0; r < FModel->rowCount(); ++r)
+    if (!FModel->entry(r).IsParent)
+      sel.select(FModel->index(r, 0), FModel->index(r, FModel->columnCount() - 1));
+  auto * sm = FView->selectionModel();
+  switch (mode)
+  {
+    case SelectAllItems: sm->select(sel, QItemSelectionModel::ClearAndSelect); break;
+    case SelectNone: sm->clearSelection(); break;
+    case SelectInvert: sm->select(sel, QItemSelectionModel::Toggle); break;
+  }
+  FView->setFocus();
+  updateStatus();
+}
+
+// TDirViewInt/TUnixDirView::ItemMatchesFilter: maska bez dopasowań niejawnych; z "Zastosuj do katalogów"
+// katalog sprawdzany także jak plik
+void FilePanel::selectFiles(const QString & masks, bool directories, bool select)
+{
+  const FileMasks m(masks);
+  QItemSelection sel;
+  for (int r = 0; r < FModel->rowCount(); ++r)
+  {
+    const DirEntry & e = FModel->entry(r);
+    if (e.IsParent)
+      continue;
+    const qint64 mtime = e.Modified.isValid() ? e.Modified.toSecsSinceEpoch() : 0;
+    const qint64 size = e.IsDir ? 0 : e.Size;
+    bool implicit = false;
+    bool match = masks.isEmpty() || (m.matchesName(e.Name, e.IsDir, size, mtime, implicit) && !implicit);
+    if (!match && e.IsDir && directories)
+      match = m.matchesName(e.Name, false, size, mtime, implicit) && !implicit;
+    if (match)
+      sel.select(FModel->index(r, 0), FModel->index(r, FModel->columnCount() - 1));
+  }
+  FView->selectionModel()->select(sel, select ? QItemSelectionModel::Select : QItemSelectionModel::Deselect);
+  FView->setFocus();
+  updateStatus();
+}
+
+// TCustomScpExplorerForm::SelectSameExt: pliki z rozszerzeniem pliku pod kursorem
+void FilePanel::selectSameExt(bool select)
+{
+  const QModelIndex cur = FView->currentIndex();
+  if (!cur.isValid() || FModel->entry(cur.row()).IsParent)
+    return;
+  const QString name = FModel->entry(cur.row()).Name;
+  const int dot = int(name.lastIndexOf('.'));
+  const QString ext = dot >= 0 ? name.mid(dot) : QStringLiteral(".");
+  selectFiles("*" + ext, false, select);
+}
+
+void FilePanel::selectCurrentItem()
+{
+  const QModelIndex cur = FView->currentIndex();
+  if (!cur.isValid())
+    return;
+  if (!FModel->entry(cur.row()).IsParent)
+    FView->selectionModel()->select(cur, QItemSelectionModel::Toggle | QItemSelectionModel::Rows);
+  if (cur.row() + 1 < FModel->rowCount())
+    FView->selectionModel()->setCurrentIndex(FModel->index(cur.row() + 1, 0), QItemSelectionModel::NoUpdate);
+  updateStatus();
+}
+
+void FilePanel::saveSelectedNames()
+{
+  FSavedNames = explicitlySelectedNames();
+}
+
+void FilePanel::restoreSelectedNames()
+{
+  QItemSelection sel;
+  for (int r = 0; r < FModel->rowCount(); ++r)
+    if (FSavedNames.contains(FModel->entry(r).Name))
+      sel.select(FModel->index(r, 0), FModel->index(r, FModel->columnCount() - 1));
+  FView->selectionModel()->select(sel, QItemSelectionModel::ClearAndSelect);
+  FView->setFocus();
+  updateStatus();
+}
+
+void FilePanel::setFilterMask(const QString & mask)
+{
+  const QString current = FView->currentIndex().isValid() ? FModel->entry(FView->currentIndex().row()).Name : QString();
+  const QStringList selected = explicitlySelectedNames();
+  FModel->setMask(mask);
+  FPathLabel->setMask(mask);
+  const int r = FModel->rowOf(current);
+  if (FModel->rowCount() > 0)
+    FView->selectionModel()->setCurrentIndex(FModel->index(r >= 0 ? r : 0, 0), QItemSelectionModel::NoUpdate);
+  selectNames(selected);   // ukryte filtrem przestają być zaznaczone
+}
+
+QString FilePanel::filterMask() const
+{
+  return FModel->mask();
 }

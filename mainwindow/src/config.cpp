@@ -281,6 +281,7 @@ void Configuration::load()
   UseLocationProfiles = b(ini, Interface, "UseLocationProfiles", false);
   UseSharedBookmarks = b(ini, Interface, "UseSharedBookmarks", false);
   SelectMask = ini.value(Interface, "SelectMask", "*.*");
+  SelectDirectories = b(ini, Interface, "SelectDirectories", false);
   CopyParamAutoSelectNotice = b(ini, Interface, "CopyParamAutoSelectNotice", true);
   QueueTransfersLimit = n(ini, Interface, "QueueTransfersLimit", 2);
   SessionReopenAuto = n(ini, Interface, "SessionReopenAuto", 5000);
@@ -424,6 +425,7 @@ bool Configuration::save()
   sb(Interface, "UseLocationProfiles", UseLocationProfiles);
   sb(Interface, "UseSharedBookmarks", UseSharedBookmarks);
   ini.setValue(Interface, "SelectMask", SelectMask);
+  sb(Interface, "SelectDirectories", SelectDirectories);
   sb(Interface, "CopyParamAutoSelectNotice", CopyParamAutoSelectNotice);
   sn(Interface, "QueueTransfersLimit", QueueTransfersLimit);
   sn(Interface, "SessionReopenAuto", SessionReopenAuto);

@@ -105,7 +105,13 @@ bool SelectMask::execute(QWidget * parent, Mode mode, QString & mask, bool * dir
     if (EditMask::edit(&d, m))
       edit->setEditText(m);
   });
-  QObject::connect(d.findChild<QPushButton *>("ClearButton"), &QPushButton::clicked, &d, [&] { edit->setEditText(QString()); });
+  // "Wyczyść" (ModalResult = mrOk): pusta maska = wszystkie pliki, okno zamykane
+  auto * clear = d.findChild<QPushButton *>("ClearButton");
+  QObject::disconnect(clear, &QPushButton::clicked, nullptr, nullptr);
+  QObject::connect(clear, &QPushButton::clicked, &d, [&] {
+    edit->setEditText(QString());
+    d.accept();
+  });
   QObject::connect(colorButton, &QPushButton::clicked, &d, [&] {
     QMenu * menu = SessionColor::createMenu(&d, currentColor, [&](int c) { currentColor = c; update(); }, false);
     menu->exec(colorButton->mapToGlobal(QPoint(0, colorButton->height())));

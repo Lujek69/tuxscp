@@ -87,6 +87,7 @@ public:
   bool UseLocationProfiles = false;
   bool UseSharedBookmarks = false;
   QString SelectMask = QStringLiteral("*.*");   // maska wyszukiwania/zaznaczania
+  bool SelectDirectories = false;               // "Zastosuj do katalogów" przy zaznaczaniu maską
   int LocaleSafe = 0;               // LCID języka; 0 = jak system (1045 polski, 1033 angielski)
   // [Configuration\Interface\Editor]
   QString EditorFontName;           // pusta = systemowa czcionka o stałej szerokości

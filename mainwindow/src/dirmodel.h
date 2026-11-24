@@ -54,6 +54,10 @@ public:
   void setShowHidden(bool show);
   bool showHidden() const { return FShowHidden; }
   int hiddenCount() const { return FHiddenCount; }
+  // Filtr panelu (TCustomDirView::Mask): pozycje niepasujące są ukryte, katalogi pasują niejawnie
+  void setMask(const QString & mask);
+  QString mask() const { return FMask; }
+  int filteredCount() const { return FFilteredCount; }
 
   const DirEntry & entry(int row) const { return FEntries[row]; }
   int rowOf(const QString & name) const;
@@ -93,6 +97,8 @@ private:
   QString FPath;
   bool FShowHidden = false;
   int FHiddenCount = 0;
+  int FFilteredCount = 0;
+  QString FMask;
   QVector<Column> FColumns;
   QVector<DirEntry> FAll;      // pełny listing z systemu plików
   QVector<DirEntry> FEntries;  // po odfiltrowaniu ukrytych, z ".."

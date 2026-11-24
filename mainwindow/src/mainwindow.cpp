@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "mainwindow.h"
+#include "selectmask.h"
+#include <cstdio>
 #include "bookmarkdialogs.h"
 #include "bookmarks.h"
 #include "findfiles.h"
@@ -135,10 +137,13 @@ MainWindow::MainWindow(UiDef * ui, QWidget * parent) : QMainWindow(parent), FUi(
   connect(FLocal, &FilePanel::fileOpenRequested, this, &MainWindow::openFile);
   connect(FRemote, &FilePanel::fileOpenRequested, this, &MainWindow::openFile);
   for (FilePanel * p : {FLocal, FRemote})
+  {
+    connect(p, &FilePanel::filterRequested, this, &MainWindow::filterPanel);
     connect(p, &FilePanel::filesDropped, this,
             [this](FilePanel * target, int side, const QStringList & sources, const QString & dir, bool move) {
       transfer(target == FRemote, sources, dir, move && side != 2);   // z innego programu zawsze kopia
     });
+  }
   FRemote->setDragDownloader([this](const QStringList & paths) { return downloadForDrag(paths); });
   connect(FRemote, &FilePanel::pathChanged, this, &MainWindow::updateTitle);
   connect(FRemote, &FilePanel::pathChanged, this, &MainWindow::transferPresetAutoSelect);
@@ -395,6 +400,22 @@ void MainWindow::connectActions()
   on("CurrentEditWithAction", [this] { editWith(FActive); });
   on("EditorListCustomizeAction", [this] { showPreferences("EditorSheet"); });
   on("FileColorsPreferencesAction", [this] { showPreferences("FileColorsSheet"); });
+  // Menu Zaznacz (TNonVisualDataModule: SelectAction, UnselectAction, SelectAllAction, ...)
+  on("SelectOneAction", [this] { if (FActive) FActive->selectCurrentItem(); });
+  on("SelectAction", [this] { selectByMask(FActive, true); });
+  on("UnselectAction", [this] { selectByMask(FActive, false); });
+  on("SelectAllAction", [this] { if (FActive) FActive->selectAll(FilePanel::SelectAllItems); });
+  on("InvertSelectionAction", [this] { if (FActive) FActive->selectAll(FilePanel::SelectInvert); });
+  on("ClearSelectionAction", [this] { if (FActive) FActive->selectAll(FilePanel::SelectNone); });
+  on("RestoreSelectionAction", [this] { if (FActive) FActive->restoreSelectedNames(); });
+  on("SelectSameExtAction", [this] { if (FActive) FActive->selectSameExt(true); });
+  on("UnselectSameExtAction", [this] { if (FActive) FActive->selectSameExt(false); });
+  for (const char * a : {"LocalSelectAction2", "RemoteSelectAction2", "LocalUnselectAction2", "RemoteUnselectAction2"})
+    on(a, [this, local = a[0] == 'L', select = !QByteArray(a).contains("Unselect")] { selectByMask(local ? FLocal : FRemote, select); });
+  on("LocalSelectAllAction2", [this] { FLocal->selectAll(FilePanel::SelectAllItems); });
+  on("RemoteSelectAllAction2", [this] { FRemote->selectAll(FilePanel::SelectAllItems); });
+  on("LocalFilterAction", [this] { filterPanel(FLocal); });
+  on("RemoteFilterAction", [this] { filterPanel(FRemote); });
   on("LocalEditAction2", [this] { editFiles(FLocal); });
   on("RemoteEditAction2", [this] { editFiles(FRemote); });
   on("NewFileAction", [this] { newFile(FActive); });
@@ -469,6 +490,21 @@ void MainWindow::connectActions()
   keys("CurrentAddEditLinkAction", {QKeySequence(Qt::ALT | Qt::Key_F6)});
   keys("NewFileAction", {QKeySequence(Qt::SHIFT | Qt::Key_F4)});
   keys("CloseApplicationAction2", {Qt::Key_F10});
+  // Zaznaczanie: VK_ADD/VK_SUBTRACT/VK_MULTIPLY tylko z klawiatury numerycznej
+  keys("SelectOneAction", {Qt::Key_Insert});
+  keys("SelectAction", {QKeySequence(Qt::KeypadModifier | Qt::Key_Plus)});
+  keys("UnselectAction", {QKeySequence(Qt::KeypadModifier | Qt::Key_Minus)});
+  keys("InvertSelectionAction", {QKeySequence(Qt::KeypadModifier | Qt::Key_Asterisk)});
+  keys("SelectAllAction", {QKeySequence(Qt::CTRL | Qt::Key_A)});
+  keys("ClearSelectionAction", {QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_L)});
+  keys("RestoreSelectionAction", {QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_S)});
+  keys("SelectSameExtAction", {QKeySequence(Qt::ALT | Qt::KeypadModifier | Qt::Key_Plus)});
+  keys("UnselectSameExtAction", {QKeySequence(Qt::ALT | Qt::KeypadModifier | Qt::Key_Minus)});
+  for (const char * a : {"LocalSelectAction2", "RemoteSelectAction2", "LocalUnselectAction2", "RemoteUnselectAction2",
+                         "LocalSelectAllAction2", "RemoteSelectAllAction2"})
+    keys(a, {});   // CloneShortcuts – tu tylko wersje Current*, by skróty nie były niejednoznaczne
+  keys("LocalFilterAction", {QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_F)});
+  keys("RemoteFilterAction", {QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_F)});
   keys("NewTabAction", {QKeySequence(Qt::CTRL | Qt::Key_T)});
   for (const char * side : {"Local", "Remote"})
   {
@@ -808,6 +844,8 @@ void MainWindow::runCustomCommand(const CustomCommandType & command)
   QString cmd;
   if (!CustomCommandDialogs::interactive(this, command, cmd))
     return;
+  if (FActive)
+    FActive->saveSelectedNames();
   const CustomCommandData data = FSftp ? CustomCommandData::fromSession(FSftp->session()) : CustomCommandData();
   const QString remotePath = FSftp ? FRemote->model()->path() : QString();
   const QString localPath = FLocal->model()->path();
@@ -959,6 +997,40 @@ void MainWindow::findFiles()
   FFindDialog->show();
   FFindDialog->raise();
   FFindDialog->activateWindow();
+}
+
+// TCustomScpExplorerForm::SelectByMask: okno maski z ostatnią maską i "Zastosuj do katalogów"
+void MainWindow::selectByMask(FilePanel * panel, bool select)
+{
+  if (!panel)
+    return;
+  QString mask = config().SelectMask;
+  bool dirs = config().SelectDirectories;
+  if (!SelectMask::execute(this, select ? SelectMask::Select : SelectMask::Deselect, mask, &dirs))
+    return;
+  config().SelectMask = mask;
+  config().SelectDirectories = dirs;
+  panel->selectFiles(mask, dirs, select);
+}
+
+// TCustomScpExplorerForm::Filter: filtr panelu; maska "*.*", "*" albo pusta wyłącza filtr (NormalizeMask)
+void MainWindow::filterPanel(FilePanel * panel)
+{
+  if (!panel)
+    return;
+  QString mask = panel->filterMask();
+  if (!SelectMask::execute(this, SelectMask::Filter, mask))
+    return;
+  mask = mask.trimmed();
+  if (mask == "*.*" || mask == "*")
+    mask.clear();
+  panel->setFilterMask(mask);
+  // Filtr... zaznaczony, gdy panel ma maskę (UPDEX1 SIDE##FilterAction)
+  if (QAction * a = FUi->action(panel == FLocal ? "LocalFilterAction" : "RemoteFilterAction"))
+  {
+    a->setCheckable(true);
+    a->setChecked(!mask.isEmpty());
+  }
 }
 
 // TCustomScpExplorerForm::FormCloseQuery: CLOSE_SESSION / CLOSE_SESSIONS (ConfirmClosingSession)
@@ -1412,6 +1484,7 @@ void MainWindow::copyFiles(FilePanel * source, bool move)
   QStringList sources;
   for (const QString & n : source->selectedNames())
     sources << FileSystem::join(source->model()->path(), n);
+  source->saveSelectedNames();
   const bool upload = (source == FLocal);
   transfer(upload, sources, (upload ? FRemote : FLocal)->model()->path(), move);
 }
@@ -1505,6 +1578,41 @@ void MainWindow::updateQueueRow(int id)
 }
 
 // "nazwa" albo "operacja:nazwa" (copy, properties, mkdir, rename, delete) – dla zrzutów i testów
+void MainWindow::debugMark(const QString & spec)
+{
+  setActivePanel(FLocal);
+  FLocal->view()->setFocus();
+  for (const QString & op : spec.split(';', Qt::SkipEmptyParts))
+  {
+    const QString cmd = op.section(':', 0, 0), arg = op.section(':', 1);
+    if (cmd == "select" || cmd == "unselect") FLocal->selectFiles(arg, false, cmd == "select");
+    else if (cmd == "selectdirs") FLocal->selectFiles(arg, true, true);
+    else if (cmd == "all") FLocal->selectAll(FilePanel::SelectAllItems);
+    else if (cmd == "invert") FLocal->selectAll(FilePanel::SelectInvert);
+    else if (cmd == "clear") FLocal->selectAll(FilePanel::SelectNone);
+    else if (cmd == "save") FLocal->saveSelectedNames();
+    else if (cmd == "restore") FLocal->restoreSelectedNames();
+    else if (cmd == "focus") FLocal->view()->setCurrentIndex(FLocal->model()->index(FLocal->model()->rowOf(arg), 0));
+    else if (cmd == "sameext") FLocal->selectSameExt(true);
+    else if (cmd == "insert") FLocal->selectCurrentItem();
+    else if (cmd == "filter") FLocal->setFilterMask(arg);
+    else if (cmd == "action")   // akcja okna (menu Zaznacz) z jej skrótem
+    {
+      if (QAction * act = FUi->action(arg.toLatin1()))
+      {
+        std::fprintf(stderr, "%s [%s]\n", qPrintable(arg), qPrintable(act->shortcut().toString()));
+        act->trigger();
+      }
+    }
+    else if (cmd == "dialog") selectByMask(FLocal, true);
+    else if (cmd == "filterdialog") filterPanel(FLocal);
+  }
+  std::fprintf(stderr, "zaznaczone: %s\n", qPrintable(FLocal->explicitlySelectedNames().join(",")));
+  QStringList shown;
+  for (int r = 0; r < FLocal->model()->rowCount(); ++r) shown << FLocal->model()->entry(r).Name;
+  std::fprintf(stderr, "widoczne: %s\n", qPrintable(shown.join(",")));
+}
+
 void MainWindow::debugCopy(const QString & spec)
 {
   const QString op = spec.contains(':') ? spec.section(':', 0, 0) : QString("copy");

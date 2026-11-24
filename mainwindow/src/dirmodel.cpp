@@ -129,11 +129,21 @@ void DirModel::setShowHidden(bool show)
   rebuild();
 }
 
+void DirModel::setMask(const QString & mask)
+{
+  if (FMask == mask)
+    return;
+  FMask = mask;
+  rebuild();
+}
+
 void DirModel::rebuild()
 {
   beginResetModel();
   FEntries.clear();
   FHiddenCount = 0;
+  FFilteredCount = 0;
+  const FileMasks filter(FMask);
   if (!FPath.isEmpty() && FPath != "/")
   {
     // AddParentDir = True
@@ -149,6 +159,13 @@ void DirModel::rebuild()
     if (e.IsHidden && !FShowHidden)
     {
       ++FHiddenCount;
+      continue;
+    }
+    bool implicit = false;
+    if (!FMask.isEmpty() &&
+        !filter.matchesName(e.Name, e.IsDir, e.IsDir ? 0 : e.Size, e.Modified.isValid() ? e.Modified.toSecsSinceEpoch() : 0, implicit))
+    {
+      ++FFilteredCount;
       continue;
     }
     FEntries.append(e);

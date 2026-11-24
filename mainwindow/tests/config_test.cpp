@@ -324,6 +324,15 @@ int main(int argc, char ** argv)
     CHECK(FileMasks("| *.tmp").matchesColor("a.txt", false, "/x", 0, 0) && !FileMasks("| *.tmp").matchesColor("a.tmp", false, "/x", 0, 0),
           "kolor: sama maska wykluczająca");
     CHECK(!FileMasks("src/").matchesColor("plik", true, "/home/src", 0, 0), "kolor: katalog nie dziedziczy koloru rodzica");
+    // DirViewMatchMask (zaznaczanie maską, filtr): katalogi pasują niejawnie, gdy maska dotyczy tylko plików
+    bool implicit = false;
+    CHECK(FileMasks("*.txt").matchesName("d", true, 0, 0, implicit) && implicit, "filtr: katalog pasuje niejawnie");
+    CHECK(FileMasks("*.txt").matchesName("a.txt", false, 0, 0, implicit) && !implicit &&
+            !FileMasks("*.txt").matchesName("a.jpg", false, 0, 0, implicit), "zaznaczanie: maska plików");
+    CHECK(!FileMasks("| *.jpg").matchesName("a.jpg", false, 0, 0, implicit) &&
+            FileMasks("| *.jpg").matchesName("a.txt", false, 0, 0, implicit) && !implicit, "filtr: maska wykluczająca");
+    CHECK(FileMasks("*>100K").matchesName("x", false, 200000, 0, implicit) && !FileMasks("*>100K").matchesName("x", false, 1000, 0, implicit),
+          "zaznaczanie: warunek rozmiaru");
   }
   std::printf("\n%s (%d błędów)\n", failures ? "NIEUDANE" : "WSZYSTKO OK", failures);
   return failures ? 1 : 0;

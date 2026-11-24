@@ -50,6 +50,8 @@ public:
   void transferPresetAutoSelect();
   void openFile(FilePanel * panel, const QString & name);
 protected:
+  void selectByMask(FilePanel * panel, bool select);
+  void filterPanel(FilePanel * panel);
   void closeEvent(QCloseEvent * e) override;
 public:
   static CopyParam editCopyParam(bool text = false);
@@ -59,6 +61,7 @@ public:
   void compareDirectories();   // Polecenia > Porównaj katalogi
   void keepUpToDate();         // Polecenia > Utrzymuj aktualny katalog zdalny (Ctrl+U)
   void applyConfiguration();
+  void debugMark(const QString & spec);   // testy menu Zaznacz: "select:*.txt;invert;filter:*.sh;..."
   void debugCopy(const QString & remoteName);   // dla zrzutów ekranu / testów
 
 signals:

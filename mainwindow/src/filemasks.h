@@ -31,6 +31,9 @@ public:
                    bool & implicit) const;
   // Kolory plików (TCustomScpExplorerForm::DirViewGetItemColor): Matches bez rekurencji
   // włączania, z pominięciem dopasowań niejawnych (pusta lista włączanych i wykluczanych)
+  // Maska bez ścieżki (TCustomScpExplorerForm::DirViewMatchMask): zaznaczanie maską i filtr panelu.
+  // implicit = pasuje tylko niejawnie (brak masek dla tego rodzaju pozycji)
+  bool matchesName(const QString & name, bool directory, qint64 size, qint64 mtime, bool & implicit) const;
   bool matchesColor(const QString & name, bool directory, const QString & path, qint64 size, qint64 mtime) const;
   // Okno "Edytuj maskę": podział na [pliki włączane, pliki wykluczane, katalogi włączane,
   // katalogi wykluczane] (katalogi bez końcowego "/") i złożenie z powrotem (TFileMasks::ComposeMaskStr)

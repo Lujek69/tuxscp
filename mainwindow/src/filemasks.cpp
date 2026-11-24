@@ -223,6 +223,17 @@ bool FileMasks::matchesFind(const QString & name, bool directory, const QString 
   return result;
 }
 
+bool FileMasks::matchesName(const QString & name, bool directory, qint64 size, qint64 mtime, bool & implicit) const
+{
+  const int base = directory ? 2 : 0;
+  const QList<Mask> & inc = FMasks[base];
+  const QList<Mask> & exc = FMasks[base + 1];
+  const bool explicitInclude = matchesList(inc, name, directory, QString(), size, mtime, false);
+  const bool result = (inc.isEmpty() || explicitInclude) && !matchesList(exc, name, directory, QString(), size, mtime, false);
+  implicit = result && inc.isEmpty() && !explicitInclude && exc.isEmpty();
+  return result;
+}
+
 bool FileMasks::matchesColor(const QString & name, bool directory, const QString & path, qint64 size, qint64 mtime) const
 {
   const int base = directory ? 2 : 0;

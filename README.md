@@ -196,7 +196,12 @@ Skrypt można uruchamiać wielokrotnie – `~/dane` jest odtwarzany od zera.
 - Wiele sesji w kartach jak w WinSCP: każda karta ma własne połączenie, kolejkę i katalogi paneli;
   „Nowa karta” (okno logowania), zamykanie kart (×, Ctrl+Shift+D), „Duplikuj kartę”, Ctrl+Tab /
   Ctrl+Shift+Tab; utrata połączenia zamyka tylko tę kartę; edytowane pliki odsyłane do swojej sesji.
-- Do zrobienia: menu Zaznacz (zaznaczanie/odznaczanie maską, filtr – okno maski już jest), karta lokalna
+- Menu Zaznacz jak w WinSCP: zaznacz/odznacz (Ins), zaznacz/odznacz pliki maską (Num+/Num−, okno maski
+  z „Zastosuj dla katalogów” i „Wyczyść”), zaznacz wszystko, odwróć (Num*), wyczyść, odnów zaznaczenie
+  sprzed ostatniej operacji (Ctrl+Shift+S), pliki z tym samym rozszerzeniem (Alt+Num+/Alt+Num−).
+  Filtr panelu (Lokalny/Zdalny > Filtr..., Ctrl+Alt+F): maska dopisana do ścieżki nad panelem
+  (kliknięcie otwiera filtr), „N odfiltrowanych” w pasku stanu.
+- Do zrobienia: karta lokalna
   (Ctrl+Shift+N), zmiana nazwy karty, `keepuptodate` w skryptach, grupy użytkowników i pełny czas `ls`
   na stronie SCP, pasek przycisków poleceń własnych, rozszerzenia WinSCP (polecenia z opcjami), suma
   kontrolna przy porównaniu, strona Miejsce zapisu (katalog tymczasowy), pozostałe okna z `.dfm`,
