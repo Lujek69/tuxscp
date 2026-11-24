@@ -54,6 +54,9 @@ PreferencesDialog::PreferencesDialog(QWidget * parent, const QString & startShee
     "ResumeOnButton", "ResumeSmartButton", "ResumeOffButton", "ResumeThresholdEdit",
     "OKButton", "CloseButton", "LanguagesView",
     "UseMasterPasswordCheck", "SetMasterPasswordButton",
+    "EnableLoggingCheck", "LogProtocolCombo2", "LogFileNameEdit3", "LogFileAppendButton", "LogFileOverwriteButton",
+    "LogSensitiveCheck", "LogMaxSizeCheck", "LogMaxSizeCombo", "LogMaxSizeCountCheck", "LogMaxSizeCountEdit",
+    "EnableActionsLoggingCheck", "ActionsLogFileNameEdit",
     "CopyParamListView", "AddCopyParamButton", "RemoveCopyParamButton", "UpCopyParamButton", "DownCopyParamButton",
     "EditCopyParamButton", "DuplicateCopyParamButton",
   };
@@ -69,6 +72,9 @@ PreferencesDialog::PreferencesDialog(QWidget * parent, const QString & startShee
   connect(c<QPushButton>("SetMasterPasswordButton"), &QPushButton::clicked, this, [this] {
     PasswordDialogs::setMasterPassword(this);
   });
+  for (const char * name : {"EnableLoggingCheck", "LogMaxSizeCheck", "LogMaxSizeCountCheck", "EnableActionsLoggingCheck"})
+    connect(c<QCheckBox>(name), &QCheckBox::toggled, this, &PreferencesDialog::updateControls);
+  connect(c<QComboBox>("LogProtocolCombo2"), &QComboBox::currentIndexChanged, this, &PreferencesDialog::updateControls);
   // Strona Transfer (presety ustawień transferu)
   auto * cpList = c<QTreeWidget>("CopyParamListView");
   connect(cpList, &QTreeWidget::currentItemChanged, this, &PreferencesDialog::updateControls);
@@ -185,6 +191,23 @@ void PreferencesDialog::loadConfiguration()
   c<QRadioButton>("ResumeOffButton")->setChecked(cfg.DefaultCopyParam.ResumeSupport == 2);
   c<QSpinBox>("ResumeThresholdEdit")->setValue(int(cfg.DefaultCopyParam.ResumeThreshold / 1024));
   c<QCheckBox>("UseMasterPasswordCheck")->setChecked(cfg.UseMasterPassword);
+  // Dziennik (TPreferencesDialog::LoadConfiguration, BelowNormalLogLevels = 1)
+  c<QCheckBox>("EnableLoggingCheck")->setChecked(cfg.Logging);
+  c<QComboBox>("LogProtocolCombo2")->setCurrentIndex(qBound(0, cfg.LogProtocol + 1, 3));
+  c<BrowseEdit>("LogFileNameEdit3")->setText(cfg.LogFileName.isEmpty() ? QStringLiteral("%TEMP%/!S.log") : cfg.LogFileName);
+  (cfg.LogFileAppend ? c<QRadioButton>("LogFileAppendButton") : c<QRadioButton>("LogFileOverwriteButton"))->setChecked(true);
+  c<QCheckBox>("LogMaxSizeCheck")->setChecked(cfg.LogMaxSize > 0);
+  {
+    const qint64 size = cfg.LogMaxSize > 0 ? cfg.LogMaxSize : 1024 * 1024;   // SizeToStr
+    c<QComboBox>("LogMaxSizeCombo")->setEditText(size % (1LL << 30) == 0 ? QString("%1G").arg(size >> 30)
+                                                 : size % (1 << 20) == 0 ? QString("%1M").arg(size >> 20)
+                                                 : size % 1024 == 0 ? QString("%1K").arg(size >> 10) : QString::number(size));
+  }
+  c<QCheckBox>("LogMaxSizeCountCheck")->setChecked(cfg.LogMaxCount > 0);
+  c<QSpinBox>("LogMaxSizeCountEdit")->setValue(cfg.LogMaxCount > 0 ? cfg.LogMaxCount : 5);
+  c<QCheckBox>("LogSensitiveCheck")->setChecked(cfg.LogSensitive);
+  c<QCheckBox>("EnableActionsLoggingCheck")->setChecked(cfg.LogActions);
+  c<BrowseEdit>("ActionsLogFileNameEdit")->setText(cfg.ActionsLogFileName);
   FCopyParams = cfg.DefaultCopyParam;
   FCopyParamList = cfg.CopyParamList;
   FCopyParamListDefaults = cfg.CopyParamListDefaults;
@@ -241,6 +264,27 @@ void PreferencesDialog::saveConfiguration()
     p.ResumeThreshold = cfg.DefaultCopyParam.ResumeThreshold;
     cfg.DefaultCopyParam = p;
   }
+  cfg.Logging = c<QCheckBox>("EnableLoggingCheck")->isChecked() && !c<BrowseEdit>("LogFileNameEdit3")->text().trimmed().isEmpty();
+  cfg.LogProtocol = c<QComboBox>("LogProtocolCombo2")->currentIndex() - 1;
+  cfg.LogFileName = c<BrowseEdit>("LogFileNameEdit3")->text().trimmed();
+  cfg.LogFileAppend = c<QRadioButton>("LogFileAppendButton")->isChecked();
+  {
+    // TryStrToSize: liczba z K/M/G
+    static const QRegularExpression re(R"(^(\d+)\s*([KMGkmg]?)$)");
+    const auto m = re.match(c<QComboBox>("LogMaxSizeCombo")->currentText().trimmed());
+    qint64 size = 0;
+    if (c<QCheckBox>("LogMaxSizeCheck")->isChecked() && m.hasMatch())
+    {
+      size = m.captured(1).toLongLong();
+      const QString u = m.captured(2).toUpper();
+      size <<= (u == "G" ? 30 : u == "M" ? 20 : u == "K" ? 10 : 0);
+    }
+    cfg.LogMaxSize = size;
+  }
+  cfg.LogMaxCount = c<QCheckBox>("LogMaxSizeCountCheck")->isChecked() ? c<QSpinBox>("LogMaxSizeCountEdit")->value() : 0;
+  cfg.LogSensitive = c<QCheckBox>("LogSensitiveCheck")->isChecked();
+  cfg.LogActions = c<QCheckBox>("EnableActionsLoggingCheck")->isChecked();
+  cfg.ActionsLogFileName = c<BrowseEdit>("ActionsLogFileNameEdit")->text().trimmed();
   cfg.CopyParamList = FCopyParamList;
   cfg.CopyParamListDefaults = FCopyParamListDefaults;
   bool currentExists = cfg.CopyParamCurrent.isEmpty();
@@ -282,6 +326,21 @@ void PreferencesDialog::disableUnsupported()
 
 void PreferencesDialog::updateControls()
 {
+  {
+    // Strona Dziennik (TPreferencesDialog::UpdateControls)
+    const bool on = c<QCheckBox>("EnableLoggingCheck")->isChecked();
+    for (const char * w : {"LogProtocolCombo2", "LogFileNameEdit3", "LogFileAppendButton", "LogFileOverwriteButton",
+                           "LogMaxSizeCheck", "LogSensitiveCheck"})
+      c<QWidget>(w)->setEnabled(on);
+    const bool size = on && c<QCheckBox>("LogMaxSizeCheck")->isChecked();
+    c<QWidget>("LogMaxSizeCombo")->setEnabled(size);
+    c<QWidget>("LogMaxSizeCountCheck")->setEnabled(size);
+    c<QWidget>("LogMaxSizeCountEdit")->setEnabled(size && c<QCheckBox>("LogMaxSizeCountCheck")->isChecked());
+    c<QWidget>("LogMaxSizeCountFilesLabel")->setEnabled(c<QWidget>("LogMaxSizeCountEdit")->isEnabled());
+    c<QWidget>("ActionsLogFileNameEdit")->setEnabled(c<QCheckBox>("EnableActionsLoggingCheck")->isChecked());
+    // Ostrzeżenie o wydajności tylko przy "Debug 2"
+    c<QWidget>("LogProtocolHintLabel")->setVisible(c<QComboBox>("LogProtocolCombo2")->currentIndex() - 1 >= 2);
+  }
   {
     auto * cpList = c<QTreeWidget>("CopyParamListView");
     const int i = cpList->indexOfTopLevelItem(cpList->currentItem());

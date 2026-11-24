@@ -204,6 +204,18 @@ void Configuration::load()
     CopyParamList << p;
   }
   g_ResumeThreshold = resumeThresholdBytes();
+  {
+    const QString L = "Configuration\\Logging";
+    Logging = b(ini, L, "Logging", false);
+    LogFileName = ini.value(L, "LogFileName", "%TEMP%/!S.log").replace('\\', '/');
+    LogFileAppend = b(ini, L, "LogFileAppend", true);
+    LogSensitive = b(ini, L, "LogSensitive", false);
+    LogMaxSize = ini.value(L, "LogMaxSize", "0").toLongLong();
+    LogMaxCount = n(ini, L, "LogMaxCount", 0);
+    LogProtocol = n(ini, L, "LogProtocol", 0);
+    LogActions = b(ini, L, "LogActions", false);
+    ActionsLogFileName = ini.value(L, "ActionsLogFileName", "%TEMP%/!S.xml").replace('\\', '/');
+  }
   UseMasterPassword = b(ini, "Configuration\\Security", "UseMasterPassword", false);
   MasterPasswordVerifier = ini.value("Configuration\\Security", "MasterPasswordVerifier");
 }
@@ -265,6 +277,18 @@ bool Configuration::save()
     }
   }
   g_ResumeThreshold = resumeThresholdBytes();
+  {
+    const QString L = "Configuration\\Logging";
+    sb(L, "Logging", Logging);
+    ini.setValue(L, "LogFileName", LogFileName);
+    sb(L, "LogFileAppend", LogFileAppend);
+    sb(L, "LogSensitive", LogSensitive);
+    sn(L, "LogMaxSize", LogMaxSize);
+    sn(L, "LogMaxCount", LogMaxCount);
+    sn(L, "LogProtocol", LogProtocol);
+    sb(L, "LogActions", LogActions);
+    ini.setValue(L, "ActionsLogFileName", ActionsLogFileName);
+  }
   sb("Configuration\\Security", "UseMasterPassword", UseMasterPassword);
   ini.setValue("Configuration\\Security", "MasterPasswordVerifier", MasterPasswordVerifier);
   const bool ok = ini.save(iniPath());

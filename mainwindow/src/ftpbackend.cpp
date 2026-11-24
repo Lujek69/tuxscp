@@ -6,6 +6,7 @@
 #include "filesystem.h"
 #include "tlscert.h"
 #include "httpsession.h"
+#include "sessionlog.h"
 
 #ifndef HAVE_LIBCURL
 std::unique_ptr<RemoteBackend> createFtpBackend() { return nullptr; }
@@ -607,10 +608,22 @@ private:
   }
   static int debugCallback(CURL *, curl_infotype type, char * text, size_t size, void * data)
   {
+    // Dziennik jak FileZilla/WinSCP: polecenia '>', odpowiedzi '<', komunikaty curl na poziomach Debug
+    if (type == CURLINFO_HEADER_OUT)
+    {
+      QString cmd = QString::fromUtf8(text, qsizetype(size)).trimmed();
+      if (cmd.startsWith("PASS ", Qt::CaseInsensitive))
+        cmd = "PASS " + (Log::channel().Log && Log::channel().Log->sensitive() ? cmd.mid(5) : QString("****"));
+      Log::sent(cmd);
+      return 0;
+    }
+    if (type == CURLINFO_TEXT && Log::level() >= 1)
+      Log::message(QString::fromUtf8(text, qsizetype(size)).trimmed());
     if (type != CURLINFO_HEADER_IN)
       return 0;
     auto * self = static_cast<FtpBackend *>(data);
     const QString line = QString::fromUtf8(text, qsizetype(size)).trimmed();
+    Log::received(line);
     self->FResponses << line;
     if (line.size() > 3 && (line[0] == '4' || line[0] == '5'))
       self->FLastResponse = line;

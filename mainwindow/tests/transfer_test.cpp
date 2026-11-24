@@ -7,6 +7,8 @@
 #include "sessiondata.h"
 #include "transferqueue.h"
 #include "copyparam.h"
+#include "sessionlog.h"
+#include "config.h"
 
 #include <QApplication>
 #include <QCryptographicHash>
@@ -152,6 +154,20 @@ int main(int argc, char ** argv)
 
   QTemporaryDir tmp;
   TransferQueue q(nullptr, s);
+  // Dziennik sesji / XML: LOG_FILE=…, LOG_LEVEL=-1..2, XML_LOG=…
+  std::shared_ptr<SessionLog> sessionLog;
+  if (qEnvironmentVariableIsSet("LOG_FILE") || qEnvironmentVariableIsSet("XML_LOG"))
+  {
+    Configuration & c = config();
+    c.Logging = qEnvironmentVariableIsSet("LOG_FILE");
+    c.LogFileName = qEnvironmentVariable("LOG_FILE");
+    c.LogFileAppend = false;
+    c.LogProtocol = qEnvironmentVariableIntValue("LOG_LEVEL");
+    c.LogActions = qEnvironmentVariableIsSet("XML_LOG");
+    c.ActionsLogFileName = qEnvironmentVariable("XML_LOG");
+    sessionLog = std::make_shared<SessionLog>(s);
+    q.setLog(sessionLog, QString());   // nagłówek sesji dopisuje kolejka przy łączeniu
+  }
 
   if (qEnvironmentVariableIsSet("SPEED_ONLY"))
   {

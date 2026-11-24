@@ -487,6 +487,10 @@ void MainWindow::openSession(const SessionData & data)
   }
 
   auto * fs = new RemoteFileSystem(this, this);
+  // Dziennik sesji (Preferencje > Dziennik): wspólny dla głównego połączenia i kolejki
+  const auto sessionLog = std::make_shared<SessionLog>(session);
+  sessionLog->addStartupInfo(session);
+  fs->setLog(sessionLog, QString());
   auto * dlg = new QDialog(this);
   dlg->setWindowTitle(QString("%1 - %2").arg(data.sessionName(), AppName));
   dlg->setModal(true);
@@ -519,7 +523,8 @@ void MainWindow::openSession(const SessionData & data)
       closeSession();
     });
     FRemote->setFileSystem(fs, data.RemoteDirectory.isEmpty() ? home : data.RemoteDirectory);
-    FQueue = new TransferQueue(this, data, this);
+    FQueue = new TransferQueue(this, session, this);   // z odszyfrowanymi hasłami
+    FQueue->setLog(sessionLog, "[Background 1] ");
     FProtocol = data.Protocol;
     connect(FQueue, &TransferQueue::changed, this, &MainWindow::rebuildQueueView);
     connect(FQueue, &TransferQueue::itemProgress, this, &MainWindow::updateQueueRow);

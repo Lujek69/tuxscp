@@ -1,5 +1,9 @@
 cmake_minimum_required(VERSION 3.21)
 project(linuxscp-mainwindow LANGUAGES CXX)
+# Wersja do dziennika sesji: skrót commita z gita (przy konfiguracji)
+execute_process(COMMAND git describe --always --dirty WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+                OUTPUT_VARIABLE LINUXSCP_GIT OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+add_compile_definitions(LINUXSCP_VERSION="0.1-${LINUXSCP_GIT}")
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -69,6 +73,7 @@ qt_add_executable(linuxscp
   src/copyparamsframe.cpp src/copyparamsframe.h
   src/opdialogs.cpp src/opdialogs.h
   src/editor.cpp src/editor.h
+  src/sessionlog.cpp src/sessionlog.h
   src/config.cpp src/config.h src/copyparam.cpp src/copyparam.h src/filemasks.cpp src/filemasks.h
   src/dfmform.cpp src/dfmform.h
   src/preferences.cpp src/preferences.h
@@ -94,7 +99,7 @@ endif()
 qt_add_executable(transfer_test
   tests/transfer_test.cpp
   src/transferqueue.cpp src/remotefilesystem.cpp src/sshconnection.cpp src/ppkkey.cpp src/netconnect.cpp src/sftpbackend.cpp src/scpbackend.cpp src/ftpbackend.cpp src/httpsession.cpp src/tlscert.cpp src/webdavbackend.cpp src/s3backend.cpp src/filesystem.cpp src/dirmodel.cpp src/sessiondata.cpp src/passwords.cpp
-  src/config.cpp src/copyparam.cpp src/filemasks.cpp src/translator.cpp src/sync.cpp)
+  src/config.cpp src/sessionlog.cpp src/copyparam.cpp src/filemasks.cpp src/translator.cpp src/sync.cpp)
 target_include_directories(transfer_test PRIVATE src)
 target_link_libraries(transfer_test PRIVATE Qt6::Widgets PkgConfig::LIBSSH PkgConfig::OPENSSL)
 if(LIBCURL_FOUND)
@@ -103,12 +108,12 @@ if(LIBCURL_FOUND)
 endif()
 
 # Test konfiguracji (bez serwera): XDG_CONFIG_HOME=<tmp> ./config_test
-qt_add_executable(config_test tests/config_test.cpp src/config.cpp src/copyparam.cpp src/filemasks.cpp src/sessiondata.cpp src/passwords.cpp)
+qt_add_executable(config_test tests/config_test.cpp src/sessionlog.cpp src/config.cpp src/copyparam.cpp src/filemasks.cpp src/sessiondata.cpp src/passwords.cpp)
 target_include_directories(config_test PRIVATE src)
 target_link_libraries(config_test PRIVATE Qt6::Core PkgConfig::OPENSSL)
 
 # Klucze PuTTY (.ppk) – logowanie na serwer testowy (klucze z puttygen, zob. README)
-qt_add_executable(ppk_test tests/ppk_test.cpp src/ppkkey.cpp src/netconnect.cpp src/sshconnection.cpp src/sessiondata.cpp src/passwords.cpp src/config.cpp src/copyparam.cpp src/filemasks.cpp)
+qt_add_executable(ppk_test tests/ppk_test.cpp src/ppkkey.cpp src/netconnect.cpp src/sshconnection.cpp src/sessiondata.cpp src/passwords.cpp src/config.cpp src/sessionlog.cpp src/copyparam.cpp src/filemasks.cpp)
 target_include_directories(ppk_test PRIVATE src)
 target_link_libraries(ppk_test PRIVATE Qt6::Core PkgConfig::LIBSSH PkgConfig::OPENSSL)
 

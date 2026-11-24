@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "httpsession.h"
 #include "netconnect.h"
+#include "sessionlog.h"
 
 #ifdef HAVE_LIBCURL
 #include <QCoreApplication>
@@ -70,6 +71,35 @@ int seekFileCb(void * d, curl_off_t offset, int origin)
     return CURL_SEEKFUNC_CANTSEEK;
   c->Sent = qint64(offset);
   return CURL_SEEKFUNC_OK;
+}
+
+// Dziennik: wiersz żądania i statusu na poziomie normalnym, nagłówki i komunikaty curl na Debug;
+// nagłówek Authorization (hasło, podpis S3) tylko przy "zapisuj hasła"
+int debugCb(CURL *, curl_infotype type, char * text, size_t size, void *)
+{
+  const QString block = QString::fromUtf8(text, qsizetype(size));
+  if (type == CURLINFO_HEADER_OUT)
+  {
+    QStringList lines = block.split("\r\n", Qt::SkipEmptyParts);
+    for (int i = 0; i < lines.size(); ++i)
+    {
+      QString l = lines[i];
+      if ((l.startsWith("Authorization:", Qt::CaseInsensitive) || l.startsWith("x-amz-security-token:", Qt::CaseInsensitive)) &&
+          !(Log::channel().Log && Log::channel().Log->sensitive()))
+        l = l.section(':', 0, 0) + ": ****";
+      if (i == 0 || Log::level() >= 1)
+        Log::sent(l);
+    }
+  }
+  else if (type == CURLINFO_HEADER_IN)
+  {
+    const QString l = block.trimmed();
+    if (!l.isEmpty() && (l.startsWith("HTTP/") || Log::level() >= 1))
+      Log::received(l);
+  }
+  else if (type == CURLINFO_TEXT && Log::level() >= 1)
+    Log::message(block.trimmed());
+  return 0;
 }
 
 int progressCb(void * d, curl_off_t, curl_off_t dlnow, curl_off_t, curl_off_t ulnow)
@@ -158,6 +188,11 @@ HttpSession::Response HttpSession::perform(const Request & r)
   curl_easy_setopt(FCurl, CURLOPT_WRITEFUNCTION, &writeCb);
   curl_easy_setopt(FCurl, CURLOPT_WRITEDATA, &ctx);
   curl_easy_setopt(FCurl, CURLOPT_HEADERFUNCTION, &headerCb);
+  if (Log::enabled())
+  {
+    curl_easy_setopt(FCurl, CURLOPT_DEBUGFUNCTION, &debugCb);
+    curl_easy_setopt(FCurl, CURLOPT_VERBOSE, 1L);
+  }
   curl_easy_setopt(FCurl, CURLOPT_HEADERDATA, &ctx);
   curl_easy_setopt(FCurl, CURLOPT_NOPROGRESS, 0L);
   curl_easy_setopt(FCurl, CURLOPT_XFERINFOFUNCTION, &progressCb);

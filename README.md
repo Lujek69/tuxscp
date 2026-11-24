@@ -132,6 +132,12 @@ Skrypt można uruchamiać wielokrotnie – `~/dane` jest odtwarzany od zera.
   wysyłaniu, czas plików i katalogów, tylko nowsze pliki, limit prędkości, wznawianie
   przerwanych transferów (`.filepart`; SFTP i FTP w obie strony, WebDAV i S3 przy pobieraniu),
   wysyłanie wieloczęściowe S3 (pliki > 64 MB w częściach, co pozwala przekroczyć limit 5 GB pojedynczego PUT).
+- Dziennik sesji i dziennik XML w formatach WinSCP (Preferencje > Dziennik, `[Configuration\Logging]`):
+  poziomy Ograniczony/Normalny/Debug 1/Debug 2, wzorce nazw (`!S`, `!@`, `!Y`, `!M`, `!D`, `!T`, `!P`),
+  dopisywanie albo nadpisywanie, rotacja i limit liczby plików, maskowanie haseł. Zapisuje przebieg
+  połączenia SSH (wersje, wymiana kluczy, szyfry, odcisk klucza, uwierzytelnianie; na Debug także
+  libssh), polecenia SCP, polecenia i odpowiedzi FTP, żądania HTTP (WebDAV, S3), operacje i transfery;
+  połączenie kolejki z przedrostkiem `[Background 1]`. Jak współczesny WinSCP – bez okna dziennika.
 - Do zrobienia: powłoka SCP z ustawień, reguły automatycznego wyboru presetu, okno edycji maski, suma kontrolna przy porównaniu, pozostałe okna z `.dfm`,
   docelowo przeniesiony rdzeń WinSCP.
 

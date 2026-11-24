@@ -128,10 +128,13 @@ private:
   qint64 FThrottleBytes = 0;
   int FEOLType = 0;                // EOLType strony: 0 LF, 1 CRLF (tryb tekstowy)
   int FProtocol = fsSFTP;
+public:
+  Log::Channel FLogChannel;        // ustawiany z wątku GUI przed open(); kanał wątku ustawia open()
 };
 
 void RemoteWorker::open(const SessionData & d)
 {
+  Log::setChannel(FLogChannel);
   FEOLType = d.optionInt("EOLType", 0);
   FProtocol = d.Protocol;
   doClose();
@@ -165,6 +168,8 @@ void RemoteWorker::open(const SessionData & d)
   if (!FB->open(d, cb, error))
   {
     doClose();
+    if (d.Protocol == fsFTP || d.Protocol == fsWebDAV || d.Protocol == fsS3)
+      Log::exception(error);   // SSH loguje błąd połączenia samo (z komunikatem libssh)
     emit openFailed(error);
     return;
   }
@@ -178,9 +183,11 @@ void RemoteWorker::list(const QString & path)
     emit failed(path, tr("Not connected."));
     return;
   }
+  Log::message(QString("Listing directory \"%1\".").arg(path));
   QVector<RemoteEntry> out;
   if (!FB->list(path, out))
   {
+    Log::exception(errorText(tr("Error listing directory '%1'."), path));
     if (!connected())
     {
       emit connectionLost(tr("Connection has been unexpectedly closed."));
@@ -197,8 +204,21 @@ void RemoteWorker::list(const QString & path)
 // Przesyłanie plików. Zachowanie jak domyślne TCopyParamType w WinSCP:
 // tryb binarny, zachowanie czasu modyfikacji, pliki > ResumeThreshold przez "<nazwa>.filepart"
 // (ResumeSupport = rsSmart), potem zmiana nazwy.
+// Akcja dziennika XML (TSessionActionRecord)
+static void logAction(const QString & name, const QList<QPair<QString, QString>> & params, bool ok,
+                      const QString & error = QString())
+{
+  SessionLog::Action a;
+  a.Name = name;
+  a.Parameters = params;
+  a.Success = ok;
+  a.Error = error;
+  Log::action(a);
+}
+
 int RemoteWorker::reportError(const QString & message)
 {
+  Log::exception(message);
   if (FSkipAllErrors)
     return 2;
   int answer = 0;
@@ -609,6 +629,7 @@ RemoteWorker::Result RemoteWorker::transferItem(const PlanItem & item, bool uplo
       if (FParams.AddXToDirectories)
         dirMode |= (dirMode & 0444) >> 2;
       const bool canChmod = FProtocol != fsWebDAV && FProtocol != fsS3;
+      Log::message(QString("Creating directory \"%1\".").arg(item.Dst));
       if (!FB->mkdir(item.Dst, FParams.PreserveRights && canChmod ? int(dirMode) : -1))
       {
         RemoteStat st;
@@ -631,7 +652,15 @@ RemoteWorker::Result RemoteWorker::transferItem(const PlanItem & item, bool uplo
   FProgress.FileSize = item.Size;
   reportProgress(true);
   const qint64 before = FProgress.Done;
+  Log::message(QString("Copying \"%1\" to %2 \"%3\"").arg(item.Src, upload ? "remote" : "local", item.Dst));
   const Result r = upload ? uploadFile(item, error) : downloadFile(item, error);
+  if (r == Ok)
+    Log::message(QString("Transfer done: '%1' => '%2' [%3]").arg(item.Src, item.Dst).arg(item.Size));
+  else if (r == Skipped)
+    Log::message(QString("File \"%1\" skipped.").arg(item.Src));
+  if (r == Ok || r == Failed)
+    logAction(upload ? "upload" : "download",
+              {{"filename", item.Src}, {"destination", item.Dst}, {"size", QString::number(item.Size)}}, r == Ok, error);
   if (r != Ok)
     FProgress.Done = before;   // nieudany/pominięty plik nie liczy się do przesłanych
   return r;
@@ -674,6 +703,9 @@ void RemoteWorker::transfer(int id, bool upload, const QStringList & sources, co
   }
   if (FParams.ExcludeEmptyDirectories)
     removeEmptyDirectories(plan);
+  Log::message(QString("Copying %1 files/directories to %2 directory \"%3\"")
+                 .arg(sources.size()).arg(upload ? "remote" : "local", targetDir));
+  Log::message("  " + FParams.infoStr("; "));
   for (const PlanItem & p : std::as_const(plan))
     if (!p.Dir)
     {
@@ -791,9 +823,15 @@ RemoteWorker::OpResult RemoteWorker::removeRecursive(const QString & path, int d
       for (const RemoteEntry & c : std::as_const(children))
         if (removeRecursive(FileSystem::join(path, c.Name), depth + 1) == OpAbort)
           return OpAbort;
-    return withRetry([&] { return FB->rmdir(path); }, tr("Error deleting file '%1'."), path);
+    Log::message(QString("Deleting directory \"%1\".").arg(path));
+    const OpResult r = withRetry([&] { return FB->rmdir(path); }, tr("Error deleting file '%1'."), path);
+    logAction("rm", {{"filename", path}}, r == OpOk, r == OpOk ? QString() : FB->lastError());
+    return r;
   }
-  return withRetry([&] { return FB->unlink(path); }, tr("Error deleting file '%1'."), path);
+  Log::message(QString("Deleting file \"%1\".").arg(path));
+  const OpResult r = withRetry([&] { return FB->unlink(path); }, tr("Error deleting file '%1'."), path);
+  logAction("rm", {{"filename", path}}, r == OpOk, r == OpOk ? QString() : FB->lastError());
+  return r;
 }
 
 void RemoteWorker::remove(int id, const QStringList & paths)
@@ -815,15 +853,24 @@ void RemoteWorker::rename(int id, const QString & from, const QString & to)
     emit operationFinished(id, tr("File or folder '%1' already exists.").arg(to.mid(to.lastIndexOf('/') + 1)));
     return;
   }
-  if (!FB->rename(from, to))
-    emit operationFinished(id, errorText(tr("Error renaming file '%1' to '%2'.").arg(from, "%1"), to));
-  else
-    emit operationFinished(id, QString());
+  Log::message(QString("Renaming file \"%1\" to \"%2\".").arg(from, to));
+  const bool ok = FB->rename(from, to);
+  const QString error = ok ? QString() : errorText(tr("Error renaming file '%1' to '%2'.").arg(from, "%1"), to);
+  if (!ok)
+    Log::exception(error);
+  logAction("mv", {{"filename", from}, {"destination", to}}, ok, error);
+  emit operationFinished(id, error);
 }
 
 void RemoteWorker::mkdir(int id, const QString & path, int mode)
 {
-  emit operationFinished(id, FB->mkdir(path, mode) ? QString() : errorText(tr("Error creating folder '%1'."), path));
+  Log::message(QString("Creating directory \"%1\".").arg(path));
+  const bool ok = FB->mkdir(path, mode);
+  const QString error = ok ? QString() : errorText(tr("Error creating folder '%1'."), path);
+  if (!ok)
+    Log::exception(error);
+  logAction("mkdir", {{"filename", path}}, ok, error);
+  emit operationFinished(id, error);
 }
 
 RemoteWorker::OpResult RemoteWorker::chmodRecursive(const QString & path, quint32 setBits, quint32 clearBits,
@@ -837,7 +884,10 @@ RemoteWorker::OpResult RemoteWorker::chmodRecursive(const QString & path, quint3
   quint32 m = (st.Mode & 07777 & ~clearBits) | setBits;
   if (addX && st.IsDir)
     m |= ((m & 0444) >> 2);
+  Log::message(QString("Changing properties of \"%1\" (%2).").arg(path, CopyParam::rightsText(m)));
   const OpResult r = withRetry([&] { return FB->chmod(path, m); }, tr("Error changing properties of file '%1'."), path);
+  logAction("chmod", {{"filename", path}, {"permissions", CopyParam::rightsText(m)}}, r == OpOk,
+            r == OpOk ? QString() : FB->lastError());
   if (r == OpAbort || !recursive || !st.IsDir || depth >= 64)
     return r;
   QVector<RemoteEntry> children;
@@ -1100,6 +1150,11 @@ RemoteFileSystem::~RemoteFileSystem()
   QMetaObject::invokeMethod(FWorker, "close", Qt::BlockingQueuedConnection);
   FThread->quit();
   FThread->wait();
+}
+
+void RemoteFileSystem::setLog(const std::shared_ptr<SessionLog> & log, const QString & prefix)
+{
+  FWorker->FLogChannel = {log, prefix};
 }
 
 void RemoteFileSystem::open(const SessionData & data)

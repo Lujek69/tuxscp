@@ -53,6 +53,7 @@ public:
   const QList<QueueItem> & items() const { return FItems; }
   const QueueItem * item(int id) const;
   bool isEmpty() const { return FItems.isEmpty(); }
+  void setLog(const std::shared_ptr<SessionLog> & log, const QString & prefix) { FLog = log; FLogPrefix = prefix; }
 
 signals:
   void changed();
@@ -74,4 +75,6 @@ private:
   QList<QueueItem> FItems;
   int FNextId = 1;
   int FRunning = 0;   // Id elementu w trakcie przesyłania
+  std::shared_ptr<SessionLog> FLog;
+  QString FLogPrefix;
 };

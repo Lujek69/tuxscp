@@ -2,6 +2,9 @@
 #include "sshconnection.h"
 #include "ppkkey.h"
 #include "netconnect.h"
+#include "sessionlog.h"
+
+#include <libssh/callbacks.h>
 
 #include <QCoreApplication>
 #include <QDir>
@@ -60,6 +63,16 @@ bool SshConnection::open(const SessionData & d, const RemoteBackend::Callbacks &
   FCb = cb;
   FCb.Progress(tr("Searching for host..."));
   FSsh = ssh_new();
+  // Poziomy Debug 1/2: komunikaty libssh w dzienniku (wywołania w wątku tej sesji – ten sam kanał)
+  if (Log::level() >= 1)
+  {
+    ssh_set_log_callback([](int, const char *, const char * buffer, void *) {
+      Log::message(QString::fromUtf8(buffer));
+    });
+    int verbosity = Log::level() >= 2 ? SSH_LOG_PACKET : SSH_LOG_PROTOCOL;
+    ssh_set_log_level(verbosity);
+    ssh_options_set(FSsh, SSH_OPTIONS_LOG_VERBOSITY, &verbosity);
+  }
   const QByteArray host = d.HostName.toUtf8();
   const QByteArray user = d.UserName.toUtf8();
   int port = d.PortNumber;
@@ -99,6 +112,12 @@ bool SshConnection::open(const SessionData & d, const RemoteBackend::Callbacks &
   else
   {
     FCb.Progress(tr("Connecting to host..."));
+    Log::message(QString("Looking up host \"%1\" for SSH connection").arg(d.HostName));
+    if (proxy.appliesTo(d.HostName) && proxy.Method != ProxySettings::None)
+      Log::message(QString("Connecting to %1 port %2 via proxy %3 port %4")
+                     .arg(d.HostName).arg(d.PortNumber).arg(proxy.Host).arg(proxy.Port));
+    else
+      Log::message(QString("Connecting to %1 port %2").arg(d.HostName).arg(d.PortNumber));
     QString netError;
     const int fd = Net::connect(d.HostName, d.PortNumber, d.optionInt("AddressFamily", 0), int(timeout), proxy, netError);
     if (fd < 0)
@@ -131,14 +150,26 @@ bool SshConnection::open(const SessionData & d, const RemoteBackend::Callbacks &
       error = tr("Network error: No route to host \"%1\".").arg(d.HostName);
     else
       error = e;
+    Log::exception(error + (e.isEmpty() || e == error ? QString() : "\n" + e));
     close();
     return false;
   }
+  // Jak dziennik WinSCP (PuTTY): wersje, wymiana kluczy, szyfry
+  Log::message(QString("Server version: %1").arg(QString::fromUtf8(ssh_get_serverbanner(FSsh))));
+  Log::message(QString("We claim version: %1").arg(QString::fromUtf8(ssh_get_clientbanner(FSsh))));
+  Log::message("Using SSH protocol version 2");
+  Log::message(QString("Doing %1 key exchange").arg(QString::fromUtf8(ssh_get_kex_algo(FSsh))));
+  Log::message(QString("Initialised %1 client->server encryption (MAC %2)")
+                 .arg(QString::fromUtf8(ssh_get_cipher_out(FSsh)), QString::fromUtf8(ssh_get_hmac_out(FSsh))));
+  Log::message(QString("Initialised %1 server->client encryption (MAC %2)")
+                 .arg(QString::fromUtf8(ssh_get_cipher_in(FSsh)), QString::fromUtf8(ssh_get_hmac_in(FSsh))));
   if (!verifyHostKey(d, error) || !authenticate(d, error))
   {
+    Log::exception(error);
     close();
     return false;
   }
+  Log::message("Access granted");
   return true;
 }
 
@@ -160,9 +191,14 @@ bool SshConnection::verifyHostKey(const SessionData & d, QString & error)
   ssh_clean_pubkey_hash(&hash);
   ssh_key_free(key);
 
+  Log::message("Host key fingerprint is:");
+  Log::message(QString("%1 SHA256:%2").arg(keyType, fingerprint));
   const enum ssh_known_hosts_e state = ssh_session_is_known_server(FSsh);
   if (state == SSH_KNOWN_HOSTS_OK)
+  {
+    Log::message("Host key matches cached key");
     return true;
+  }
   if (state == SSH_KNOWN_HOSTS_ERROR)
   {
     error = sshError();
@@ -243,6 +279,7 @@ bool SshConnection::authPublicKeyFile(const QString & file, QString & error)
     }
   }
   FCb.Progress(tr("Authenticating with public key \"%1\"...").arg(QFileInfo(file).fileName()));
+  Log::message(QString("Authenticating with public key \"%1\" from file \"%2\"").arg(QFileInfo(file).fileName(), file));
   rc = ssh_userauth_publickey(FSsh, nullptr, key);
   ssh_key_free(key);
   return rc == SSH_AUTH_SUCCESS;
@@ -342,6 +379,7 @@ bool SshConnection::authenticate(const SessionData & d, QString & error)
   }
   FCb.Progress(tr("Using username \"%1\".").arg(user));
 
+  Log::message(QString("Using username \"%1\".").arg(user));
   if (ssh_userauth_none(FSsh, nullptr) == SSH_AUTH_SUCCESS)
     return true;
   if (d.optionBool("SshNoUserAuth", false))   // "Pomiń całkowicie uwierzytelnianie"
@@ -354,6 +392,11 @@ bool SshConnection::authenticate(const SessionData & d, QString & error)
   int methods = ssh_userauth_list(FSsh, nullptr);
   if (!authKI)
     methods &= ~SSH_AUTH_METHOD_INTERACTIVE;
+  Log::message("Server offered these authentication methods: " +
+               QStringList{(methods & SSH_AUTH_METHOD_PUBLICKEY) ? "publickey" : "",
+                           (methods & SSH_AUTH_METHOD_PASSWORD) ? "password" : "",
+                           (methods & SSH_AUTH_METHOD_INTERACTIVE) ? "keyboard-interactive" : ""}
+                 .filter(QRegularExpression(".+")).join(","));
   if (methods & SSH_AUTH_METHOD_PUBLICKEY)
   {
     if (!d.PublicKeyFile.isEmpty())
@@ -363,6 +406,8 @@ bool SshConnection::authenticate(const SessionData & d, QString & error)
       if (!error.isEmpty())
         return false;
     }
+    if (tryAgent)
+      Log::message("Trying public key authentication using agent and default keys.");
     if (tryAgent && ssh_userauth_publickey_auto(FSsh, nullptr, nullptr) == SSH_AUTH_SUCCESS)   // agent i ~/.ssh
       return true;
   }
@@ -379,9 +424,11 @@ bool SshConnection::authenticate(const SessionData & d, QString & error)
         if (password.isNull())
           break;
         FCb.Progress(tr("Authenticating with pre-entered password."));
+        Log::message(QString("Sent password (Password: %1)").arg(Log::sensitive(password)));
         if (ssh_userauth_password(FSsh, nullptr, password.toUtf8().constData()) == SSH_AUTH_SUCCESS)
           return true;
         FCb.Progress(tr("Access denied."));
+        Log::message("Access denied");
         password.clear();
       }
       else if (authKeyboardInteractive(authKIPassword ? password : QString()))
@@ -460,6 +507,7 @@ int SshConnection::shell(const QString & command, QByteArray * out, QByteArray *
     return -1;
   // Polecenie nie może czytać ze standardowego wejścia (to nasz kanał poleceń)
   const QByteArray line = "{ " + command.toUtf8() + "\n} </dev/null\necho \"" + FMarker + "$?\"\n";
+  Log::sent(command);   // TSCPFileSystem: polecenie '>', wynik '<' (długie wyniki – tylko na poziomach Debug)
   if (ssh_channel_write(FShell, line.constData(), uint32_t(line.size())) != int(line.size()))
     return -1;
   char buf[16384];
@@ -474,6 +522,17 @@ int SshConnection::shell(const QString & command, QByteArray * out, QByteArray *
         if (out)
           *out = FShellBuffer.left(idx);
         const int status = FShellBuffer.mid(idx + FMarker.size(), eol - idx - FMarker.size()).trimmed().toInt();
+        if (Log::enabled())
+        {
+          const QStringList lines = QString::fromUtf8(FShellBuffer.left(idx)).split('\n', Qt::SkipEmptyParts);
+          const int shown = Log::level() >= 1 ? int(lines.size()) : qMin(int(lines.size()), 10);
+          for (int i = 0; i < shown; ++i)
+            Log::received(lines[i]);
+          if (shown < lines.size())
+            Log::message(QString("(%1 more lines)").arg(lines.size() - shown));
+          if (status != 0)
+            Log::message(QString("Command exit code: %1").arg(status));
+        }
         FShellBuffer.remove(0, eol + 1);
         for (int n; (n = ssh_channel_read_nonblocking(FShell, buf, sizeof buf, 1)) > 0;)
           if (err) err->append(buf, n);

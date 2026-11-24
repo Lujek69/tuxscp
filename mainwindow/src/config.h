@@ -81,6 +81,17 @@ public:
   bool CompareByTime = true;
   bool CompareBySize = false;
 
+  // [Configuration\Logging] (TConfiguration: Logging, LogFileName, …)
+  bool Logging = false;
+  QString LogFileName = QStringLiteral("%TEMP%/!S.log");
+  bool LogFileAppend = true;
+  bool LogSensitive = false;
+  qint64 LogMaxSize = 0;
+  int LogMaxCount = 0;
+  int LogProtocol = 0;              // -1 ograniczony, 0 normalny, 1 debug 1, 2 debug 2
+  bool LogActions = false;
+  QString ActionsLogFileName = QStringLiteral("%TEMP%/!S.xml");
+
   // [Configuration\Security]
   bool UseMasterPassword = false;
   QString MasterPasswordVerifier;   // AES256CreateVerifier (hex)

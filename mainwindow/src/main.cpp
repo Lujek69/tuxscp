@@ -23,6 +23,9 @@
 int main(int argc, char ** argv)
 {
   QApplication app(argc, argv);
+#ifdef LINUXSCP_VERSION
+  QCoreApplication::setApplicationVersion(QStringLiteral(LINUXSCP_VERSION));
+#endif
   app.setApplicationName(AppName);
   WinLook::apply(app);
 

@@ -178,7 +178,11 @@ void DfmForm::create(const QJsonObject & obj, QWidget * parent, AnchorHost * hos
   }
   else if (cls == "TLabel" || cls == "TStaticText" || cls == "TPathLabel")
   {
-    auto * l = new QLabel(cap);
+    // TStaticText (podpowiedzi "wzory", "informacje maski") nie ma powiązanej kontrolki – bez znaku skrótu
+    QString text = cap;
+    if (cls == "TStaticText")
+      text.replace("&&", QChar(0xE000)).remove('&').replace(QChar(0xE000), "&");
+    auto * l = new QLabel(text);
     l->setWordWrap(p["WordWrap"].toBool());
     l->setAlignment(Qt::AlignLeft | (l->wordWrap() ? Qt::AlignTop : Qt::AlignVCenter));
     if (p["ShowAccelChar"].toBool(true) == false)

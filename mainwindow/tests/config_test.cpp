@@ -3,6 +3,9 @@
 // Uruchamiać z tymczasowym XDG_CONFIG_HOME (nie rusza prawdziwej konfiguracji).
 #include "config.h"
 #include "passwords.h"
+#include "sessionlog.h"
+#include <QDir>
+#include <QTemporaryDir>
 #include "sessiondata.h"
 
 #include <QCoreApplication>
@@ -123,6 +126,47 @@ int main(int argc, char ** argv)
     SessionData h3;
     for (const SessionData & x : SiteStore::load()) if (x.Name == "z hasłem") h3 = x;
     CHECK(!h3.needsMasterPassword() && h3.loadPasswords(QString(), err) && h3.Password == "p@ss", "z powrotem zaciemnione");
+  }
+  // Dziennik sesji: wzorce nazw, rotacja, ustawienia w [Configuration\Logging]
+  {
+    SessionData d;
+    d.Name = "Praca/serwer";
+    d.HostName = "host.pl";
+    const QDateTime t(QDate(2026, 3, 4), QTime(5, 6, 7));
+    const QString name = SessionLog::expandFileName("%TEMP%/!Y-!M-!D_!T_!@_!S_!!.log", t, &d);
+    CHECK(name == QDir::tempPath() + "/2026-03-04_050607_host.pl_Praca_serwer_!.log", qPrintable("wzorce nazwy dziennika: " + name));
+    Configuration & c = config();
+    QTemporaryDir dir;
+    c.Logging = true;
+    c.LogFileName = dir.path() + "/s.log";
+    c.LogFileAppend = false;
+    c.LogMaxSize = 300;
+    c.LogMaxCount = 2;
+    c.LogActions = true;
+    c.ActionsLogFileName = dir.path() + "/s.xml";
+    {
+      SessionLog log(d);
+      for (int i = 0; i < 40; ++i)
+        log.add('.', QString("wiersz %1").arg(i));
+      SessionLog::Action a;
+      a.Name = "upload";
+      a.Parameters = {{"filename", "/a & b.txt"}, {"destination", "/x/a.txt"}};
+      a.Success = false;
+      a.Error = "Brak dostępu\n\nPermission denied.";
+      log.action(a);
+    }
+    QStringList files = QDir(dir.path()).entryList({"s.log*"}, QDir::Files, QDir::Name);
+    CHECK(files == QStringList({"s.log", "s.log.1", "s.log.2"}), qPrintable("rotacja: najwyżej 2 stare pliki: " + files.join(",")));
+    QFile xml(dir.path() + "/s.xml");
+    const QString x = xml.open(QIODevice::ReadOnly) ? QString::fromUtf8(xml.readAll()) : QString();
+    CHECK(x.contains("<upload>") && x.contains("value=\"/a &amp; b.txt\"") && x.contains("<message>Permission denied.</message>") &&
+            x.trimmed().endsWith("</session>"), "dziennik XML: akcja z błędem, znaki zastąpione, zamknięty");
+    c.LogProtocol = 1;
+    c.save();
+    c.Logging = false;
+    c.LogProtocol = 0;
+    c.load();
+    CHECK(c.Logging && c.LogProtocol == 1 && c.LogMaxSize == 300 && c.LogMaxCount == 2 && c.LogActions, "ustawienia dziennika zapisane");
   }
   std::printf("\n%s (%d błędów)\n", failures ? "NIEUDANE" : "WSZYSTKO OK", failures);
   return failures ? 1 : 0;

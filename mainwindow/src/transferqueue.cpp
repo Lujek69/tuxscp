@@ -128,6 +128,11 @@ void TransferQueue::startNext()
     next->St = QueueItem::Connecting;
     emit changed();
     FFs = new RemoteFileSystem(FDialogParent, nullptr);
+    if (FLog)
+    {
+      FFs->setLog(FLog, FLogPrefix);
+      FLog->addStartupInfo(FSession, FLogPrefix);
+    }
     connect(FFs, &RemoteFileSystem::transferProgress, this, &TransferQueue::onProgress);
     connect(FFs, &RemoteFileSystem::transferFinished, this, &TransferQueue::onFinished);
     connect(FFs, &RemoteFileSystem::opened, this, [this] {

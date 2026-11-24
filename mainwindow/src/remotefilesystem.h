@@ -6,6 +6,7 @@
 
 #include "backend.h"
 #include "copyparam.h"
+#include "sessionlog.h"
 #include "filesystem.h"
 #include "sessiondata.h"
 #include "sync.h"
@@ -87,6 +88,10 @@ private:
   QWidget * FDialogParent;
   QThread * FThread;
   RemoteWorker * FWorker;
+public:
+  // Dziennik sesji dla tego połączenia (przed open); prefix np. "[Background 1] "
+  void setLog(const std::shared_ptr<SessionLog> & log, const QString & prefix);
+private:
   SessionData FSession;
   QString FHome;
   QString FProtocolName;

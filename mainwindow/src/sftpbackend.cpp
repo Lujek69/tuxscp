@@ -4,6 +4,7 @@
 #include "backend.h"
 #include "filesystem.h"
 #include "sshconnection.h"
+#include "sessionlog.h"
 
 #include <QCoreApplication>
 #include <QFile>
@@ -47,6 +48,8 @@ public:
       close();
       return false;
     }
+    Log::message("Using SFTP protocol.");
+    Log::message(QString("SFTP version %1 negotiated.").arg(sftp_server_version(FSftp)));
     cb.Progress(tr("Reading remote directory..."));
     return true;
   }
