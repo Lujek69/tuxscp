@@ -238,8 +238,14 @@ Skrypt można uruchamiać wielokrotnie – `~/dane` jest odtwarzany od zera.
   OpenSSH z kontem z `chage -d 0`).
   „Zmień hasło” jest wyłączone jak w WinSCP dla OpenSSH i ProFTPD (żądanie zmiany hasła SSH nie jest obsługiwane
   przez libssh).
-- Do zrobienia: drzewo katalogów,
-  wiersz poleceń, `keepuptodate` w skryptach, grupy użytkowników i pełny czas `ls`
+- Drzewo katalogów nad listą każdego panelu (Lokalny/Zdalny > Drzewo, Ctrl+Alt+T w panelu): gałęzie czytane przy
+  rozwinięciu, kliknięcie przechodzi do katalogu, wysokość i widoczność w `DriveView`/`DriveViewHeight` jak w WinSCP.
+- Wiersz poleceń pod panelami (Widok > Wiersz poleceń, Ctrl+Shift+M): na panelu zdalnym polecenie w konsoli,
+  na lokalnym w powłoce w katalogu panelu („Polecenie $” / „Polecenie >”), osobna historia poleceń zdalnych
+  i lokalnych (`Configuration\History`), Ctrl+Enter wstawia nazwy zaznaczonych plików.
+- Interfejs Explorer (Preferencje > Interfejs, od następnego uruchomienia): menu i paski z `ScpExplorer.dfm`,
+  pasek adresu, jeden panel zdalny z drzewem po lewej.
+- Do zrobienia: `keepuptodate` w skryptach, grupy użytkowników i pełny czas `ls`
   na stronie SCP, pasek przycisków poleceń własnych, rozszerzenia WinSCP (polecenia z opcjami), suma
   kontrolna przy porównaniu, strona Miejsce zapisu (katalog tymczasowy), pozostałe okna z `.dfm`,
   docelowo przeniesiony rdzeń WinSCP.

@@ -3,6 +3,8 @@
 // dok z paskami narzędzi, TPathLabel, lista plików, pasek stanu panelu.
 #pragma once
 
+#include "config.h"
+
 #include "dirmodel.h"
 
 #include <QMainWindow>
@@ -52,6 +54,9 @@ private:
   int FMouseX = -1;
 };
 
+class DirTree;
+class QSplitter;
+
 class FilePanel : public QMainWindow
 {
   Q_OBJECT
@@ -98,6 +103,14 @@ public:
   void resetColumnLayout();
   void autoSizeColumns();
   void setStatusBarVisible(bool visible);
+  // Drzewo katalogów (Local/RemoteTreeAction, GoToTreeAction); explorer – drzewo po lewej (ScpExplorer)
+  void setTreeVisible(bool visible);
+  bool isTreeVisible() const;
+  void focusTree();
+  void setExplorerLayout(bool explorer);
+  DirTree * tree() const { return FTree; }
+  // Pole ścieżki (Local/RemotePathComboBox; w Explorerze UnixPathComboBox na pasku adresu)
+  QWidget * makeCombo(const QJsonObject & item, QWidget * parent);
   QMenu * createPopupMenu() override;   // menu pasków panelu (CommanderLocalPanel/RemotePanel)
   QString filterMask() const;
 
@@ -129,7 +142,6 @@ protected:
   void resizeEvent(QResizeEvent * e) override;
 
 private:
-  QWidget * makeCombo(const QJsonObject & item, QWidget * parent);
   void connectActions();
   void openCurrent();
   void onListed(const QString & path, const QVector<DirEntry> & entries);
@@ -175,4 +187,11 @@ private:
   QLabel * FStatusHidden;
   QLabel * FStatusFilter;
   QStringList FBack, FForward;
+  DirTree * FTree = nullptr;
+  QSplitter * FTreeSplitter = nullptr;
+  bool FTreeVisible = false;
+  bool FExplorer = false;
+  Configuration::PanelTree & treeConfig() const;
+  void applyTreeLayout();
+  void saveTreeSize();
 };

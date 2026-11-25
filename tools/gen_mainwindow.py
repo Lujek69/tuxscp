@@ -154,9 +154,18 @@ DEFAULT_LAYOUT = (
     "Toolbar2=0:BottomDock:1+0,CommandLine=0:BottomDock:0+0")
 
 
-def layout():
+# ScpExplorer.ToolbarsLayout z WinConfiguration.cpp (interfejs Explorer)
+EXPLORER_LAYOUT = (
+    "Queue=1::0+-1,Menu=1:TopDock:0+0,Buttons=1:TopDock:2+0,Selection=0:TopDock:3+0,Session=0:TopDock:6+0,"
+    "Preferences=1:TopDock:4+0,Sort=0:TopDock:5+0,Address=1:TopDock:1+0,Updates=1:TopDock:4+393,"
+    "Transfer=1:TopDock:4+171,CustomCommands=0:TopDock:7+0")
+
+
+def layout(text=DEFAULT_LAYOUT):
     out = {}
-    for entry in DEFAULT_LAYOUT.split(","):
+    for entry in text.split(","):
+        if not entry:
+            continue
         name, _, rest = entry.partition("=")
         vis, dock, pos = rest.split(":")
         row, _, x = pos.partition("+")
@@ -174,15 +183,12 @@ def layout_key(toolbar_name):
     return n
 
 
-def main(forms, out_path):
-    actions = load_actions(forms)
-    commander = parse_file(os.path.join(forms, "ScpCommander.dfm"))
-    base = parse_file(os.path.join(forms, "CustomScpExplorer.dfm"))
-    lay = layout()
-
+def build(roots, lay):
+    """Menu i paski z formularzy (kolejne nadpisują wcześniejsze o tej samej nazwie)."""
     docks = {}
     menubar = None
-    for root in (base, commander):
+    seen = {}
+    for root in roots:
         for o, parent in walk(root):
             if o["class"] != "TTBXToolbar" or not parent or parent["class"] != "TTBXDock":
                 continue
@@ -196,9 +202,23 @@ def main(forms, out_path):
             tb.update(lay.get(key, {"visible": True, "dock": parent["name"], "row": 0, "pos": 0}))
             if not tb["dock"]:
                 tb["dock"] = parent["name"]
+            if o["name"] in seen:   # pasek odziedziczony i zmieniony w formularzu potomnym
+                old = seen[o["name"]]
+                docks[old["dock"]].remove(old)
+            seen[o["name"]] = tb
             docks.setdefault(tb["dock"], []).append(tb)
     for tbs in docks.values():
         tbs.sort(key=lambda t: (t["row"], t["pos"]))
+    return menubar, docks
+
+
+def main(forms, out_path):
+    actions = load_actions(forms)
+    commander = parse_file(os.path.join(forms, "ScpCommander.dfm"))
+    explorer = parse_file(os.path.join(forms, "ScpExplorer.dfm"))
+    base = parse_file(os.path.join(forms, "CustomScpExplorer.dfm"))
+    menubar, docks = build((base, commander), layout())
+    explorer_menubar, explorer_docks = build((base, explorer), layout(EXPLORER_LAYOUT))
 
     used = set()
 
@@ -207,17 +227,20 @@ def main(forms, out_path):
             if it.get("action"):
                 used.add(it["action"])
             collect(it.get("items", []))
-    collect(menubar)
-    for tbs in docks.values():
-        for tb in tbs:
-            collect(tb["items"])
+    for mb, dk in ((menubar, docks), (explorer_menubar, explorer_docks)):
+        collect(mb)
+        for tbs in dk.values():
+            for tb in tbs:
+                collect(tb["items"])
 
     data = {
-        "_source": "Wygenerowane z upstream/source/forms/{ScpCommander,CustomScpExplorer,NonVisual}.dfm "
+        "_source": "Wygenerowane z upstream/source/forms/{ScpCommander,ScpExplorer,CustomScpExplorer,NonVisual}.dfm "
                    "przez tools/gen_mainwindow.py – nie edytować ręcznie.",
         "actions": dict(sorted(actions.items())),   # także akcje do menu budowanych w kodzie
         "menubar": menubar,
         "docks": docks,
+        # Interfejs Explorer (ScpExplorer.dfm): jeden panel zdalny z drzewem, pasek adresu
+        "explorer": {"menubar": explorer_menubar, "docks": explorer_docks},
     }
     with open(out_path, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=1, ensure_ascii=False)

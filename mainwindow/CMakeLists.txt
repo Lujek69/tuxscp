@@ -27,7 +27,7 @@ add_custom_command(
           ${FORMS_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/res/mainwindow.json
   DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/../tools/gen_mainwindow.py
           ${CMAKE_CURRENT_SOURCE_DIR}/../tools/dfm.py
-          ${FORMS_DIR}/ScpCommander.dfm ${FORMS_DIR}/CustomScpExplorer.dfm ${FORMS_DIR}/NonVisual.dfm
+          ${FORMS_DIR}/ScpCommander.dfm ${FORMS_DIR}/ScpExplorer.dfm ${FORMS_DIR}/CustomScpExplorer.dfm ${FORMS_DIR}/NonVisual.dfm
   COMMENT "Generowanie mainwindow.json z plików .dfm")
 
 # Tłumaczenia z upstream/translations (słownik angielski -> polski)
@@ -65,6 +65,7 @@ qt_add_executable(linuxscp
   src/remotefilesystem.cpp src/remotefilesystem.h src/backend.h
   src/authenticate.cpp src/authenticate.h
   src/publickey.cpp src/publickey.h
+  src/dirtree.cpp src/dirtree.h
   src/sshconnection.cpp src/sshconnection.h
   src/ppkkey.cpp src/ppkkey.h src/netconnect.cpp src/netconnect.h
   src/sftpbackend.cpp src/scpbackend.cpp src/ftpbackend.cpp

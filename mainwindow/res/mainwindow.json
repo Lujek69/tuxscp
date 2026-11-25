@@ -1,5 +1,5 @@
 {
- "_source": "Wygenerowane z upstream/source/forms/{ScpCommander,CustomScpExplorer,NonVisual}.dfm przez tools/gen_mainwindow.py – nie edytować ręcznie.",
+ "_source": "Wygenerowane z upstream/source/forms/{ScpCommander,ScpExplorer,CustomScpExplorer,NonVisual}.dfm przez tools/gen_mainwindow.py – nie edytować ręcznie.",
  "actions": {
   "AboutAction": {
    "caption": "&About...",
@@ -4491,5 +4491,1697 @@
     "pos": 0
    }
   ]
+ },
+ "explorer": {
+  "menubar": [
+   {
+    "name": "TBXSubmenuItem5",
+    "type": "submenu",
+    "caption": "&Files",
+    "hint": "File operations",
+    "items": [
+     {
+      "name": "TBXSubmenuItem26",
+      "type": "submenu",
+      "caption": "&New",
+      "hint": "Create object",
+      "items": [
+       {
+        "name": "TBXItem135",
+        "type": "item",
+        "action": "NewFileAction"
+       },
+       {
+        "name": "TBXItem136",
+        "type": "item",
+        "action": "NewDirAction"
+       },
+       {
+        "name": "TBXItem209",
+        "type": "item",
+        "action": "NewLinkAction"
+       }
+      ]
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "name": "TBXItem25",
+      "type": "item",
+      "action": "CurrentOpenAction"
+     },
+     {
+      "name": "TBXItem26",
+      "type": "submenu",
+      "action": "RemoteEditAction2",
+      "split": true
+     },
+     {
+      "name": "TBXItem4",
+      "type": "item",
+      "action": "CurrentAddEditLinkAction"
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "name": "TBXItem34",
+      "type": "item",
+      "action": "RemoteDeleteAction2"
+     },
+     {
+      "name": "TBXItem35",
+      "type": "item",
+      "action": "RemoteRenameAction2"
+     },
+     {
+      "name": "TBXItem41",
+      "type": "item",
+      "action": "RemotePropertiesAction2"
+     },
+     {
+      "name": "TBXItem61",
+      "type": "item",
+      "action": "CalculateDirectorySizesAction"
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "name": "TBXItem30",
+      "type": "submenu",
+      "action": "RemoteCopyAction",
+      "split": true,
+      "items": [
+       {
+        "name": "TBXItem156",
+        "type": "item",
+        "action": "RemoteCopyNonQueueAction"
+       },
+       {
+        "name": "TBXItem158",
+        "type": "item",
+        "action": "RemoteCopyQueueAction"
+       },
+       {
+        "type": "separator"
+       },
+       {
+        "name": "TBXItem32",
+        "type": "item",
+        "action": "RemoteMoveAction"
+       }
+      ]
+     },
+     {
+      "name": "TBXItem31",
+      "type": "item",
+      "action": "RemoteCopyToAction"
+     },
+     {
+      "name": "TBXItem33",
+      "type": "item",
+      "action": "RemoteMoveToAction"
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "name": "TBXItem62",
+      "type": "item",
+      "action": "CurrentCopyToClipboardAction2"
+     },
+     {
+      "name": "TBXItem36",
+      "type": "item",
+      "action": "PasteAction3"
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "name": "CustomCommandsMenu",
+      "type": "submenu",
+      "action": "CustomCommandsFileAction"
+     },
+     {
+      "name": "TBXSubmenuItem6",
+      "type": "submenu",
+      "caption": "&File Names",
+      "hint": "Operations with name(s) of selected file(s)",
+      "items": [
+       {
+        "name": "TBXItem38",
+        "type": "item",
+        "action": "FileListToClipboardAction"
+       },
+       {
+        "name": "TBXItem39",
+        "type": "item",
+        "action": "FullFileListToClipboardAction"
+       },
+       {
+        "name": "TBXItem40",
+        "type": "item",
+        "action": "FileGenerateUrlAction2"
+       }
+      ]
+     },
+     {
+      "name": "TBXSubmenuItem25",
+      "type": "submenu",
+      "caption": "&Locking",
+      "hint": "Manage file locks",
+      "items": [
+       {
+        "name": "TBXItem214",
+        "type": "item",
+        "action": "LockAction"
+       },
+       {
+        "name": "TBXItem216",
+        "type": "item",
+        "action": "UnlockAction"
+       }
+      ]
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "name": "TBXItem1",
+      "type": "item",
+      "action": "CloseTabAction"
+     },
+     {
+      "name": "TBXItem2",
+      "type": "item",
+      "action": "CloseApplicationAction2"
+     }
+    ]
+   },
+   {
+    "name": "TBXSubmenuItem7",
+    "type": "submenu",
+    "caption": "&Commands",
+    "hint": "Other commands",
+    "items": [
+     {
+      "name": "TBXItem43",
+      "type": "item",
+      "action": "SynchronizeAction"
+     },
+     {
+      "name": "TBXItem44",
+      "type": "item",
+      "action": "FullSynchronizeAction2"
+     },
+     {
+      "name": "TBXItem3",
+      "type": "item",
+      "action": "RemoteFindFilesAction2"
+     },
+     {
+      "name": "QueueSubmenuItem",
+      "type": "submenu",
+      "caption": "Q&ueue",
+      "hint": "Queue list commands",
+      "items": [
+       {
+        "name": "QueueEnableItem2",
+        "type": "item",
+        "action": "QueueEnableAction"
+       },
+       {
+        "name": "TBXItem46",
+        "type": "item",
+        "action": "QueueGoToAction"
+       },
+       {
+        "type": "separator"
+       },
+       {
+        "name": "TBXItem47",
+        "type": "item",
+        "action": "QueueItemQueryAction"
+       },
+       {
+        "name": "TBXItem48",
+        "type": "item",
+        "action": "QueueItemErrorAction"
+       },
+       {
+        "name": "TBXItem49",
+        "type": "item",
+        "action": "QueueItemPromptAction"
+       },
+       {
+        "type": "separator"
+       },
+       {
+        "name": "TBXItem50",
+        "type": "item",
+        "action": "QueueItemExecuteAction"
+       },
+       {
+        "name": "TBXItem196",
+        "type": "item",
+        "action": "QueueItemPauseAction"
+       },
+       {
+        "name": "TBXItem197",
+        "type": "item",
+        "action": "QueueItemResumeAction"
+       },
+       {
+        "name": "TBXItem51",
+        "type": "item",
+        "action": "QueueItemDeleteAction"
+       },
+       {
+        "name": "QueueSpeedComboBoxItem",
+        "type": "combo",
+        "action": "QueueItemSpeedAction"
+       },
+       {
+        "type": "separator"
+       },
+       {
+        "name": "TBXItem52",
+        "type": "item",
+        "action": "QueueItemUpAction"
+       },
+       {
+        "name": "TBXItem53",
+        "type": "item",
+        "action": "QueueItemDownAction"
+       },
+       {
+        "type": "separator"
+       },
+       {
+        "name": "TBXSubmenuItem13",
+        "type": "submenu",
+        "caption": "&All",
+        "hint": "Mass queue management commands",
+        "items": [
+         {
+          "name": "TBXItem198",
+          "type": "item",
+          "action": "QueuePauseAllAction"
+         },
+         {
+          "name": "TBXItem199",
+          "type": "item",
+          "action": "QueueResumeAllAction"
+         },
+         {
+          "name": "TBXItem154",
+          "type": "item",
+          "action": "QueueDeleteAllAction"
+         },
+         {
+          "type": "separator"
+         },
+         {
+          "name": "TBXItem143",
+          "type": "item",
+          "action": "QueueDeleteAllDoneAction"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "name": "TBXSubmenuItem28",
+      "type": "submenu",
+      "action": "CustomCommandsNonFileAction"
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "name": "TBXItem5",
+      "type": "item",
+      "action": "RemoteAddBookmarkAction2"
+     },
+     {
+      "name": "TBXItem6",
+      "type": "item",
+      "action": "RemotePathToClipboardAction2"
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "name": "TBXItem54",
+      "type": "item",
+      "action": "ConsoleAction"
+     },
+     {
+      "name": "TBXItem55",
+      "type": "item",
+      "action": "PuttyAction"
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "name": "TBXItem57",
+      "type": "item",
+      "action": "ClearCachesAction"
+     }
+    ]
+   },
+   {
+    "name": "TBXSubmenuItem18",
+    "type": "submenu",
+    "caption": "&Mark",
+    "hint": "Mark commands",
+    "items": [
+     {
+      "name": "TBXItem107",
+      "type": "item",
+      "action": "SelectOneAction"
+     },
+     {
+      "name": "TBXItem108",
+      "type": "item",
+      "action": "SelectAction"
+     },
+     {
+      "name": "TBXItem109",
+      "type": "item",
+      "action": "UnselectAction"
+     },
+     {
+      "name": "TBXItem110",
+      "type": "item",
+      "action": "SelectAllAction"
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "name": "TBXItem111",
+      "type": "item",
+      "action": "InvertSelectionAction"
+     },
+     {
+      "name": "TBXItem112",
+      "type": "item",
+      "action": "ClearSelectionAction"
+     },
+     {
+      "name": "TBXItem27",
+      "type": "item",
+      "action": "RestoreSelectionAction"
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "name": "TBXItem212",
+      "type": "item",
+      "action": "SelectSameExtAction"
+     },
+     {
+      "name": "TBXItem213",
+      "type": "item",
+      "action": "UnselectSameExtAction"
+     }
+    ]
+   },
+   {
+    "name": "TBXSubmenuItem29",
+    "type": "submenu",
+    "caption": "&Tabs",
+    "hint": "Tab commands",
+    "items": [
+     {
+      "name": "TBXItem113",
+      "type": "item",
+      "action": "NewTabAction"
+     },
+     {
+      "name": "TBXItem166",
+      "type": "item",
+      "action": "CloseTabAction"
+     },
+     {
+      "name": "TBXItem218",
+      "type": "item",
+      "action": "DuplicateTabAction"
+     },
+     {
+      "name": "TBXItem167",
+      "type": "item",
+      "action": "RenameTabAction"
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "name": "ColorMenuItem",
+      "type": "color",
+      "action": "ColorMenuAction2"
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "name": "TBXItem162",
+      "type": "item",
+      "action": "DisconnectSessionAction"
+     },
+     {
+      "name": "TBXItem163",
+      "type": "item",
+      "action": "ReconnectSessionAction"
+     },
+     {
+      "name": "TBXItem114",
+      "type": "item",
+      "action": "SaveCurrentSessionAction2"
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "name": "TBXItem56",
+      "type": "item",
+      "action": "FileSystemInfoAction"
+     },
+     {
+      "name": "TBXItem144",
+      "type": "item",
+      "action": "SessionGenerateUrlAction2"
+     },
+     {
+      "name": "TBXItem160",
+      "type": "item",
+      "action": "ChangePasswordAction"
+     },
+     {
+      "name": "TBXItem14",
+      "type": "item",
+      "action": "PrivateKeyUploadAction"
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "name": "TBXSubmenuItem9",
+      "type": "submenu",
+      "action": "OpenedTabsAction"
+     },
+     {
+      "name": "TBXSubmenuItem10",
+      "type": "submenu",
+      "action": "WorkspacesAction"
+     },
+     {
+      "name": "TBXItem168",
+      "type": "item",
+      "action": "SaveWorkspaceAction"
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "name": "TBXSubmenuItem20",
+      "type": "submenu",
+      "action": "SavedSessionsAction2"
+     }
+    ]
+   },
+   {
+    "name": "TBXSubmenuItem1",
+    "type": "submenu",
+    "caption": "&View",
+    "hint": "Change program layout",
+    "items": [
+     {
+      "name": "TBXSubmenuItem2",
+      "type": "submenu",
+      "caption": "&Toolbars",
+      "hint": "Show/hide toolbars",
+      "items": [
+       {
+        "name": "TBXItem7",
+        "type": "item",
+        "action": "ExplorerAddressBandAction"
+       },
+       {
+        "name": "TBXItem8",
+        "type": "item",
+        "action": "ExplorerToolbarBandAction"
+       },
+       {
+        "name": "TBXItem9",
+        "type": "item",
+        "action": "ExplorerSelectionBandAction"
+       },
+       {
+        "name": "TBXItem10",
+        "type": "item",
+        "action": "ExplorerSessionBandAction2"
+       },
+       {
+        "name": "TBXItem11",
+        "type": "item",
+        "action": "ExplorerPreferencesBandAction"
+       },
+       {
+        "name": "TBXItem12",
+        "type": "item",
+        "action": "ExplorerSortBandAction"
+       },
+       {
+        "name": "TBXItem82",
+        "type": "item",
+        "action": "ExplorerUpdatesBandAction"
+       },
+       {
+        "name": "TBXItem83",
+        "type": "item",
+        "action": "ExplorerTransferBandAction"
+       },
+       {
+        "name": "TBXItem28",
+        "type": "item",
+        "action": "ExplorerCustomCommandsBandAction"
+       },
+       {
+        "type": "separator"
+       },
+       {
+        "name": "TBXItem92",
+        "type": "item",
+        "action": "LockToolbarsAction"
+       },
+       {
+        "name": "TBXItem140",
+        "type": "item",
+        "action": "SelectiveToolbarTextAction"
+       },
+       {
+        "name": "TBXItem169",
+        "type": "submenu",
+        "action": "ToolbarIconSizeAction",
+        "items": [
+         {
+          "name": "TBXItem273",
+          "type": "item",
+          "action": "ToolbarIconSizeNormalAction",
+          "radio": true
+         },
+         {
+          "name": "TBXItem274",
+          "type": "item",
+          "action": "ToolbarIconSizeLargeAction",
+          "radio": true
+         },
+         {
+          "name": "TBXItem275",
+          "type": "item",
+          "action": "ToolbarIconSizeVeryLargeAction",
+          "radio": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "name": "SessionsTabs3",
+      "type": "item",
+      "action": "SessionsTabsAction2"
+     },
+     {
+      "name": "TBXItem13",
+      "type": "item",
+      "action": "StatusBarAction"
+     },
+     {
+      "name": "TBXSubmenuItem14",
+      "type": "submenu",
+      "caption": "&Queue",
+      "hint": "Configure queue list",
+      "items": [
+       {
+        "name": "TBXItem77",
+        "type": "item",
+        "action": "QueueShowAction",
+        "radio": true
+       },
+       {
+        "name": "TBXItem78",
+        "type": "item",
+        "action": "QueueHideWhenEmptyAction",
+        "radio": true
+       },
+       {
+        "name": "TBXItem79",
+        "type": "item",
+        "action": "QueueHideAction",
+        "radio": true
+       },
+       {
+        "type": "separator"
+       },
+       {
+        "name": "TBXItem80",
+        "type": "item",
+        "action": "QueueToolbarAction"
+       },
+       {
+        "name": "TBXItem164",
+        "type": "item",
+        "action": "QueueFileListAction"
+       },
+       {
+        "type": "separator"
+       },
+       {
+        "name": "TBXItem115",
+        "type": "item",
+        "action": "QueueResetLayoutColumnsAction"
+       },
+       {
+        "type": "separator"
+       },
+       {
+        "name": "TBXSubmenuItem8",
+        "type": "submenu",
+        "action": "QueueCycleOnceEmptyAction",
+        "split": true,
+        "items": [
+         {
+          "name": "TBXItem222",
+          "type": "item",
+          "action": "QueueIdleOnceEmptyAction",
+          "radio": true
+         },
+         {
+          "name": "TBXItem223",
+          "type": "item",
+          "action": "QueueDisconnectOnceEmptyAction2",
+          "radio": true
+         },
+         {
+          "name": "TBXItem148",
+          "type": "item",
+          "action": "QueueSuspendOnceEmptyAction2"
+         },
+         {
+          "name": "TBXItem224",
+          "type": "item",
+          "action": "QueueShutDownOnceEmptyAction2",
+          "radio": true
+         }
+        ]
+       },
+       {
+        "name": "TBXItem81",
+        "type": "item",
+        "action": "QueuePreferencesAction"
+       }
+      ]
+     },
+     {
+      "name": "TBXItem15",
+      "type": "item",
+      "action": "RemoteTreeAction"
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "name": "TBXItem16",
+      "type": "item",
+      "action": "RemoteIconAction"
+     },
+     {
+      "name": "TBXItem17",
+      "type": "item",
+      "action": "RemoteSmallIconAction"
+     },
+     {
+      "name": "TBXItem18",
+      "type": "item",
+      "action": "RemoteListAction"
+     },
+     {
+      "name": "TBXItem19",
+      "type": "item",
+      "action": "RemoteReportAction"
+     },
+     {
+      "name": "TBXItem170",
+      "type": "item",
+      "action": "RemoteThumbnailAction"
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "name": "TBXSubmenuItem15",
+      "type": "submenu",
+      "caption": "&Go To",
+      "hint": "Go to directory",
+      "items": [
+       {
+        "name": "TBXItem84",
+        "type": "item",
+        "action": "RemoteOpenDirAction"
+       },
+       {
+        "type": "separator"
+       },
+       {
+        "name": "TBXItem85",
+        "type": "item",
+        "action": "RemoteParentDirAction"
+       },
+       {
+        "name": "TBXItem86",
+        "type": "item",
+        "action": "RemoteRootDirAction"
+       },
+       {
+        "name": "TBXItem87",
+        "type": "item",
+        "action": "RemoteHomeDirAction"
+       },
+       {
+        "type": "separator"
+       },
+       {
+        "name": "TBXItem88",
+        "type": "item",
+        "action": "RemoteBackAction"
+       },
+       {
+        "name": "TBXItem89",
+        "type": "item",
+        "action": "RemoteForwardAction"
+       }
+      ]
+     },
+     {
+      "name": "TBXItem20",
+      "type": "item",
+      "action": "RemoteRefreshAction"
+     },
+     {
+      "name": "TBXSubmenuItem16",
+      "type": "submenu",
+      "caption": "&Sort",
+      "hint": "Change file order in panel",
+      "items": [
+       {
+        "name": "TBXItem93",
+        "type": "item",
+        "action": "RemoteSortAscendingAction2"
+       },
+       {
+        "type": "separator"
+       },
+       {
+        "name": "TBXItem94",
+        "type": "item",
+        "action": "RemoteSortByNameAction2"
+       },
+       {
+        "name": "TBXItem95",
+        "type": "item",
+        "action": "RemoteSortByExtAction2"
+       },
+       {
+        "name": "TBXItem97",
+        "type": "item",
+        "action": "RemoteSortBySizeAction2"
+       },
+       {
+        "name": "TBXItem132",
+        "type": "item",
+        "action": "RemoteSortByTypeAction2",
+        "radio": true
+       },
+       {
+        "name": "TBXItem96",
+        "type": "item",
+        "action": "RemoteSortByChangedAction3"
+       },
+       {
+        "name": "TBXItem98",
+        "type": "item",
+        "action": "RemoteSortByRightsAction2"
+       },
+       {
+        "name": "TBXItem99",
+        "type": "item",
+        "action": "RemoteSortByOwnerAction2"
+       },
+       {
+        "name": "TBXItem100",
+        "type": "item",
+        "action": "RemoteSortByGroupAction2"
+       }
+      ]
+     },
+     {
+      "name": "ColumndsSubmenuItem",
+      "type": "submenu",
+      "caption": "&Columns",
+      "items": [
+       {
+        "name": "TBXItem101",
+        "type": "item",
+        "action": "ShowHideRemoteNameColumnAction2"
+       },
+       {
+        "name": "TBXItem102",
+        "type": "item",
+        "action": "ShowHideRemoteSizeColumnAction2"
+       },
+       {
+        "name": "TBXItem131",
+        "type": "item",
+        "action": "ShowHideRemoteTypeColumnAction2"
+       },
+       {
+        "name": "TBXItem103",
+        "type": "item",
+        "action": "ShowHideRemoteChangedColumnAction3"
+       },
+       {
+        "name": "TBXItem104",
+        "type": "item",
+        "action": "ShowHideRemoteRightsColumnAction2"
+       },
+       {
+        "name": "TBXItem105",
+        "type": "item",
+        "action": "ShowHideRemoteOwnerColumnAction2"
+       },
+       {
+        "name": "TBXItem106",
+        "type": "item",
+        "action": "ShowHideRemoteGroupColumnAction2"
+       },
+       {
+        "name": "TBXItem76",
+        "type": "item",
+        "action": "ShowHideRemoteLinkTargetColumnAction2"
+       },
+       {
+        "type": "separator"
+       },
+       {
+        "name": "TBXItem264",
+        "type": "item",
+        "action": "AutoSizeRemoteColumnsAction"
+       },
+       {
+        "name": "TBXItem266",
+        "type": "item",
+        "action": "ResetLayoutRemoteColumnsAction"
+       }
+      ]
+     },
+     {
+      "name": "TBXItem138",
+      "type": "item",
+      "action": "RemoteFilterAction"
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "name": "TBXItem21",
+      "type": "item",
+      "action": "PreferencesAction"
+     }
+    ]
+   },
+   {
+    "name": "TBXSubmenuItem22",
+    "type": "submenu",
+    "caption": "&Help",
+    "hint": "Help",
+    "items": [
+     {
+      "name": "TBXItem116",
+      "type": "item",
+      "action": "TableOfContentsAction"
+     },
+     {
+      "name": "TBXItem159",
+      "type": "item",
+      "action": "TipsAction"
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "name": "TBXItem117",
+      "type": "item",
+      "action": "HomepageAction"
+     },
+     {
+      "name": "TBXItem118",
+      "type": "item",
+      "action": "ForumPageAction"
+     },
+     {
+      "name": "TBXItem119",
+      "type": "item",
+      "action": "HistoryPageAction"
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "name": "TBXItem120",
+      "type": "item",
+      "action": "CheckForUpdatesAction"
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "name": "TBXItem121",
+      "type": "item",
+      "action": "DonatePageAction"
+     },
+     {
+      "type": "separator"
+     },
+     {
+      "name": "TBXItem122",
+      "type": "item",
+      "action": "AboutAction"
+     }
+    ]
+   }
+  ],
+  "docks": {
+   "QueueDock": [
+    {
+     "name": "QueueToolbar",
+     "caption": "QueueToolbar",
+     "items": [
+      {
+       "name": "QueueEnableItem",
+       "type": "item",
+       "action": "QueueEnableAction"
+      },
+      {
+       "type": "separator"
+      },
+      {
+       "name": "TBXItem201",
+       "type": "item",
+       "action": "QueueItemQueryAction"
+      },
+      {
+       "name": "TBXItem202",
+       "type": "item",
+       "action": "QueueItemErrorAction"
+      },
+      {
+       "name": "TBXItem203",
+       "type": "item",
+       "action": "QueueItemPromptAction"
+      },
+      {
+       "name": "TBXItem204",
+       "type": "item",
+       "action": "QueueItemExecuteAction"
+      },
+      {
+       "name": "TBXItem195",
+       "type": "item",
+       "action": "QueueItemPauseAction"
+      },
+      {
+       "name": "TBXItem194",
+       "type": "item",
+       "action": "QueueItemResumeAction"
+      },
+      {
+       "name": "TBXItem205",
+       "type": "item",
+       "action": "QueueItemDeleteAction"
+      },
+      {
+       "type": "separator"
+      },
+      {
+       "name": "TBXItem206",
+       "type": "item",
+       "action": "QueueItemUpAction"
+      },
+      {
+       "name": "TBXItem207",
+       "type": "item",
+       "action": "QueueItemDownAction"
+      },
+      {
+       "type": "separator"
+      },
+      {
+       "name": "QueueDeleteAllDoneQueueToolbarItem",
+       "type": "item",
+       "action": "QueueDeleteAllDoneAction"
+      },
+      {
+       "type": "separator"
+      },
+      {
+       "name": "TBXSubmenuItem27",
+       "type": "submenu",
+       "action": "QueueCycleOnceEmptyAction",
+       "split": true,
+       "items": [
+        {
+         "name": "TBXItem211",
+         "type": "item",
+         "action": "QueueIdleOnceEmptyAction",
+         "radio": true
+        },
+        {
+         "name": "TBXItem225",
+         "type": "item",
+         "action": "QueueDisconnectOnceEmptyAction2",
+         "radio": true
+        },
+        {
+         "name": "TBXItem173",
+         "type": "item",
+         "action": "QueueSuspendOnceEmptyAction2",
+         "radio": true
+        },
+        {
+         "name": "TBXItem226",
+         "type": "item",
+         "action": "QueueShutDownOnceEmptyAction2",
+         "radio": true
+        }
+       ]
+      },
+      {
+       "name": "TBXItem208",
+       "type": "item",
+       "action": "QueuePreferencesAction"
+      }
+     ],
+     "stretch": false,
+     "visible": true,
+     "dock": "QueueDock",
+     "row": 0,
+     "pos": -1
+    }
+   ],
+   "TopDock": [
+    {
+     "name": "AddressToolbar",
+     "caption": "Address",
+     "items": [
+      {
+       "name": "TBXLabelItem1",
+       "type": "label",
+       "caption": "Address"
+      },
+      {
+       "name": "UnixPathComboBox",
+       "type": "combo",
+       "width": 200
+      },
+      {
+       "name": "RemoteOpenDirButton",
+       "type": "submenu",
+       "action": "RemoteOpenDirAction",
+       "split": true
+      },
+      {
+       "name": "TBXItem229",
+       "type": "submenu",
+       "action": "RemoteFilterAction",
+       "split": true,
+       "items": [
+        {
+         "name": "TBXItem127",
+         "type": "item",
+         "action": "RemoteFilterAction"
+        },
+        {
+         "type": "separator"
+        },
+        {
+         "name": "TBXItem161",
+         "type": "item",
+         "action": "FileColorsPreferencesAction"
+        }
+       ]
+      }
+     ],
+     "stretch": true,
+     "visible": true,
+     "dock": "TopDock",
+     "row": 1,
+     "pos": 0
+    },
+    {
+     "name": "ButtonsToolbar",
+     "caption": "Commands",
+     "items": [
+      {
+       "name": "BackButton",
+       "type": "submenu",
+       "action": "RemoteBackAction",
+       "split": true
+      },
+      {
+       "name": "ForwardButton",
+       "type": "submenu",
+       "action": "RemoteForwardAction",
+       "split": true
+      },
+      {
+       "type": "separator"
+      },
+      {
+       "name": "TBXItem23",
+       "type": "item",
+       "action": "RemoteParentDirAction"
+      },
+      {
+       "name": "TBXItem24",
+       "type": "item",
+       "action": "RemoteRootDirAction"
+      },
+      {
+       "name": "TBXItem29",
+       "type": "item",
+       "action": "RemoteHomeDirAction"
+      },
+      {
+       "name": "TBXItem37",
+       "type": "item",
+       "action": "RemoteRefreshAction"
+      },
+      {
+       "type": "separator"
+      },
+      {
+       "name": "TBXItem139",
+       "type": "item",
+       "action": "RemoteFindFilesAction2",
+       "showText": true
+      },
+      {
+       "type": "separator"
+      },
+      {
+       "name": "TBXItem141",
+       "type": "submenu",
+       "action": "RemoteCopyAction",
+       "showText": true,
+       "split": true,
+       "items": [
+        {
+         "name": "TBXItem155",
+         "type": "item",
+         "action": "RemoteCopyNonQueueAction"
+        },
+        {
+         "name": "TBXItem157",
+         "type": "item",
+         "action": "RemoteCopyQueueAction"
+        },
+        {
+         "type": "separator"
+        },
+        {
+         "name": "TBXItem142",
+         "type": "item",
+         "action": "RemoteMoveAction"
+        }
+       ]
+      },
+      {
+       "type": "separator"
+      },
+      {
+       "name": "TBXItem42",
+       "type": "submenu",
+       "action": "RemoteEditAction2",
+       "showText": true,
+       "split": true
+      },
+      {
+       "name": "TBXItem45",
+       "type": "item",
+       "action": "CurrentOpenAction"
+      },
+      {
+       "name": "TBXItem58",
+       "type": "item",
+       "action": "RemoteDeleteAction2"
+      },
+      {
+       "name": "TBXItem59",
+       "type": "submenu",
+       "action": "RemotePropertiesAction2",
+       "showText": true,
+       "split": true,
+       "items": [
+        {
+         "name": "TBXItem90",
+         "type": "item",
+         "action": "RemotePropertiesAction2"
+        },
+        {
+         "type": "separator"
+        },
+        {
+         "name": "TBXItem22",
+         "type": "item",
+         "action": "RemoteCalculateDirectorySizesAction"
+        }
+       ]
+      },
+      {
+       "name": "TBXItem60",
+       "type": "item",
+       "action": "RemoteRenameAction2"
+      },
+      {
+       "type": "separator"
+      },
+      {
+       "name": "NewSubmenuItem",
+       "type": "submenu",
+       "caption": "&New",
+       "hint": "Create object",
+       "image": 5,
+       "showText": true,
+       "dropdownArrow": true,
+       "items": [
+        {
+         "name": "TBXItem247",
+         "type": "item",
+         "action": "RemoteNewFileAction"
+        },
+        {
+         "name": "TBXItem244",
+         "type": "item",
+         "action": "RemoteCreateDirAction3"
+        },
+        {
+         "name": "TBXItem246",
+         "type": "item",
+         "action": "RemoteAddEditLinkAction3"
+        }
+       ]
+      },
+      {
+       "name": "TBXItem63",
+       "type": "item",
+       "action": "ConsoleAction"
+      },
+      {
+       "name": "TBXItem91",
+       "type": "item",
+       "action": "PuttyAction"
+      },
+      {
+       "type": "separator"
+      },
+      {
+       "name": "TBXItem64",
+       "type": "item",
+       "action": "SynchronizeAction"
+      },
+      {
+       "name": "TBXItem65",
+       "type": "item",
+       "action": "FullSynchronizeAction2",
+       "showText": true
+      }
+     ],
+     "stretch": false,
+     "visible": true,
+     "dock": "TopDock",
+     "row": 2,
+     "pos": 0
+    },
+    {
+     "name": "SelectionToolbar",
+     "caption": "Selection",
+     "items": [
+      {
+       "name": "TBXItem66",
+       "type": "item",
+       "action": "SelectAction"
+      },
+      {
+       "name": "TBXItem67",
+       "type": "item",
+       "action": "UnselectAction"
+      },
+      {
+       "type": "separator"
+      },
+      {
+       "name": "TBXItem68",
+       "type": "item",
+       "action": "SelectAllAction"
+      },
+      {
+       "name": "TBXItem69",
+       "type": "item",
+       "action": "InvertSelectionAction"
+      },
+      {
+       "name": "TBXItem70",
+       "type": "item",
+       "action": "ClearSelectionAction"
+      },
+      {
+       "name": "TBXItem134",
+       "type": "item",
+       "action": "RestoreSelectionAction"
+      }
+     ],
+     "stretch": false,
+     "visible": false,
+     "dock": "TopDock",
+     "row": 3,
+     "pos": 0
+    },
+    {
+     "name": "PreferencesToolbar",
+     "caption": "Preferences",
+     "items": [
+      {
+       "name": "TBXItem126",
+       "type": "item",
+       "action": "PreferencesAction"
+      },
+      {
+       "type": "separator"
+      },
+      {
+       "name": "TBXSubmenuItem3",
+       "type": "submenu",
+       "action": "RemoteCycleStyleAction",
+       "split": true,
+       "items": [
+        {
+         "name": "TBXItem72",
+         "type": "item",
+         "action": "RemoteIconAction"
+        },
+        {
+         "name": "TBXItem73",
+         "type": "item",
+         "action": "RemoteSmallIconAction"
+        },
+        {
+         "name": "TBXItem74",
+         "type": "item",
+         "action": "RemoteListAction"
+        },
+        {
+         "name": "TBXItem75",
+         "type": "item",
+         "action": "RemoteReportAction"
+        },
+        {
+         "name": "TBXItem279",
+         "type": "item",
+         "action": "RemoteThumbnailAction"
+        }
+       ]
+      },
+      {
+       "name": "TBXSubmenuItem24",
+       "type": "submenu",
+       "action": "QueueToggleShowAction",
+       "showText": true,
+       "split": true,
+       "items": [
+        {
+         "name": "TBXItem128",
+         "type": "item",
+         "action": "QueueShowAction",
+         "radio": true
+        },
+        {
+         "name": "TBXItem129",
+         "type": "item",
+         "action": "QueueHideWhenEmptyAction",
+         "radio": true
+        },
+        {
+         "name": "TBXItem130",
+         "type": "item",
+         "action": "QueueHideAction",
+         "radio": true
+        },
+        {
+         "type": "separator"
+        },
+        {
+         "name": "TBXItem165",
+         "type": "item",
+         "action": "QueueFileListAction"
+        }
+       ]
+      },
+      {
+       "name": "TBXItem71",
+       "type": "item",
+       "action": "RemoteTreeAction"
+      }
+     ],
+     "stretch": false,
+     "visible": true,
+     "dock": "TopDock",
+     "row": 4,
+     "pos": 0
+    },
+    {
+     "name": "TransferToolbar",
+     "caption": "Transfer Settings",
+     "items": [
+      {
+       "name": "TransferSettingsLabelItem",
+       "type": "label",
+       "caption": "Transfer Settings"
+      },
+      {
+       "name": "TransferDropDown",
+       "type": "combo",
+       "hint": "Select transfer settings preset",
+       "width": 150,
+       "items": [
+        {
+         "name": "TransferList",
+         "type": "item"
+        },
+        {
+         "name": "TransferLabel",
+         "type": "label",
+         "caption": ""
+        },
+        {
+         "type": "separator"
+        },
+        {
+         "name": "TBXItem189",
+         "type": "item",
+         "action": "PresetsPreferencesAction",
+         "showText": true
+        }
+       ]
+      }
+     ],
+     "stretch": false,
+     "visible": true,
+     "dock": "TopDock",
+     "row": 4,
+     "pos": 171
+    },
+    {
+     "name": "UpdatesToolbar",
+     "caption": "Updates",
+     "items": [
+      {
+       "name": "TBXSubmenuItem4",
+       "type": "submenu",
+       "action": "CheckForUpdatesAction",
+       "split": true,
+       "items": [
+        {
+         "name": "TBXItem184",
+         "type": "item",
+         "action": "CheckForUpdatesAction"
+        },
+        {
+         "type": "separator"
+        },
+        {
+         "name": "TBXItem180",
+         "type": "item",
+         "action": "HomepageAction"
+        },
+        {
+         "name": "TBXItem187",
+         "type": "item",
+         "action": "DownloadPageAction"
+        },
+        {
+         "name": "TBXItem181",
+         "type": "item",
+         "action": "ForumPageAction"
+        },
+        {
+         "name": "TBXItem182",
+         "type": "item",
+         "action": "HistoryPageAction"
+        },
+        {
+         "name": "TBXItem185",
+         "type": "item",
+         "action": "DonatePageAction"
+        },
+        {
+         "type": "separator"
+        },
+        {
+         "name": "TBXItem183",
+         "type": "item",
+         "action": "UpdatesPreferencesAction"
+        }
+       ]
+      }
+     ],
+     "stretch": false,
+     "visible": true,
+     "dock": "TopDock",
+     "row": 4,
+     "pos": 393
+    },
+    {
+     "name": "SortToolbar",
+     "caption": "Sort",
+     "items": [
+      {
+       "name": "TBXItem145",
+       "type": "item",
+       "action": "CurrentSortAscendingAction"
+      },
+      {
+       "type": "separator"
+      },
+      {
+       "name": "TBXItem146",
+       "type": "item",
+       "action": "CurrentSortByNameAction"
+      },
+      {
+       "name": "TBXItem147",
+       "type": "item",
+       "action": "CurrentSortByExtAction"
+      },
+      {
+       "name": "TBXItem133",
+       "type": "item",
+       "action": "CurrentSortByTypeAction2"
+      },
+      {
+       "name": "TBXItem149",
+       "type": "item",
+       "action": "CurrentSortByChangedAction2"
+      },
+      {
+       "name": "TBXItem150",
+       "type": "item",
+       "action": "CurrentSortBySizeAction"
+      },
+      {
+       "name": "TBXItem151",
+       "type": "item",
+       "action": "CurrentSortByRightsAction"
+      },
+      {
+       "name": "TBXItem152",
+       "type": "item",
+       "action": "CurrentSortByOwnerAction"
+      },
+      {
+       "name": "TBXItem153",
+       "type": "item",
+       "action": "CurrentSortByGroupAction"
+      }
+     ],
+     "stretch": false,
+     "visible": false,
+     "dock": "TopDock",
+     "row": 5,
+     "pos": 0
+    },
+    {
+     "name": "SessionToolbar2",
+     "caption": "Sessions and Tabs",
+     "items": [
+      {
+       "name": "TBXItem123",
+       "type": "item",
+       "action": "NewTabAction",
+       "showText": true
+      },
+      {
+       "name": "TBXItem125",
+       "type": "item",
+       "action": "SaveCurrentSessionAction2"
+      },
+      {
+       "type": "separator"
+      },
+      {
+       "name": "TBXItem137",
+       "type": "item",
+       "action": "DuplicateTabAction"
+      },
+      {
+       "name": "TBXItem124",
+       "type": "item",
+       "action": "CloseTabAction"
+      },
+      {
+       "type": "separator"
+      },
+      {
+       "name": "TBXSubmenuItem23",
+       "type": "submenu",
+       "action": "SavedSessionsAction2",
+       "showText": true,
+       "dropdownArrow": true
+      }
+     ],
+     "stretch": false,
+     "visible": false,
+     "dock": "TopDock",
+     "row": 6,
+     "pos": 0
+    }
+   ]
+  }
  }
 }

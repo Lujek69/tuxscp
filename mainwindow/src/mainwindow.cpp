@@ -3,6 +3,7 @@
 #include "msgdlg.h"
 #include "authenticate.h"
 #include "publickey.h"
+#include "dirtree.h"
 #include "selectmask.h"
 #include "infodialogs.h"
 #include "localcopy.h"
@@ -76,12 +77,15 @@
 #include <QVBoxLayout>
 #include <memory>
 #include <QPointer>
+#include <QKeyEvent>
 #include <QProgressDialog>
 #include <QCheckBox>
 
 MainWindow::MainWindow(UiDef * ui, QWidget * parent) : QMainWindow(parent), FUi(ui)
 {
-  setObjectName("ScpCommanderForm");
+  // Interfejs (TInterface): Commander – dwa panele; Explorer – jeden panel zdalny z drzewem (ScpExplorer)
+  FExplorer = config().UiInterface == 1;
+  setObjectName(FExplorer ? "ScpExplorerForm" : "ScpCommanderForm");
   // ClientWidth = 898, ClientHeight = 670
   resize(898, 670);
 
@@ -166,6 +170,16 @@ MainWindow::MainWindow(UiDef * ui, QWidget * parent) : QMainWindow(parent), FUi(
   connect(FRemote, &FilePanel::pathChanged, this, &MainWindow::syncBrowse);
   connect(FRemote, &FilePanel::pathChanged, this, &MainWindow::transferPresetAutoSelect);
 
+  if (FExplorer)
+  {
+    // ScpExplorer: tylko panel zdalny (drzewo po lewej), adres na pasku Address, panel lokalny
+    // ukryty – jego katalog jest celem pobierania (LastLocalTargetDirectory)
+    FLocal->hide();
+    FRemote->setExplorerLayout(true);
+    if (FAddressHolder)
+      FAddressHolder->layout()->addWidget(FRemote->makeCombo(QJsonObject{{"name", "UnixPathComboBox"}}, FAddressHolder));
+  }
+
   FQueuePanel = buildQueue(central);
   v->addWidget(FQueuePanel);
   setQueueVisible(config().QueueViewShow == 0);  // QueueView.Show
@@ -189,14 +203,18 @@ MainWindow::MainWindow(UiDef * ui, QWidget * parent) : QMainWindow(parent), FUi(
   if (QAction * console = FUi->action("ConsoleAction"))
     console->setEnabled(false);
 
-  // Tab przełącza panele jak w trybie Commander
-  auto * tab = new QShortcut(QKeySequence(Qt::Key_Tab), this);
-  connect(tab, &QShortcut::activated, this, [this] {
-    (FActive == FLocal ? FRemote : FLocal)->view()->setFocus();
-  });
+  // Tab przełącza panele jak w trybie Commander (w Explorerze jest jeden panel)
+  if (!FExplorer)
+  {
+    auto * tab = new QShortcut(QKeySequence(Qt::Key_Tab), this);
+    connect(tab, &QShortcut::activated, this, [this] {
+      (FActive == FLocal ? FRemote : FLocal)->view()->setFocus();
+    });
+  }
 
-  setActivePanel(FLocal);
-  FLocal->view()->setFocus();
+  FilePanel * start = FExplorer ? FRemote : FLocal;
+  setActivePanel(start);
+  start->view()->setFocus();
   // Pozostałości przeciągania z poprzednich uruchomień
   QDir(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/drag").removeRecursively();
   QDir(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/edit").removeRecursively();
@@ -250,6 +268,15 @@ void MainWindow::buildToolbars()
       addToolBarBreak();
     row = def.value("row").toInt();
     QToolBar * tb = FUi->makeToolBar(def, this, [this](const QJsonObject & item, QWidget * p) -> QWidget * {
+      // Explorer: pole adresu (UnixPathComboBox) – wypełniane polem ścieżki panelu zdalnego po jego utworzeniu
+      if (item.value("name").toString().endsWith("PathComboBox"))
+      {
+        FAddressHolder = new QWidget(p);
+        auto * l = new QHBoxLayout(FAddressHolder);
+        l->setContentsMargins(0, 0, 0, 0);
+        FAddressHolder->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        return FAddressHolder;
+      }
       // TransferDropDown: presety ustawień transferu (CopyParamCurrent)
       auto * c = new QComboBox(p);
       c->setMinimumWidth(item.value("width").toInt(150));
@@ -266,7 +293,12 @@ void MainWindow::buildToolbars()
     });
     addToolBar(Qt::TopToolBarArea, tb);
   }
-  // BottomDock: pasek klawiszy skrótu (Toolbar2Toolbar, domyślnie ukryty); wiersz poleceń – jeszcze nie
+  // BottomDock: wiersz poleceń (CommandLineToolbar, domyślnie ukryty), pod nim pasek klawiszy skrótu
+  if (!FExplorer)   // Explorer nie ma wiersza poleceń (TCustomScpExplorerForm::GoToCommandLine)
+  {
+    buildCommandLine();
+    addToolBarBreak(Qt::BottomToolBarArea);
+  }
   for (const auto & v : FUi->dock("BottomDock"))
   {
     const QJsonObject def = v.toObject();
@@ -546,6 +578,33 @@ void MainWindow::connectMiscActions()
   });
   on("CalculateDirectorySizesAction", [this] { if (FActive) FActive->calculateDirectorySizes(); });
   on("PuttyAction", [this] { openInTerminal(); });
+  // Wiersz poleceń: Ctrl+Shift+M – przejście do wiersza (CommandLinePanelAction w menu bez skrótu,
+  // żeby skróty się nie blokowały), Ctrl+Enter – nazwy zaznaczonych plików do wiersza
+  on("GoToCommandLineAction", [this] { goToCommandLine(); });
+  on("FileListToCommandLineAction", [this] { fileListToCommandLine(); });
+  if (QAction * a = FUi->action("CommandLinePanelAction"))
+    a->setShortcut(QKeySequence());
+  // Drzewo katalogów (Local/RemoteTreeAction – skrót tylko w swoim panelu; GoToTreeAction – Explorer)
+  for (const auto & [name, panel] : {std::pair<const char *, FilePanel *>{"LocalTreeAction", FLocal},
+                                     std::pair<const char *, FilePanel *>{"RemoteTreeAction", FRemote}})
+    if (QAction * a = FUi->action(name))
+    {
+      a->setCheckable(true);
+      a->setChecked(panel->isTreeVisible());
+      connect(a, &QAction::triggered, this, [panel](bool on) { panel->setTreeVisible(on); });
+    }
+  on("GoToTreeAction", [this] {
+    if (FActive)
+      FActive->focusTree();
+  });
+  if (QAction * a = FUi->action("GoToTreeAction"); a && !FExplorer)
+    a->setShortcut(QKeySequence());   // w Commanderze Ctrl+Alt+T należy do Local/RemoteTreeAction
+  if (QAction * a = FUi->action("RemoteTreeAction"); a && FExplorer)
+    a->setShortcut(QKeySequence());   // w Explorerze Ctrl+Alt+T to "Przejdź do drzewa"
+  if (FExplorer)
+    for (const char * name : {"GoToCommandLineAction", "FileListToCommandLineAction", "CommandLinePanelAction"})
+      if (QAction * a = FUi->action(name))
+        a->setEnabled(false);
   // TCustomScpExplorerForm::PrivateKeyUpload: klucz z ustawień strony jako plik startowy
   on("PrivateKeyUploadAction", [this] {
     if (!FCurrent)
@@ -698,7 +757,8 @@ void MainWindow::connectMiscActions()
 
 // UPD z TNonVisualDataModule: polecenia sesji tylko przy połączeniu; nieobsługiwane – wyszarzone
 void MainWindow::updateSessionActions()
-{
+{  updateCommandLine();
+
   const bool session = FCurrent != nullptr && !FCurrent->Local;
   for (const char * a : {"CloseTabAction", "DuplicateTabAction", "RenameTabAction"})
     if (QAction * act = FUi->action(a))
@@ -716,7 +776,7 @@ void MainWindow::updateSessionActions()
     act->setEnabled(session && (FProtocol == fsSFTP || FProtocol == fsSFTPonly));
   static const char * const notYet[] = {
     "ChangePasswordAction", "LockAction", "UnlockAction",
-    "CommandLinePanelAction", "FileListToCommandLineAction", "LocalTreeAction", "RemoteTreeAction",
+    
     "LocalThumbnailAction", "RemoteThumbnailAction", "LocalReportAction", "RemoteReportAction",
     "LocalOtherDirAction", "RemoteOtherDirAction", "QueueFileListAction"};
   for (const char * a : notYet)
@@ -895,11 +955,16 @@ const Band Bands[] = {
   {"CommanderCommandsBandAction", "CommandsToolbar", 0}, {"CommanderPreferencesBandAction", "PreferencesToolbar", 0},
   {"CommanderTransferBandAction", "TransferToolbar", 0}, {"CommanderUpdatesBandAction", "UpdatesToolbar", 0},
   {"CommanderSessionBandAction2", "SessionToolbar2", 0}, {"CommanderSortBandAction", "SortToolbar", 0},
-  {"ToolBar2Action", "Toolbar2Toolbar", 0},
+  {"ToolBar2Action", "Toolbar2Toolbar", 0}, {"CommandLinePanelAction", "CommandLineToolbar", 0},
   {"CommanderLocalHistoryBandAction2", "LocalHistoryToolbar", 1}, {"CommanderLocalNavigationBandAction2", "LocalNavigationToolbar", 1},
   {"CommanderLocalFileBandAction2", "LocalFileToolbar", 1}, {"CommanderLocalSelectionBandAction2", "LocalSelectionToolbar", 1},
   {"CommanderRemoteHistoryBandAction2", "RemoteHistoryToolbar", 2}, {"CommanderRemoteNavigationBandAction2", "RemoteNavigationToolbar", 2},
   {"CommanderRemoteFileBandAction2", "RemoteFileToolbar", 2}, {"CommanderRemoteSelectionBandAction2", "RemoteSelectionToolbar", 2},
+  // Explorer (Explorer*BandAction)
+  {"ExplorerAddressBandAction", "AddressToolbar", 0}, {"ExplorerToolbarBandAction", "ButtonsToolbar", 0},
+  {"ExplorerSelectionBandAction", "SelectionToolbar", 0}, {"ExplorerSessionBandAction2", "SessionToolbar2", 0},
+  {"ExplorerPreferencesBandAction", "PreferencesToolbar", 0}, {"ExplorerSortBandAction", "SortToolbar", 0},
+  {"ExplorerUpdatesBandAction", "UpdatesToolbar", 0}, {"ExplorerTransferBandAction", "TransferToolbar", 0},
 };
 }
 
@@ -941,7 +1006,7 @@ void MainWindow::connectToolbarActions()
     });
     connect(tb, &QToolBar::visibilityChanged, a, [a, tb] { a->setChecked(tb->isVisibleTo(tb->parentWidget())); });
   }
-  for (const char * a : {"CommanderCustomCommandsBandAction", "CommanderMenuBandAction", "CommandLinePanelAction"})
+  for (const char * a : {"CommanderCustomCommandsBandAction", "CommanderMenuBandAction"})
     if (QAction * act = FUi->action(a))
     {
       act->setEnabled(false);
@@ -2143,6 +2208,160 @@ void MainWindow::setActivePanel(FilePanel * panel)
   FLocal->setActive(panel == FLocal);
   FRemote->setActive(panel == FRemote);
   updateTitle();
+  updateCommandLine();
+}
+
+// ---------------------------------------------------------------------------
+// Wiersz poleceń (TScpCommanderForm: CommandLineToolbar z CommandLinePromptLabel i CommandLineCombo).
+// Panel zdalny – polecenie w konsoli (OpenConsole), panel lokalny – w powłoce w katalogu panelu.
+
+void MainWindow::buildCommandLine()
+{
+  FCommandLineBar = new QToolBar(tr("Command Line"), this);
+  FCommandLineBar->setObjectName("CommandLineToolbar");
+  FCommandLineBar->setAllowedAreas(Qt::BottomToolBarArea | Qt::TopToolBarArea);
+  FCommandLinePrompt = new QLabel(FCommandLineBar);
+  FCommandLinePrompt->setObjectName("CommandLinePromptLabel");
+  FCommandLinePrompt->setContentsMargins(4, 0, 4, 0);
+  FCommandLineBar->addWidget(FCommandLinePrompt);
+  FCommandLineCombo = new QComboBox(FCommandLineBar);
+  FCommandLineCombo->setObjectName("CommandLineCombo");
+  FCommandLineCombo->setEditable(true);
+  FCommandLineCombo->setInsertPolicy(QComboBox::NoInsert);
+  FCommandLineCombo->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+  FCommandLineCombo->setMaxVisibleItems(15);
+  FCommandLineCombo->lineEdit()->installEventFilter(this);
+  FCommandLineBar->addWidget(FCommandLineCombo);
+  FCommandLineBar->hide();
+  addToolBar(Qt::BottomToolBarArea, FCommandLineBar);
+  connect(FCommandLineBar, &QToolBar::visibilityChanged, this, [this](bool visible) {
+    if (visible)
+      updateCommandLine();
+  });
+  updateCommandLine();
+}
+
+bool MainWindow::commandLineLocal() const
+{
+  // IsSideLocalBrowser(FCurrentSide): aktywny panel z lokalnym systemem plików
+  return !FActive || !FActive->fileSystem() || FActive->fileSystem()->isLocal();
+}
+
+void MainWindow::updateCommandLine()
+{
+  if (!FCommandLinePrompt)
+    return;
+  const bool local = commandLineLocal();
+  FCommandLinePrompt->setText(tr("Command") + (local ? " >" : " $"));   // COMMAND_LINE_LABEL
+  const bool enabled = local || (FSftp && FSftp->canExecute());
+  FCommandLineCombo->setEnabled(enabled);
+  FCommandLinePrompt->setEnabled(enabled);
+  // CommandLinePopulate: historia poleceń zdalnych albo lokalnych
+  const QString text = FCommandLineCombo->currentText();
+  const QSignalBlocker b(FCommandLineCombo);
+  FCommandLineCombo->clear();
+  FCommandLineCombo->addItems(config().History.value(local ? "LocalCommands" : "Commands"));
+  FCommandLineCombo->setEditText(text);
+}
+
+void MainWindow::goToCommandLine()
+{
+  if (!FCommandLineBar)
+    return;
+  if (QAction * a = FUi->action("CommandLinePanelAction"); a && !FCommandLineBar->isVisible())
+    a->trigger();
+  FCommandLineBar->show();
+  if (FCommandLineCombo->isEnabled())
+  {
+    FCommandLineCombo->setFocus();
+    FCommandLineCombo->lineEdit()->end(false);
+  }
+}
+
+// TScpCommanderForm::ExecuteCommandLine
+bool MainWindow::executeCommandLine()
+{
+  if (!FCommandLineCombo)
+    return false;
+  const QString command = FCommandLineCombo->currentText();
+  if (command.trimmed().isEmpty() || !FActive)
+    return false;
+  const bool local = commandLineLocal();
+  if (!local && !(FSftp && FSftp->canExecute()))
+    return false;
+  config().addToHistory(local ? "LocalCommands" : "Commands", command);
+  FCommandLineCombo->setEditText(QString());
+  updateCommandLine();
+  if (!local)
+    openConsole(QString(), command);
+  else
+  {
+    // ExecuteShellChecked: polecenie powłoki w katalogu panelu, bez czekania na zakończenie
+    const QString dir = FActive->model()->path();
+    if (!QProcess::startDetached("/bin/sh", {"-c", command}, dir))
+      MessageDlg::operationError(this, tr("Cannot execute '%1'.").arg(command));
+    else
+      QTimer::singleShot(1000, FActive, [p = QPointer<FilePanel>(FActive)] { if (p) p->refresh(); });
+  }
+  return true;
+}
+
+// CommandLineComboEditWndProc: Enter – wykonaj, Esc – wyczyść, Tab – wróć do panelu
+bool MainWindow::eventFilter(QObject * o, QEvent * e)
+{
+  if (FCommandLineCombo && o == FCommandLineCombo->lineEdit() && e->type() == QEvent::KeyPress)
+  {
+    auto * k = static_cast<QKeyEvent *>(e);
+    auto exitToolbar = [this] {
+      if (FActive)
+        FActive->view()->setFocus();
+    };
+    switch (k->key())
+    {
+      case Qt::Key_Escape:
+        FCommandLineCombo->setEditText(QString());
+        exitToolbar();
+        return true;
+      case Qt::Key_Tab:
+        exitToolbar();
+        return true;
+      case Qt::Key_Return:
+      case Qt::Key_Enter:
+        if (k->modifiers() & Qt::ControlModifier)
+          break;
+        if (executeCommandLine())
+          exitToolbar();
+        return true;
+      default:
+        break;
+    }
+  }
+  return QMainWindow::eventFilter(o, e);
+}
+
+// PanelExport(peFileList, pedCommandLine): nazwy (ze spacjami w cudzysłowach) dopisane do wiersza poleceń
+void MainWindow::fileListToCommandLine()
+{
+  if (!FCommandLineBar)
+    return;
+  if (!FActive)
+    return;
+  QString buf;
+  for (QString name : FActive->selectedNames())
+  {
+    if (name.contains(' '))
+      name = QString("\"%1\"").arg(name);
+    buf += name + ' ';
+  }
+  if (buf.isEmpty())
+    return;
+  if (!FCommandLineBar->isVisible())
+  {
+    if (QAction * a = FUi->action("CommandLinePanelAction"))
+      a->trigger();
+    FCommandLineBar->show();
+  }
+  FCommandLineCombo->setEditText(FCommandLineCombo->currentText() + buf);
 }
 
 void MainWindow::updateTitle()
@@ -2717,6 +2936,17 @@ void MainWindow::debugMark(const QString & spec)
     else if (cmd == "sameext") FLocal->selectSameExt(true);
     else if (cmd == "insert") FLocal->selectCurrentItem();
     else if (cmd == "filter") FLocal->setFilterMask(arg);
+    else if (cmd == "remote") { setActivePanel(FRemote); FRemote->view()->setFocus(); }
+    else if (cmd == "cmdline") { goToCommandLine(); FCommandLineCombo->setEditText(arg); }
+    else if (cmd == "cmdexec") executeCommandLine();
+    else if (cmd == "tree") (FActive ? FActive : FLocal)->setTreeVisible(arg != "0");
+    else if (cmd == "treeclick")   // kliknięcie gałęzi drzewa bieżącego panelu (nazwa katalogu)
+    {
+      DirTree * t = (FActive ? FActive : FLocal)->tree();
+      const auto found = t->findItems(arg, Qt::MatchExactly | Qt::MatchRecursive);
+      if (!found.isEmpty())
+        emit t->itemClicked(found.first(), 0);
+    }
     else if (cmd == "action")   // akcja okna (menu Zaznacz) z jej skrótem
     {
       if (QAction * act = FUi->action(arg.toLatin1()))
@@ -2770,6 +3000,11 @@ void MainWindow::debugMark(const QString & spec)
 
 void MainWindow::debugCopy(const QString & spec)
 {
+  if (spec.startsWith("mark:"))   // operacje debugMark po otwarciu sesji (np. wiersz poleceń na panelu zdalnym)
+  {
+    debugMark(spec.mid(5));
+    return;
+  }
   const QString op = spec.contains(':') ? spec.section(':', 0, 0) : QString("copy");
   const QString name = spec.contains(':') ? spec.section(':', 1) : spec;
   const int row = FRemote->model()->rowOf(name);
@@ -3287,7 +3522,7 @@ void MainWindow::showPreferences(const QString & sheet)
 void MainWindow::applyConfiguration()
 {
   // Commander: zamienione panele (lokalny po prawej) – SwappedPanels
-  if ((FSplitter->indexOf(FLocal) == 0) == config().SwappedPanels)
+  if (!FExplorer && (FSplitter->indexOf(FLocal) == 0) == config().SwappedPanels)
   {
     const QList<int> sizes = FSplitter->sizes();
     FSplitter->insertWidget(0, config().SwappedPanels ? static_cast<QWidget *>(FRemote) : static_cast<QWidget *>(FLocal));

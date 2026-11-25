@@ -44,14 +44,15 @@ QIcon UiDef::imageIcon(int i)
   return name.isEmpty() ? QIcon() : QIcon::fromTheme(name);
 }
 
-bool UiDef::load(const QString & path)
+bool UiDef::load(const QString & path, bool explorer)
 {
   QFile f(path);
   if (!f.open(QIODevice::ReadOnly))
     return false;
   const QJsonObject root = QJsonDocument::fromJson(f.readAll()).object();
-  FMenubar = root.value("menubar").toArray();
-  FDocks = root.value("docks").toObject();
+  const QJsonObject layout = explorer ? root.value("explorer").toObject() : root;
+  FMenubar = layout.value("menubar").toArray();
+  FDocks = layout.value("docks").toObject();
 
   QHash<int, QActionGroup *> groups;
   const QJsonObject acts = root.value("actions").toObject();

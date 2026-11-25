@@ -320,6 +320,35 @@ void Configuration::load()
   RefreshRemotePanel = b(ini, Interface, "RefreshRemotePanel", false);
   RefreshRemotePanelInterval = dateTimeSecs(ini, Interface, "RefreshRemotePanelInterval", 60);
   DDWarnLackOfTempSpace = b(ini, Interface, "DDWarnLackOfTempSpace", true);
+  {
+    // Drzewa katalogów paneli Commandera i Explorera, wybór interfejsu
+    const QString commander = Interface + "\\Commander\\";
+    const QList<QPair<QString, PanelTree *>> trees = {
+      {"LocalPanel", &LocalPanelTree}, {"RemotePanel", &RemotePanelTree}, {"OtherLocalPanel", &OtherLocalPanelTree}};
+    for (const auto & [name, tree] : trees)
+    {
+      tree->DriveView = b(ini, commander + name, "DriveView", false);
+      tree->DriveViewHeight = qBound(30, n(ini, commander + name, "DriveViewHeight", 100), 2000);
+    }
+    UiInterface = qBound(0, n(ini, Interface, "Interface", 0), 1);
+    ExplorerDriveView = b(ini, Interface + "\\Explorer", "DriveView", true);
+    ExplorerDriveViewWidth = qBound(70, n(ini, Interface + "\\Explorer", "DriveViewWidth", 180), 2000);
+    History.clear();
+    const QString prefix = "Configuration\\History\\";
+    for (const QString & sec : ini.sections())
+      if (sec.startsWith(prefix))
+      {
+        QMap<int, QString> values;
+        for (const auto & kv : ini.keys(sec))
+        {
+          bool ok = false;
+          const int i = kv.first.toInt(&ok);
+          if (ok)
+            values.insert(i, kv.second);
+        }
+        History.insert(sec.mid(prefix.size()), values.values());
+      }
+  }
   Banners.clear();
   for (const auto & kv : ini.keys("Configuration\\Banners"))
     Banners.insert(IniFile::unmungeName(kv.first), kv.second);
@@ -481,6 +510,23 @@ bool Configuration::save()
   sb(Interface, "RefreshRemotePanel", RefreshRemotePanel);
   ini.setValue(Interface, "RefreshRemotePanelInterval", dateTimeHex(RefreshRemotePanelInterval));
   sb(Interface, "DDWarnLackOfTempSpace", DDWarnLackOfTempSpace);
+  {
+    const QString commander = Interface + "\\Commander\\";
+    const QList<QPair<QString, const PanelTree *>> trees = {
+      {"LocalPanel", &LocalPanelTree}, {"RemotePanel", &RemotePanelTree}, {"OtherLocalPanel", &OtherLocalPanelTree}};
+    for (const auto & [name, tree] : trees)
+    {
+      sb(commander + name, "DriveView", tree->DriveView);
+      sn(commander + name, "DriveViewHeight", tree->DriveViewHeight);
+    }
+    sn(Interface, "Interface", UiInterface);
+    sb(Interface + "\\Explorer", "DriveView", ExplorerDriveView);
+    sn(Interface + "\\Explorer", "DriveViewWidth", ExplorerDriveViewWidth);
+    ini.removeSectionsWithPrefix("Configuration\\History\\");
+    for (auto it = History.cbegin(); it != History.cend(); ++it)
+      for (int i = 0; i < it.value().size(); ++i)
+        ini.setValue("Configuration\\History\\" + it.key(), QString::number(i), it.value()[i]);
+  }
   ini.removeSection("Configuration\\Banners");
   for (auto it = Banners.cbegin(); it != Banners.cend(); ++it)
     ini.setValue("Configuration\\Banners", IniFile::mungeName(it.key()), it.value());
@@ -659,4 +705,16 @@ bool Configuration::showBanner(const QString & sessionKey, const QString & banne
 void Configuration::neverShowBanner(const QString & sessionKey, const QString & banner)
 {
   Banners.insert(sessionKey, bannerHash(banner));
+}
+
+// SaveToHistory: na początek listy, bez powtórzeń, najwyżej max pozycji
+void Configuration::addToHistory(const QString & name, const QString & value, int max)
+{
+  if (value.trimmed().isEmpty())
+    return;
+  QStringList & list = History[name];
+  list.removeAll(value);
+  list.prepend(value);
+  while (list.size() > max)
+    list.removeLast();
 }

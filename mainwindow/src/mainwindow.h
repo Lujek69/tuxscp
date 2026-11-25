@@ -53,6 +53,7 @@ protected:
   void selectByMask(FilePanel * panel, bool select);
   void filterPanel(FilePanel * panel);
   void closeEvent(QCloseEvent * e) override;
+  bool eventFilter(QObject * o, QEvent * e) override;
 public:
   static CopyParam editCopyParam(bool text = false);
   void closeSession();
@@ -111,6 +112,17 @@ private:
   void applyToolbarLook();           // blokada, rozmiar ikon, etykiety tekstowe
   void saveToolbarsVisibility();
   QToolBar * toolbarByName(const QString & name) const;
+  void buildCommandLine();
+  void updateCommandLine();
+  bool commandLineLocal() const;
+  void goToCommandLine();
+  bool executeCommandLine();
+  void fileListToCommandLine();
+  QToolBar * FCommandLineBar = nullptr;
+  bool FExplorer = false;            // interfejs Explorer (config().UiInterface == 1)
+  QWidget * FAddressHolder = nullptr; // pasek Address: miejsce na pole ścieżki panelu zdalnego
+  class QLabel * FCommandLinePrompt = nullptr;
+  class QComboBox * FCommandLineCombo = nullptr;
   QMenu * createPopupMenu() override;
   void pasteFromClipboard();         // PasteAction3: pliki ze schowka do aktywnego panelu
   void fillOpenedTabsMenu(QMenu * menu);

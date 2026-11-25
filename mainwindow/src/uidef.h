@@ -20,7 +20,8 @@ class UiDef : public QObject
 public:
   explicit UiDef(QObject * parent = nullptr);
 
-  bool load(const QString & path);
+  // explorer – menu i paski interfejsu Explorer (sekcja "explorer"), akcje wspólne
+  bool load(const QString & path, bool explorer = false);
 
   QAction * action(const QString & name) const { return FActions.value(name); }
   const QHash<QString, QAction *> & actions() const { return FActions; }

@@ -334,6 +334,38 @@ int main(int argc, char ** argv)
     CHECK(FileMasks("*>100K").matchesName("x", false, 200000, 0, implicit) && !FileMasks("*>100K").matchesName("x", false, 1000, 0, implicit),
           "zaznaczanie: warunek rozmiaru");
   }
+  // Drzewa katalogów, interfejs i historia poleceń (klucze WinSCP)
+  {
+    Configuration & c = config();
+    c.LocalPanelTree = {true, 140};
+    c.RemotePanelTree = {false, 90};
+    c.UiInterface = 1;
+    c.ExplorerDriveViewWidth = 222;
+    c.History.clear();
+    c.addToHistory("Commands", "ls -la");
+    c.addToHistory("Commands", "pwd");
+    c.addToHistory("Commands", "ls -la");   // powtórzenie przenosi na początek
+    c.addToHistory("LocalCommands", "make");
+    c.save();
+    c.LocalPanelTree = {};
+    c.RemotePanelTree = {true, 1};
+    c.UiInterface = 0;
+    c.ExplorerDriveViewWidth = 0;
+    c.History.clear();
+    c.load();
+    CHECK(c.LocalPanelTree.DriveView && c.LocalPanelTree.DriveViewHeight == 140, "drzewo panelu lokalnego: zapis i odczyt");
+    CHECK(!c.RemotePanelTree.DriveView && c.RemotePanelTree.DriveViewHeight == 90, "drzewo panelu zdalnego: zapis i odczyt");
+    CHECK(c.UiInterface == 1 && c.ExplorerDriveViewWidth == 222, "interfejs Explorer i szerokość drzewa");
+    CHECK(c.History.value("Commands") == QStringList({"ls -la", "pwd"}), "historia poleceń: kolejność bez powtórzeń");
+    CHECK(c.History.value("LocalCommands") == QStringList({"make"}), "historia poleceń lokalnych");
+    QFile f(Configuration::iniPath());
+    f.open(QIODevice::ReadOnly);
+    const QString t = QString::fromUtf8(f.readAll());
+    CHECK(t.contains("[Configuration\\Interface\\Commander\\LocalPanel]") && t.contains("DriveView=1\nDriveViewHeight=140\n"),
+          "drzewo: klucze WinSCP DriveView/DriveViewHeight");
+    CHECK(t.contains("[Configuration\\History\\Commands]\n0=ls -la\n1=pwd\n"), "historia: format WinSCP");
+    CHECK(t.contains("Interface=1\n"), "Interface=1 w [Configuration\\Interface]");
+  }
   std::printf("\n%s (%d błędów)\n", failures ? "NIEUDANE" : "WSZYSTKO OK", failures);
   return failures ? 1 : 0;
 }

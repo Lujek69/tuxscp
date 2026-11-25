@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "preferences.h"
+#include "msgdlg.h"
 #include "passworddialogs.h"
 #include "copyparamsframe.h"
 #include "config.h"
@@ -55,6 +56,7 @@ PreferencesDialog::PreferencesDialog(QWidget * parent, const QString & startShee
   resize(width(), height() - 50);
 
   FSupported = {
+    "CommanderInterfaceButton2", "ExplorerInterfaceButton2",
     "ConfirmOverwritingCheck", "ConfirmDeletingCheck", "ConfirmRecyclingCheck",
     "ShowHiddenFilesCheck", "RenameWholeNameCheck", "FullRowSelectCheck", "FormatSizeBytesCombo",
     "NaturalOrderNumericalSortingCheck", "AlwaysSortDirectoriesByNameCheck",
@@ -435,7 +437,7 @@ void PreferencesDialog::loadConfiguration()
   c<QCheckBox>("DDWarnLackOfTempSpaceCheck")->setChecked(cfg.DDWarnLackOfTempSpace);
 
   // Stan, który w tym porcie jest stały – pokazany jak w WinSCP, ale wyłączony
-  c<QRadioButton>("CommanderInterfaceButton2")->setChecked(true);
+  c<QRadioButton>(cfg.UiInterface == 1 ? "ExplorerInterfaceButton2" : "CommanderInterfaceButton2")->setChecked(true);
   c<QRadioButton>("AutomaticIniFileStorageButton")->setChecked(true);
   c<QRadioButton>("DDSystemTemporaryDirectoryButton")->setChecked(true);
   // Języki: angielski (wbudowany) i tłumaczenia z upstream/translations
@@ -572,6 +574,13 @@ void PreferencesDialog::saveConfiguration()
       cfg.setFileColors(FFileColors);
   }
   cfg.DDWarnLackOfTempSpace = c<QCheckBox>("DDWarnLackOfTempSpaceCheck")->isChecked();
+  // GetInterface: Commander/Explorer – nowy układ okna przy następnym uruchomieniu
+  const int ui = c<QRadioButton>("ExplorerInterfaceButton2")->isChecked() ? 1 : 0;
+  if (ui != cfg.UiInterface)
+  {
+    cfg.UiInterface = ui;
+    MessageDlg::information(this, tr("Changes will apply on the next start."));
+  }
   const int darkTheme = 2 - qMax(0, c<QComboBox>("ThemeCombo")->currentIndex());
   if (darkTheme != cfg.DarkTheme)
   {

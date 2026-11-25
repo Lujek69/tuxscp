@@ -111,7 +111,7 @@ int main(int argc, char ** argv)
   if (config().CustomCommandsDefaults)
     config().CustomCommandList = CustomCommand::defaults();
   UiDef ui;
-  if (!ui.load(":/mainwindow.json"))
+  if (!ui.load(":/mainwindow.json", config().UiInterface == 1))
     qFatal("Nie można wczytać :/mainwindow.json");
 
   MainWindow w(&ui);

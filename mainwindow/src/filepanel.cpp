@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "filepanel.h"
+#include "dirtree.h"
 #include "msgdlg.h"
 #include "filemasks.h"
 #include <QApplication>
@@ -36,6 +37,7 @@
 #include <QPainter>
 #include <QToolBar>
 #include <QTimer>
+#include <QSplitter>
 #include <QTreeView>
 #include <QVBoxLayout>
 
@@ -339,7 +341,26 @@ FilePanel::FilePanel(Side side, UiDef * ui, QWidget * parent)
     if (FFs)
       runOperation(FFs->rename(FileSystem::join(FModel->path(), from), FileSystem::join(FModel->path(), to)), to);
   });
-  v->addWidget(FView, 1);
+  // LocalDriveView/RemoteDriveView nad listą (Commander) albo po lewej (Explorer), PanelSplitter między nimi
+  FTreeSplitter = new QSplitter(Qt::Vertical, central);
+  FTreeSplitter->setObjectName(prefix() + "PanelSplitter");
+  FTreeSplitter->setChildrenCollapsible(false);
+  FTreeSplitter->setHandleWidth(3);
+  FTree = new DirTree(FTreeSplitter);
+  FTree->setObjectName(prefix() + "DriveView");
+  FTree->hide();
+  FTreeSplitter->addWidget(FTree);
+  FTreeSplitter->addWidget(FView);
+  FTreeSplitter->setStretchFactor(0, 0);
+  FTreeSplitter->setStretchFactor(1, 1);
+  FTreeSplitter->setToolTip(tr("Drag to resize directory tree. Double click to make size of directory trees equal."));
+  connect(FTree, &DirTree::directoryActivated, this, [this](const QString & path) {
+    if (path != FModel->path())
+      navigate(path);
+  });
+  connect(FTreeSplitter, &QSplitter::splitterMoved, this, [this] { saveTreeSize(); });
+  FTree->installEventFilter(this);
+  v->addWidget(FTreeSplitter, 1);
   connect(FView, &QTreeView::activated, this, [this] { openCurrent(); });
   connect(FView->selectionModel(), &QItemSelectionModel::selectionChanged, this, &FilePanel::updateStatus);
 
@@ -608,6 +629,8 @@ void FilePanel::setFileSystem(FileSystem * fs, const QString & startPath)
   FForward.clear();
   FModel->clear();
   FPending = {};
+  FTree->setFileSystem(fs);
+  applyTreeLayout();
   if (!fs)
     return;
   connect(fs, &FileSystem::listed, this, &FilePanel::onListed);
@@ -639,6 +662,8 @@ void FilePanel::onListed(const QString & path, const QVector<DirEntry> & entries
 
   const QString old = FModel->path();
   FModel->setListing(path, entries);
+  if (FTree->isVisible() || FTreeVisible)
+    FTree->setPath(path);
   if (req.AddToHistory && !old.isEmpty() && old != path)
   {
     FBack.prepend(old);
@@ -871,7 +896,7 @@ bool FilePanel::eventFilter(QObject * o, QEvent * e)
   if (o == FView->viewport() &&
       (e->type() == QEvent::DragEnter || e->type() == QEvent::DragMove || e->type() == QEvent::Drop))
     return handleDrag(e);
-  if (o == FView && e->type() == QEvent::FocusIn)
+  if ((o == FView || o == FTree) && e->type() == QEvent::FocusIn)
     emit activated(this);
   if (o == FView && e->type() == QEvent::KeyPress)
   {
@@ -1348,4 +1373,75 @@ QStringList FilePanel::selectedPaths() const
 QString FilePanel::filterMask() const
 {
   return FModel->mask();
+}
+
+// Drzewo katalogów: ustawienia panelu (Commander\LocalPanel|RemotePanel|OtherLocalPanel) albo Explorera
+Configuration::PanelTree & FilePanel::treeConfig() const
+{
+  if (FSide == Local)
+    return config().LocalPanelTree;
+  return FLocalBrowser ? config().OtherLocalPanelTree : config().RemotePanelTree;
+}
+
+void FilePanel::setExplorerLayout(bool explorer)
+{
+  FExplorer = explorer;
+  FPathLabel->setVisible(!explorer);   // Explorer: ścieżka na pasku adresu
+  applyTreeLayout();
+}
+
+void FilePanel::applyTreeLayout()
+{
+  const bool visible = FExplorer ? config().ExplorerDriveView : treeConfig().DriveView;
+  FTreeVisible = visible;
+  FTreeSplitter->setOrientation(FExplorer ? Qt::Horizontal : Qt::Vertical);
+  FTreeSplitter->setHandleWidth(FExplorer ? 4 : 3);
+  FTree->setVisible(visible);
+  if (visible)
+  {
+    const int size = FExplorer ? config().ExplorerDriveViewWidth : treeConfig().DriveViewHeight;
+    const int total = FExplorer ? FTreeSplitter->width() : FTreeSplitter->height();
+    FTreeSplitter->setSizes({size, qMax(total - size, 100)});
+    if (!FModel->path().isEmpty())
+      FTree->setPath(FModel->path());
+  }
+  if (QAction * a = FUi->action(FSide == Local ? "LocalTreeAction" : "RemoteTreeAction"))
+  {
+    const QSignalBlocker b(a);
+    a->setChecked(visible);
+  }
+}
+
+bool FilePanel::isTreeVisible() const
+{
+  return FTreeVisible;
+}
+
+void FilePanel::setTreeVisible(bool visible)
+{
+  if (FExplorer)
+    config().ExplorerDriveView = visible;
+  else
+    treeConfig().DriveView = visible;
+  applyTreeLayout();
+}
+
+void FilePanel::focusTree()
+{
+  if (!FTreeVisible)
+    setTreeVisible(true);
+  FTree->setFocus();
+}
+
+void FilePanel::saveTreeSize()
+{
+  if (!FTreeVisible)
+    return;
+  const int size = FTreeSplitter->sizes().value(0);
+  if (size <= 0)
+    return;
+  if (FExplorer)
+    config().ExplorerDriveViewWidth = size;
+  else
+    treeConfig().DriveViewHeight = size;
 }
