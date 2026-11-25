@@ -30,17 +30,26 @@ public:
   QSize sizeHint() const override { return {100, 21}; }
 signals:
   void clicked();
-  void maskClicked();   // TPathLabel.OnMaskClick: filtr panelu
+  void maskClicked();                       // TPathLabel.OnMaskClick: filtr panelu
+  void pathClicked(const QString & path);   // TPathLabel.OnPathClick: katalog pod kursorem
 protected:
   void paintEvent(QPaintEvent *) override;
   void mousePressEvent(QMouseEvent * e) override;
+  void mouseMoveEvent(QMouseEvent * e) override;
   void enterEvent(QEnterEvent *) override { FHover = true; update(); }
-  void leaveEvent(QEvent *) override { FHover = false; update(); }
+  void leaveEvent(QEvent *) override { FHover = false; FMouseX = -1; update(); }
 private:
+  // Wyświetlana ścieżka jako ciąg fragmentów ("/", "katalog/", ".../"), każdy z katalogiem,
+  // do którego prowadzi kliknięcie (HotTrackPath, przy skróceniu FShortenedPath)
+  struct Token { QString Text; QString Target; int X = 0, Width = 0; };
+  QList<Token> layoutPath(const QString & path, int width) const;
+  int hotToken() const;   // indeks fragmentu pod kursorem albo -1
   QString FPath, FMask;
+  QList<Token> FTokens;
   QRect FMaskRect;
   bool FActive = false;
   bool FHover = false;
+  int FMouseX = -1;
 };
 
 class FilePanel : public QMainWindow

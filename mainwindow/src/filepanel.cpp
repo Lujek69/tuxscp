@@ -41,41 +41,139 @@ PathLabel::PathLabel(QWidget * parent) : QWidget(parent)
   setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
 }
 
+// TCustomPathLabel: ścieżka, która się nie mieści, jest skracana jak MinimizeName – katalog
+// główny, "..." w miejscu środkowych katalogów i jak najwięcej końcowych; gdy i to za długie,
+// "..." i obcięta ostatnia nazwa
+QList<PathLabel::Token> PathLabel::layoutPath(const QString & path, int width) const
+{
+  const QFontMetrics fm = fontMetrics();
+  QList<Token> all;
+  if (path.startsWith('/'))
+    all.append({QStringLiteral("/"), QStringLiteral("/")});
+  QString acc;
+  const QStringList parts = path.split('/', Qt::SkipEmptyParts);
+  for (int i = 0; i < parts.size(); ++i)
+  {
+    acc += "/" + parts[i];
+    const bool trailing = i + 1 < parts.size() || path.endsWith('/');
+    all.append({parts[i] + (trailing ? "/" : ""), acc});
+  }
+  if (!path.startsWith('/') && !all.isEmpty())   // ścieżka bez "/" na początku (np. S3 bez kubełka)
+    for (Token & t : all)
+      t.Target = t.Target.mid(1);
+  auto total = [&fm](const QList<Token> & l) {
+    int w = 0;
+    for (const Token & t : l) w += fm.horizontalAdvance(t.Text);
+    return w;
+  };
+  QList<Token> out = all;
+  if (total(out) > width && all.size() > 2)
+  {
+    // "/" + ".../" + ostatnie katalogi; "..." prowadzi do ostatniego ukrytego katalogu
+    const int root = all.first().Text == "/" ? 1 : 0;
+    for (int keep = int(all.size()) - root - 1; keep >= 1; --keep)
+    {
+      const int hidden = int(all.size()) - keep;
+      out = all.mid(0, root);
+      out.append({QStringLiteral(".../"), all[hidden - 1].Target});
+      out.append(all.mid(hidden));
+      if (total(out) <= width)
+        break;
+      if (keep == 1)
+      {
+        // Nawet ostatnia nazwa się nie mieści: ".../" i nazwa obcięta z prawej
+        out = {Token{QStringLiteral(".../"), all[all.size() - 2].Target}};
+        Token last = all.last();
+        last.Text = fm.elidedText(last.Text, Qt::ElideRight, qMax(0, width - fm.horizontalAdvance(".../")));
+        out.append(last);
+      }
+    }
+  }
+  int x = 0;
+  for (Token & t : out)
+  {
+    t.X = x;
+    t.Width = fm.horizontalAdvance(t.Text);
+    x += t.Width;
+  }
+  return out;
+}
+
+int PathLabel::hotToken() const
+{
+  const int x = FMouseX - 5;
+  if (!FHover || x < 0)
+    return -1;
+  for (int i = 0; i < FTokens.size(); ++i)
+    if (x >= FTokens[i].X && x < FTokens[i].X + FTokens[i].Width)
+      return i;
+  return -1;
+}
+
 void PathLabel::paintEvent(QPaintEvent *)
 {
   QPainter p(this);
   const WinLook::Colors & c = WinLook::colors();
   p.fillRect(rect(), FActive ? c.ActiveCaption : c.InactiveCaption);
-  p.setPen(c.CaptionText);
   const QRect r = rect().adjusted(5, 0, -5, 0);
-  // TCustomPathLabel: maska dopisana do ścieżki ("*.*" tylko pod kursorem myszy, bez filtra),
-  // na maskę przypada najwyżej 1/3 szerokości; ścieżka skracana od środka
+  // CalculateAutoHotTrackColor: tekst jaśniejszy (na ciemnym) albo ciemniejszy o co najmniej 80
+  const QColor hotColor = c.CaptionText.lightness() > 128 ? QColor(0xaf, 0xaf, 0xaf) : QColor(0x50, 0x50, 0x50);
+  // Maska dopisana do ścieżki ("*.*" tylko pod kursorem myszy, bez filtra),
+  // na maskę przypada najwyżej 1/3 szerokości
   const QString mask = !FMask.isEmpty() ? FMask : (FHover && !FPath.isEmpty() ? QStringLiteral("*.*") : QString());
   QString path = FPath;
   if (!mask.isEmpty() && !path.endsWith('/'))
     path += '/';
   const QFontMetrics fm = fontMetrics();
-  int maskWidth = mask.isEmpty() ? 0 : fm.horizontalAdvance(mask);
+  const int maskWidth = mask.isEmpty() ? 0 : fm.horizontalAdvance(mask);
   const int pathWidth = maskWidth > r.width() / 3 ? r.width() - r.width() / 3 : r.width() - maskWidth;
-  const QString shownPath = fm.elidedText(path, Qt::ElideMiddle, pathWidth);
-  p.drawText(r, Qt::AlignVCenter | Qt::AlignLeft, shownPath);
+  FTokens = layoutPath(path, pathWidth);
+  // Fragmenty do katalogu pod kursorem w kolorze śledzenia (HotTrack), reszta zwykłym
+  const int hot = hotToken();
+  int end = 0;
+  for (int i = 0; i < FTokens.size(); ++i)
+  {
+    const Token & t = FTokens[i];
+    p.setPen(i <= hot ? hotColor : c.CaptionText);
+    p.drawText(QRect(r.left() + t.X, 0, t.Width + 1, height()), Qt::AlignVCenter | Qt::AlignLeft, t.Text);
+    end = t.X + t.Width;
+  }
+  setToolTip(FTokens.size() && (FTokens.first().Text == ".../" || FTokens.size() > 1 && FTokens[1].Text == ".../")
+               ? FPath + FMask : QString());
   FMaskRect = QRect();
   if (!mask.isEmpty())
   {
-    const int x = r.left() + fm.horizontalAdvance(shownPath);
+    const int x = r.left() + end;
     FMaskRect = QRect(x, 0, qMin(maskWidth, r.right() - x), height());
-    if (FMask.isEmpty())
-      p.setPen(c.Dark ? QColor(0xb0, 0xb0, 0xb0) : QColor(0x50, 0x50, 0x50));   // maska wirtualna
+    // Maska wirtualna i maska pod kursorem w kolorze śledzenia
+    p.setPen(FMask.isEmpty() || FMaskRect.contains(FMouseX, height() / 2) ? hotColor : c.CaptionText);
     p.drawText(FMaskRect, Qt::AlignVCenter | Qt::AlignLeft, fm.elidedText(mask, Qt::ElideRight, FMaskRect.width()));
   }
 }
 
+void PathLabel::mouseMoveEvent(QMouseEvent * e)
+{
+  const int x = int(e->position().x());
+  if (x != FMouseX)
+  {
+    FMouseX = x;
+    update();
+  }
+}
+
+// TCustomPathLabel.Click: kliknięcie katalogu w ścieżce przechodzi do niego, kliknięcie maski –
+// filtr; w obu przypadkach (i poza tekstem) fokus wraca na listę
 void PathLabel::mousePressEvent(QMouseEvent * e)
 {
+  FMouseX = int(e->position().x());
+  if (e->button() != Qt::LeftButton)
+    return;
+  const int hot = hotToken();
+  emit clicked();
   if (FMaskRect.contains(e->position().toPoint()))
     emit maskClicked();
-  else
-    emit clicked();
+  else if (hot >= 0)
+    emit pathClicked(FTokens[hot].Target);
 }
 
 // ---------------------------------------------------------------------------
@@ -201,6 +299,10 @@ FilePanel::FilePanel(Side side, UiDef * ui, QWidget * parent)
   v->addWidget(FPathLabel);
   connect(FPathLabel, &PathLabel::clicked, this, [this] { FView->setFocus(); });
   connect(FPathLabel, &PathLabel::maskClicked, this, [this] { emit filterRequested(this); });
+  connect(FPathLabel, &PathLabel::pathClicked, this, [this](const QString & path) {
+    if (path != FModel->path())
+      navigate(path);
+  });
   FPathLabel->setMouseTracking(true);
 
   FView = new QTreeView(central);

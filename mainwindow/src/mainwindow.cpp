@@ -1596,9 +1596,26 @@ void MainWindow::debugMark(const QString & spec)
         act->trigger();
       }
     }
+    else if (cmd == "pathhover" || cmd == "pathclick")   // mysz nad paskiem ścieżki (x w pikselach)
+    {
+      if (auto * label = FLocal->findChild<PathLabel *>())
+      {
+        const QPointF pos(arg.toInt(), label->height() / 2);
+        QEnterEvent enter(pos, label->mapTo(this, pos), label->mapToGlobal(pos));
+        QCoreApplication::sendEvent(label, &enter);
+        QMouseEvent move(QEvent::MouseMove, pos, label->mapToGlobal(pos), Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(label, &move);
+        if (cmd == "pathclick")
+        {
+          QMouseEvent press(QEvent::MouseButtonPress, pos, label->mapToGlobal(pos), Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+          QCoreApplication::sendEvent(label, &press);
+        }
+      }
+    }
     else if (cmd == "dialog") selectByMask(FLocal, true);
     else if (cmd == "filterdialog") filterPanel(FLocal);
   }
+  std::fprintf(stderr, "katalog: %s\n", qPrintable(FLocal->model()->path()));
   std::fprintf(stderr, "zaznaczone: %s\n", qPrintable(FLocal->explicitlySelectedNames().join(",")));
   QStringList shown;
   for (int r = 0; r < FLocal->model()->rowCount(); ++r) shown << FLocal->model()->entry(r).Name;
