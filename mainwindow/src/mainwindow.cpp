@@ -535,6 +535,8 @@ void MainWindow::connectMiscActions()
   });
   on("CalculateDirectorySizesAction", [this] { if (FActive) FActive->calculateDirectorySizes(); });
   on("PuttyAction", [this] { openInTerminal(); });
+  // Wyczyść pamięć podręczną: port nie buforuje listingów – ponowne wczytanie katalogu zdalnego
+  on("ClearCachesAction", [this] { if (FSftp) FRemote->refresh(); });
   // Pasek sortowania (Current*): aktywny panel
   const QList<QPair<const char *, DirModel::Column>> sorts = {
     {"CurrentSortByNameAction", DirModel::Name}, {"CurrentSortByExtAction", DirModel::Ext},

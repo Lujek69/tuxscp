@@ -203,8 +203,22 @@ Skrypt można uruchamiać wielokrotnie – `~/dane` jest odtwarzany od zera.
   sprzed ostatniej operacji (Ctrl+Shift+S), pliki z tym samym rozszerzeniem (Alt+Num+/Alt+Num−).
   Filtr panelu (Lokalny/Zdalny > Filtr..., Ctrl+Alt+F): maska dopisana do ścieżki nad panelem
   (kliknięcie otwiera filtr), „N odfiltrowanych” w pasku stanu.
-- Do zrobienia: karta lokalna
-  (Ctrl+Shift+N), zmiana nazwy karty, `keepuptodate` w skryptach, grupy użytkowników i pełny czas `ls`
+- Panel kolejki jak w WinSCP: wykonaj teraz (dodatkowe połączenie), wstrzymaj/wznów (także
+  wszystkie), anuluj, w górę/w dół, usuń zakończone, limit prędkości elementu w trakcie, wyłączenie
+  przetwarzania, akcja po opróżnieniu (rozłącz, uśpij, wyłącz komputer), menu kontekstowe, opcje widoku.
+- Okna: Informacje o serwerze/protokole (szyfry, odciski klucza hosta i certyfikatu, możliwości,
+  wolne miejsce), O programie z licencją, Generuj adres URL/kod sesji (URL, plik skryptu, skrypt powłoki,
+  wiersz poleceń), dowiązania symboliczne i twarde (Alt+F6), przestrzenie robocze (zapis i otwieranie).
+- Polecenia: kopiuj/wklej pliki przez schowek, ścieżka i lista plików do schowka, oblicz rozmiary
+  katalogów, zmiana nazwy i kolor karty, otwarte karty, połącz ponownie, synchronizuj przeglądanie,
+  otwórz w kliencie SSH (ssh w emulatorze terminala), pomoc i strony WinSCP.
+- Kolumny paneli: wszystkie kolumny WinSCP, sortowanie z menu i paska, pokaż/ukryj kolumny, menu nagłówka;
+  układ zapisywany w `DirViewParams` w formacie WinSCP.
+- Paski narzędzi: pokaż/ukryj (także pasek klawiszy skrótu), paski stanu, pasek kart, blokada,
+  rozmiar ikon 16/24/32, etykiety tekstowe; menu kontekstowe pasków.
+- Do zrobienia: kopiowanie między dwoma panelami lokalnymi i karta lokalna
+  (Ctrl+Shift+N), zmiana hasła i instalacja klucza publicznego na serwerze, drzewo katalogów,
+  wiersz poleceń, `keepuptodate` w skryptach, grupy użytkowników i pełny czas `ls`
   na stronie SCP, pasek przycisków poleceń własnych, rozszerzenia WinSCP (polecenia z opcjami), suma
   kontrolna przy porównaniu, strona Miejsce zapisu (katalog tymczasowy), pozostałe okna z `.dfm`,
   docelowo przeniesiony rdzeń WinSCP.
