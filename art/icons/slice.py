@@ -108,7 +108,8 @@ def scaled(src, size):
 
 
 def main():
-  manifest = json.load(open(os.path.join(HERE, "icons.json"), encoding="utf-8"))
+  data = json.load(open(os.path.join(HERE, "icons.json"), encoding="utf-8"))
+  manifest, fixes = data["icons"], data.get("fixes", [])
   per_atlas = {}
   for m in manifest:
     per_atlas.setdefault(m["atlas"], []).append(m)
@@ -136,6 +137,20 @@ def main():
         print("pusta komórka:", m["name"])
         continue
       icons[m["name"]] = square(*found)
+
+  # Atlas poprawek (fix-1.png): komórki w kolejności listy "fixes" zastępują ikony z atlasów
+  fix_path = os.path.join(ATLAS, "fix-1.png")
+  if os.path.exists(fix_path) and fixes:
+    fix = clean_alpha(Image.open(fix_path).convert("RGBA"))
+    rows = (len(fixes) + COLS - 1) // COLS
+    cw, ch = fix.width / COLS, fix.height / rows
+    for i, name in enumerate(fixes):
+      if os.path.exists(os.path.join(ATLAS, name + ".png")):
+        continue   # pojedynczy plik ma pierwszeństwo
+      cx, cy = i % COLS, i // COLS
+      found = blobs_bbox(fix.crop((int(cx * cw), int(cy * ch), int((cx + 1) * cw), int((cy + 1) * ch))))
+      if found:
+        icons[name] = square(*found)
 
   for size in SIZES:
     d = os.path.join(THEME, f"{size}x{size}", "actions")

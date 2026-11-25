@@ -358,6 +358,48 @@ Icons, in order:
 9. a blue circle with a white question mark
 ```
 
+## Atlas poprawek: blade ikony (11 ikon, siatka 4×3)
+
+Ikony, które w 16 px wychodzą blade. Dołącz do rozmowy `atlas-1.png` (styl) i wklej prompt;
+wynik zapisz jako `art/icons/atlas/fix-1.png` – skrypt zastąpi nim te ikony.
+
+| # | nazwa | było | teraz |
+|---|---|---|---|
+| 1 | `rename` | a white document with a small blue text cursor / pencil underline | a white document with a THICK dark outline, and a LARGE bold blue text cursor 'I-beam' with a thick blue underline covering the lower half of the document |
+| 2 | `open` | a white document with a small blue arrow pointing out to the upper right | a white document with a THICK dark outline and a LARGE bold blue arrow, as wide as half the icon, pointing out of the document toward the upper right corner |
+| 3 | `copy` | two overlapping white documents | two overlapping documents with THICK dark outlines, the back one filled light blue, the front one white, clearly offset diagonally |
+| 4 | `link` | a white document with a small curved blue shortcut arrow badge in the corner | a white document with a THICK dark outline and a LARGE solid blue curved shortcut arrow in a white rounded square badge covering the lower right third |
+| 5 | `sort-ext` | a dot followed by three small letters with a down arrow (file extension) | a white document with a THICK dark outline and a LARGE solid orange tag/label shape on its lower half (meaning file extension), with a bold blue down arrow on the right; no text |
+| 6 | `sort-size` | three bars of increasing height with a down arrow | three SOLID BLUE vertical bars of increasing height with thick dark outlines, and a bold blue down arrow on the right |
+| 7 | `sort-ascending` | bars of increasing length stacked top to bottom with an up arrow | three SOLID BLUE horizontal bars of increasing length from top to bottom with thick dark outlines, and a bold blue up arrow on the right |
+| 8 | `sort-descending` | bars of decreasing length stacked top to bottom with a down arrow | three SOLID BLUE horizontal bars of decreasing length from top to bottom with thick dark outlines, and a bold blue down arrow on the right |
+| 9 | `close-tab` | a browser-like tab shape with a small red X | a SOLID BLUE rounded browser-tab shape with a thick dark outline and a LARGE red circle with a white X on its right side |
+| 10 | `duplicate-tab` | two overlapping tab shapes | two overlapping SOLID BLUE rounded browser-tab shapes with thick dark outlines, the back one lighter blue, clearly offset |
+| 11 | `disconnect` | a power plug and socket pulled apart, with a small red X | a LARGE solid dark-gray power plug and a separate socket pulled apart with a visible gap, thick outlines, and a LARGE red circle with a white X between them |
+
+Prompt:
+
+```
+Create a single square image (1024x1024) containing exactly 11 icons arranged in a regular grid of 4 columns and 3 rows, read left to right, top to bottom. Each icon is centered in its own equal-sized cell with generous empty padding around it; icons must not touch or overlap each other or the image edge. Leave the remaining 1 cell(s) at the end empty.
+
+A cohesive set of original desktop application toolbar icons for a two-panel file transfer program. Style: clean semi-flat icons in the spirit of classic desktop office/file-manager toolbars, bright friendly colors, subtle vertical gradient allowed, a thin darker outline around every shape, simple bold silhouettes that stay readable when scaled down to 16x16 pixels, minimal detail, front view (no perspective), consistent line weight and lighting across all icons. Fixed palette: folders warm yellow, documents white with gray outline, servers and network blue, positive/upload/play green, delete/stop/error red, navigation arrows blue. Background: fully transparent (or plain pure white if transparency is impossible). No text, no captions, no numbers, no letters (unless the description explicitly asks for a letter), no grid lines, no frames, no drop shadows.
+
+These icons must stay clearly readable at 16x16 pixels: use THICK dark outlines (about twice as thick as usual), large solid saturated color areas, the key symbol filling most of the icon, and no thin light-gray lines or large empty white areas. Match the style of the attached icon atlas exactly.
+
+Icons, in order:
+1. a white document with a THICK dark outline, and a LARGE bold blue text cursor 'I-beam' with a thick blue underline covering the lower half of the document
+2. a white document with a THICK dark outline and a LARGE bold blue arrow, as wide as half the icon, pointing out of the document toward the upper right corner
+3. two overlapping documents with THICK dark outlines, the back one filled light blue, the front one white, clearly offset diagonally
+4. a white document with a THICK dark outline and a LARGE solid blue curved shortcut arrow in a white rounded square badge covering the lower right third
+5. a white document with a THICK dark outline and a LARGE solid orange tag/label shape on its lower half (meaning file extension), with a bold blue down arrow on the right; no text
+6. three SOLID BLUE vertical bars of increasing height with thick dark outlines, and a bold blue down arrow on the right
+7. three SOLID BLUE horizontal bars of increasing length from top to bottom with thick dark outlines, and a bold blue up arrow on the right
+8. three SOLID BLUE horizontal bars of decreasing length from top to bottom with thick dark outlines, and a bold blue down arrow on the right
+9. a SOLID BLUE rounded browser-tab shape with a thick dark outline and a LARGE red circle with a white X on its right side
+10. two overlapping SOLID BLUE rounded browser-tab shapes with thick dark outlines, the back one lighter blue, clearly offset
+11. a LARGE solid dark-gray power plug and a separate socket pulled apart with a visible gap, thick outlines, and a LARGE red circle with a white X between them
+```
+
 ## Pojedyncza ikona (poprawki)
 
 ```

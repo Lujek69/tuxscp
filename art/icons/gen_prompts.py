@@ -145,6 +145,22 @@ GROUPS = [
   ]),
 ]
 
+# Atlas poprawek: ikony blade w 16 px (dużo bieli, cienkie szare linie) – nowe motywy z grubszymi
+# konturami i pełnymi kolorami. atlas/fix-1.png zastępuje te ikony (komórki w tej kolejności).
+FIXES = [
+  ("rename", "a white document with a THICK dark outline, and a LARGE bold blue text cursor 'I-beam' with a thick blue underline covering the lower half of the document"),
+  ("open", "a white document with a THICK dark outline and a LARGE bold blue arrow, as wide as half the icon, pointing out of the document toward the upper right corner"),
+  ("copy", "two overlapping documents with THICK dark outlines, the back one filled light blue, the front one white, clearly offset diagonally"),
+  ("link", "a white document with a THICK dark outline and a LARGE solid blue curved shortcut arrow in a white rounded square badge covering the lower right third"),
+  ("sort-ext", "a white document with a THICK dark outline and a LARGE solid orange tag/label shape on its lower half (meaning file extension), with a bold blue down arrow on the right; no text"),
+  ("sort-size", "three SOLID BLUE vertical bars of increasing height with thick dark outlines, and a bold blue down arrow on the right"),
+  ("sort-ascending", "three SOLID BLUE horizontal bars of increasing length from top to bottom with thick dark outlines, and a bold blue up arrow on the right"),
+  ("sort-descending", "three SOLID BLUE horizontal bars of decreasing length from top to bottom with thick dark outlines, and a bold blue down arrow on the right"),
+  ("close-tab", "a SOLID BLUE rounded browser-tab shape with a thick dark outline and a LARGE red circle with a white X on its right side"),
+  ("duplicate-tab", "two overlapping SOLID BLUE rounded browser-tab shapes with thick dark outlines, the back one lighter blue, clearly offset"),
+  ("disconnect", "a LARGE solid dark-gray power plug and a separate socket pulled apart with a visible gap, thick outlines, and a LARGE red circle with a white X between them"),
+]
+
 STYLE = (
   "A cohesive set of original desktop application toolbar icons for a two-panel file transfer program. "
   "Style: clean semi-flat icons in the spirit of classic desktop office/file-manager toolbars, bright friendly colors, "
@@ -185,6 +201,26 @@ def main():
             f"own equal-sized cell with generous empty padding around it; icons must not touch or overlap each other "
             f"or the image edge." + (f" Leave the remaining {cols * rows - len(icons)} cell(s) at the end empty." if cols * rows != len(icons) else ""),
             "", STYLE, "", "Icons, in order:", lines, "```", ""]
+  cols = 4
+  rows = (len(FIXES) + cols - 1) // cols
+  out += [f"## Atlas poprawek: blade ikony ({len(FIXES)} ikon, siatka {cols}×{rows})", "",
+          "Ikony, które w 16 px wychodzą blade. Dołącz do rozmowy `atlas-1.png` (styl) i wklej prompt;",
+          "wynik zapisz jako `art/icons/atlas/fix-1.png` – skrypt zastąpi nim te ikony.", "",
+          "| # | nazwa | było | teraz |", "|---|---|---|---|"]
+  motifs = {m["name"]: m["motif"] for m in manifest}
+  for i, (name, motif) in enumerate(FIXES, 1):
+    out.append(f"| {i} | `{name}` | {motifs[name]} | {motif} |")
+  lines = "\n".join(f"{i}. {motif}" for i, (_n, motif) in enumerate(FIXES, 1))
+  out += ["", "Prompt:", "", "```",
+          f"Create a single square image (1024x1024) containing exactly {len(FIXES)} icons arranged in a regular "
+          f"grid of {cols} columns and {rows} rows, read left to right, top to bottom. Each icon is centered in its "
+          f"own equal-sized cell with generous empty padding around it; icons must not touch or overlap each other "
+          f"or the image edge. Leave the remaining {cols * rows - len(FIXES)} cell(s) at the end empty.", "",
+          STYLE, "",
+          "These icons must stay clearly readable at 16x16 pixels: use THICK dark outlines (about twice as thick as "
+          "usual), large solid saturated color areas, the key symbol filling most of the icon, and no thin light-gray "
+          "lines or large empty white areas. Match the style of the attached icon atlas exactly.", "",
+          "Icons, in order:", lines, "```", ""]
   out += ["## Pojedyncza ikona (poprawki)", "", "```",
           "Create a single square image (1024x1024) with exactly one icon, centered, with generous empty padding: "
           "<OPIS Z TABELI>.", "", STYLE,
@@ -202,7 +238,7 @@ def main():
   with open(os.path.join(HERE, "PROMPTS.md"), "w", encoding="utf-8") as f:
     f.write("\n".join(out))
   with open(os.path.join(HERE, "icons.json"), "w", encoding="utf-8") as f:
-    json.dump(manifest, f, ensure_ascii=False, indent=1)
+    json.dump({"icons": manifest, "fixes": [n for n, _m in FIXES]}, f, ensure_ascii=False, indent=1)
     f.write("\n")
   used = sorted({i for m in manifest for i in m["imageIndex"]})
   print(f"{len(manifest)} ikon w {len(GROUPS)} atlasach, ImageIndex: {len(used)}")
