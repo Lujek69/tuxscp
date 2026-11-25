@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "config.h"
+#include <QCryptographicHash>
 #include <QCoreApplication>
 #include <QProcess>
 #include "filemasks.h"
@@ -319,6 +320,9 @@ void Configuration::load()
   RefreshRemotePanel = b(ini, Interface, "RefreshRemotePanel", false);
   RefreshRemotePanelInterval = dateTimeSecs(ini, Interface, "RefreshRemotePanelInterval", 60);
   DDWarnLackOfTempSpace = b(ini, Interface, "DDWarnLackOfTempSpace", true);
+  Banners.clear();
+  for (const auto & kv : ini.keys("Configuration\\Banners"))
+    Banners.insert(IniFile::unmungeName(kv.first), kv.second);
   DDWarnLackOfTempSpaceRatio = floatValue(ini, Interface, "DDWarnLackOfTempSpaceRatio", 1.1);
   DDTemporaryDirectory = ini.value(Interface, "DDTemporaryDirectory");
   {
@@ -477,6 +481,9 @@ bool Configuration::save()
   sb(Interface, "RefreshRemotePanel", RefreshRemotePanel);
   ini.setValue(Interface, "RefreshRemotePanelInterval", dateTimeHex(RefreshRemotePanelInterval));
   sb(Interface, "DDWarnLackOfTempSpace", DDWarnLackOfTempSpace);
+  ini.removeSection("Configuration\\Banners");
+  for (auto it = Banners.cbegin(); it != Banners.cend(); ++it)
+    ini.setValue("Configuration\\Banners", IniFile::mungeName(it.key()), it.value());
   {
     QStringList items;
     for (const FileColor & fc : FileColors)   // StoreColor: IntToHex(Color, 6)
@@ -636,4 +643,20 @@ const EditorPreference & Configuration::editorFor(const QString & fileName) cons
     if (FileMasks(e.FileMask).matches(fileName, false, QString(), 0, 0))
       return e;
   return fallback;
+}
+
+// BannerHash: SHA-256 tekstu banera (szesnastkowo)
+static QString bannerHash(const QString & banner)
+{
+  return QString::fromLatin1(QCryptographicHash::hash(banner.toUtf8(), QCryptographicHash::Sha256).toHex());
+}
+
+bool Configuration::showBanner(const QString & sessionKey, const QString & banner) const
+{
+  return Banners.value(sessionKey) != bannerHash(banner);
+}
+
+void Configuration::neverShowBanner(const QString & sessionKey, const QString & banner)
+{
+  Banners.insert(sessionKey, bannerHash(banner));
 }

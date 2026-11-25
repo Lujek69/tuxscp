@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "mainwindow.h"
+#include "msgdlg.h"
+#include "authenticate.h"
 #include "selectmask.h"
 #include "infodialogs.h"
 #include "localcopy.h"
@@ -42,7 +44,6 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QLabel>
-#include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QTextCursor>
 #include <QPushButton>
@@ -662,7 +663,7 @@ void MainWindow::connectMiscActions()
     d.Name = name;
     d.storePasswords(savePassword, savePassword && config().UseMasterPassword ? config().masterPassword(false) : QString());
     if (!SiteStore::saveSite(d))
-      QMessageBox::critical(this, tr("Error"), tr("Cannot write to \"%1\".").arg(SiteStore::path()));
+      MessageDlg::operationError(this, tr("Cannot write to \"%1\".").arg(SiteStore::path()));
     else
       FCurrent->Data.Name = name;
   });
@@ -816,7 +817,7 @@ void MainWindow::saveWorkspace(const QString & presetName)
     d2.storePasswords(savePasswords, savePasswords && config().UseMasterPassword ? config().masterPassword(false) : QString());
     if (!SiteStore::saveSite(d2))
     {
-      QMessageBox::critical(this, tr("Error"), tr("Cannot write to \"%1\".").arg(SiteStore::path()));
+      MessageDlg::operationError(this, tr("Cannot write to \"%1\".").arg(SiteStore::path()));
       return;
     }
   }
@@ -870,7 +871,7 @@ void MainWindow::openInTerminal()
   for (const auto & [program, sep] : terminals)
     if (!QStandardPaths::findExecutable(program).isEmpty() && QProcess::startDetached(program, sep + ssh))
       return;
-  QMessageBox::warning(this, AppName, tr("Cannot find a terminal emulator. Set the TERMINAL environment variable."));
+  MessageDlg::warning(this, tr("Cannot find a terminal emulator. Set the TERMINAL environment variable."));
 }
 
 // ---------------------------------------------------------------------------
@@ -1161,7 +1162,7 @@ void MainWindow::remoteTransferFiles(const QStringList & sources, bool move)
       disconnect(*c);
       delete c;
       if (!error.isEmpty())
-        QMessageBox::critical(this, tr("Error"), error);
+        MessageDlg::operationError(this, error);
       FRemote->refresh();
     });
   };
@@ -1326,7 +1327,7 @@ void MainWindow::onQueueEmpty(SessionTab * tab)
     ? tr("%1\n\nDo you want to close application?").arg(closed)
     : tr("%s\n\nDo you want to terminate %1 remaining session(s) and close the application?").arg(FSessions.size())
         .replace("%s", closed);
-  if (QMessageBox::question(this, AppName, text, QMessageBox::Yes | QMessageBox::No) == QMessageBox::Yes)
+  if (MessageDlg::confirm(this, text))
   {
     FForceClose = true;
     close();
@@ -1621,18 +1622,20 @@ void MainWindow::transferPresetAutoSelect()
   QString info = config().currentCopyParam().infoStr("\n", copyParamAttrs(true, FProtocol));
   if (index >= 0)
     info += "\n \n" + tr("Autoselection rule:\n%1").arg(list[index].ruleInfo("\n"));
-  QMessageBox box(QMessageBox::Information, AppName, "<b>" + message.toHtmlEscaped() + "</b>", QMessageBox::Ok, this);
-  box.setInformativeText(info);
-  QPushButton * configure = box.addButton(tr("&Configure..."), QMessageBox::ActionRole);
-  auto * never = new QCheckBox(tr("Never ask me a&gain"));
-  box.setCheckBox(never);
-  box.exec();
-  if (never->isChecked())
+  bool never = false;
+  MessageDlg::Params p;
+  p.MoreMessages = info;
+  p.Aliases = {{MessageDlg::Ignore, tr("&Configure...")}};
+  p.NeverAskAgainCheck = true;
+  p.NeverAskAgain = &never;
+  const unsigned a = MessageDlg::show(this, MessageDlg::mainInstruction(message), MessageDlg::Information,
+                                      MessageDlg::OK | MessageDlg::Ignore, p);
+  if (never)
   {
     config().CopyParamAutoSelectNotice = false;
     config().save();
   }
-  if (box.clickedButton() == configure)
+  if (a == MessageDlg::Ignore)
     showPreferences("CopyParamListSheet");
 }
 
@@ -1753,7 +1756,7 @@ void MainWindow::adHocCustomCommand()
     const QString text = tr("Custom command '%1' cannot be executed right now. You may need to select files for the "
                             "command or open a session first.").arg(command.Command);
     const int dot = int(text.indexOf(". "));
-    QMessageBox::critical(this, tr("Error"), "<b>" + text.left(dot + 1).toHtmlEscaped() + "</b> " +
+    MessageDlg::operationError(this, "<b>" + text.left(dot + 1).toHtmlEscaped() + "</b> " +
                                                text.mid(dot + 2).toHtmlEscaped());
     return;
   }
@@ -1823,7 +1826,7 @@ bool MainWindow::runRemoteCommand(const RemoteCommandJob & job, QString & output
   progress.reset();
   if (!error.isEmpty())
   {
-    QMessageBox::critical(this, tr("Error"), error);
+    MessageDlg::operationError(this, error);
     return false;
   }
   return true;
@@ -1837,7 +1840,7 @@ bool MainWindow::runLocalCommand(const QString & command, const QString & dir, b
   {
     if (!QProcess::startDetached("/bin/sh", {"-c", command}, dir))
     {
-      QMessageBox::critical(this, tr("Error"), tr("Cannot execute '%1'.").arg(command));
+      MessageDlg::operationError(this, tr("Cannot execute '%1'.").arg(command));
       return false;
     }
     return true;
@@ -1851,7 +1854,7 @@ bool MainWindow::runLocalCommand(const QString & command, const QString & dir, b
   p.start("/bin/sh", {"-c", command});
   if (!p.waitForStarted())
   {
-    QMessageBox::critical(this, tr("Error"), tr("Cannot execute '%1'.").arg(command));
+    MessageDlg::operationError(this, tr("Cannot execute '%1'.").arg(command));
     return false;
   }
   p.closeWriteChannel();
@@ -1905,7 +1908,7 @@ void MainWindow::runCustomCommand(const CustomCommandType & command)
       if (command.Params & ccShowResults)
         openConsole(output);
       else if (command.Params & ccShowResultsInMsgBox)
-        QMessageBox::information(this, AppName, output.trimmed());
+        MessageDlg::information(this, output.trimmed());
     }
     return;
   }
@@ -1959,8 +1962,7 @@ void MainWindow::runCustomCommand(const CustomCommandType & command)
       }();
       if (locals.size() != 1 && locals.size() != files.size())
       {
-        QMessageBox::critical(this, tr("Error"),
-                              tr("To use selected custom command only one file must be selected in one panel to execute the command "
+        MessageDlg::operationError(this, tr("To use selected custom command only one file must be selected in one panel to execute the command "
                                  "with the file for each selected file in an opposite panel. Alternatively same number of files can "
                                  "be selected in both panels to execute the command for file pairs."));
         ok = false;
@@ -1993,7 +1995,7 @@ void MainWindow::runCustomCommand(const CustomCommandType & command)
   if (command.Params & ccCopyResults)
     QApplication::clipboard()->setText(output);
   if ((command.Params & ccShowResultsInMsgBox) && !output.isEmpty())
-    QMessageBox::information(this, AppName, output);
+    MessageDlg::information(this, output);
 }
 
 // TCustomScpExplorerForm::RemoteFindFiles / ShowFileFindDialog: jedno niemodalne okno,
@@ -2071,15 +2073,16 @@ void MainWindow::closeEvent(QCloseEvent * e)
     const QString text = remote.size() == 1
                            ? tr("Terminate session '%1' and close application?").arg(remote.first()->Data.sessionName())
                            : tr("Terminate all sessions and close application?");
-    QMessageBox box(QMessageBox::Question, AppName, text, QMessageBox::Ok | QMessageBox::Cancel, this);
-    auto * never = new QCheckBox(tr("Never ask me a&gain"));   // NEVER_ASK_AGAIN
-    box.setCheckBox(never);
-    if (box.exec() != QMessageBox::Ok)
+    bool never = false;
+    MessageDlg::Params p;
+    p.NeverAskAgainCheck = true;   // NEVER_ASK_AGAIN
+    p.NeverAskAgain = &never;
+    if (MessageDlg::show(this, text, MessageDlg::Confirmation, MessageDlg::OK | MessageDlg::Cancel, p) != MessageDlg::OK)
     {
       e->ignore();
       return;
     }
-    if (never->isChecked())
+    if (never)
     {
       config().ConfirmClosingSession = false;
       config().save();
@@ -2182,7 +2185,7 @@ void MainWindow::openSession(const SessionData & data)
 {
   if (data.HostName.isEmpty())
   {
-    QMessageBox::warning(this, tr("Warning"), tr("Host name must be specified."));
+    MessageDlg::warning(this, tr("Host name must be specified."));
     showLogin();
     return;
   }
@@ -2200,7 +2203,7 @@ void MainWindow::openSession(const SessionData & data)
     QString error;
     if (!session.loadPasswords(master, error))
     {
-      QMessageBox::critical(this, tr("Error"), error);
+      MessageDlg::operationError(this, error);
       showLogin();
       return;
     }
@@ -2211,23 +2214,29 @@ void MainWindow::openSession(const SessionData & data)
   const auto sessionLog = std::make_shared<SessionLog>(session);
   sessionLog->addStartupInfo(session);
   fs->setLog(sessionLog, QString());
-  auto * dlg = new QDialog(this);
-  dlg->setWindowTitle(QString("%1 - %2").arg(data.sessionName(), AppName));
-  dlg->setModal(true);
-  auto * v = new QVBoxLayout(dlg);
-  auto * log = new QPlainTextEdit(dlg);
-  log->setReadOnly(true);
-  log->setFixedSize(420, 150);
-  v->addWidget(log);
-  auto * abort = new QPushButton(tr("Abort"), dlg);
-  auto * h = new QHBoxLayout;
-  h->addStretch();
-  h->addWidget(abort);
-  v->addLayout(h);
-  connect(fs, &RemoteFileSystem::progress, log, &QPlainTextEdit::appendPlainText);
+  // Okno łączenia (TAuthenticateForm): dziennik postępu, pytania o hasło i baner w tym samym oknie
+  auto * dlg = new AuthenticateDialog(this, QString("%1 - %2").arg(data.sessionName(), AppName));
+  connect(fs, &RemoteFileSystem::progress, dlg, &AuthenticateDialog::addLog);
+  auto remembered = std::make_shared<QString>();   // "Zapamiętaj hasło dla tej sesji" – dla kolejki i wznawiania
+  {
+    QPointer<AuthenticateDialog> pd(dlg);
+    RemoteFileSystem::Prompter prompter;
+    prompter.Password = [this, pd, remembered](const QString & title, const QString & prompt, bool echo) {
+      if (!pd)
+        return QString();
+      bool remember = false;
+      const bool isPassword = !echo && title == tr("Password");
+      const QString answer = pd->prompt(title, prompt, echo, isPassword, &remember);
+      if (remember)
+        *remembered = answer;
+      return answer;
+    };
+    prompter.Banner = [pd](const QString & banner, bool & never) { return pd && pd->banner(banner, never); };
+    fs->setPrompter(prompter);
+  }
 
-  auto done = std::make_shared<bool>(false);  // abort / sukces / błąd – tylko jedno z nich
-  connect(abort, &QPushButton::clicked, dlg, [=] {
+  auto done = std::make_shared<bool>(false);  // przerwanie / sukces / błąd – tylko jedno z nich
+  connect(dlg, &AuthenticateDialog::aborted, this, [=] {
     if (*done) return;
     *done = true;
     dlg->deleteLater();
@@ -2237,16 +2246,20 @@ void MainWindow::openSession(const SessionData & data)
     if (*done) return;
     *done = true;
     dlg->deleteLater();
+    fs->setPrompter({});   // dalsze pytania (np. przy ponownym połączeniu) w zwykłych oknach
+    SessionData tabSession = session;
+    if (!remembered->isNull() && tabSession.Password.isEmpty())
+      tabSession.Password = *remembered;
     // Nowa karta (TTerminalManager::NewSession) – bieżąca sesja zostaje otwarta w swojej karcie
     auto * tab = new SessionTab;
     tab->Fs = fs;
     tab->Data = data;
-    tab->Session = session;
+    tab->Session = tabSession;
     tab->Protocol = data.Protocol;
     tab->Start = QDateTime::currentDateTime();
     tab->RemotePath = data.RemoteDirectory.isEmpty() ? home : data.RemoteDirectory;
     tab->LocalPath = data.LocalDirectory.isEmpty() ? FLocal->model()->path() : data.LocalDirectory;
-    tab->Queue = new TransferQueue(this, session, this);   // z odszyfrowanymi hasłami
+    tab->Queue = new TransferQueue(this, tabSession, this);   // z odszyfrowanymi hasłami
     tab->Queue->setLog(sessionLog, "[Background 1] ");
     connect(fs, &RemoteFileSystem::connectionLost, this, [this, tab](const QString & msg) { onConnectionLost(tab, msg); });
     connect(tab->Queue, &TransferQueue::changed, this, [this, tab] {
@@ -2279,7 +2292,7 @@ void MainWindow::openSession(const SessionData & data)
       if (config().FlashTaskbar && !isActiveWindow())
         QApplication::alert(this);
       if (!error.isEmpty() && !canceled)
-        QMessageBox::critical(this, tr("Error"), error);
+        MessageDlg::operationError(this, error);
     });
     FSessions << tab;
     switchToSession(tab);
@@ -2290,7 +2303,7 @@ void MainWindow::openSession(const SessionData & data)
     *done = true;
     dlg->deleteLater();
     fs->deleteLater();
-    QMessageBox::critical(this, tr("Error"), msg);
+    MessageDlg::operationError(this, msg);
     showLogin();  // jak WinSCP: po nieudanym logowaniu wraca okno logowania
   });
   dlg->show();
@@ -2430,28 +2443,22 @@ void MainWindow::onConnectionLost(SessionTab * s, const QString & message)
   }
   if (!current)
     switchToSession(s);
-  QMessageBox box(QMessageBox::Critical, tr("Error"), message, QMessageBox::NoButton, this);
-  QPushButton * reconnect = box.addButton(tr("&Reconnect"), QMessageBox::AcceptRole);
-  box.addButton(QMessageBox::Cancel);
-  box.setDefaultButton(reconnect);
-  const QString caption = reconnect->text();
-  int left = config().SessionReopenAutoIdleOn ? config().SessionReopenAutoIdle / 1000 : 0;
-  QTimer countdown;
-  if (left > 0)
+  // Utracone połączenie: Połącz ponownie (z odliczaniem przy automatycznym wznawianiu) / Anuluj
+  MessageDlg::Params p;
+  p.Aliases = {{MessageDlg::Retry, tr("&Reconnect")}};
+  const int split = int(message.indexOf("\n\n"));
+  if (split > 0)
+    p.MoreMessages = message.mid(split + 2);
+  if (config().SessionReopenAutoIdleOn && config().SessionReopenAutoIdle >= 1000)
   {
-    reconnect->setText(QString("%1 (%2 s)").arg(caption).arg(left));   // TIMEOUT_BUTTON
-    connect(&countdown, &QTimer::timeout, &box, [&] {
-      if (--left <= 0)
-        reconnect->click();
-      else
-        reconnect->setText(QString("%1 (%2 s)").arg(caption).arg(left));
-    });
-    countdown.start(1000);
+    p.Timeout = config().SessionReopenAutoIdle / 1000;
+    p.TimeoutAnswer = MessageDlg::Retry;
   }
-  box.exec();
+  const unsigned a = MessageDlg::show(this, split > 0 ? message.left(split) : message, MessageDlg::Error,
+                                      MessageDlg::Retry | MessageDlg::Cancel, p);
   if (!FSessions.contains(s))
     return;
-  if (box.clickedButton() == reconnect)
+  if (a == MessageDlg::Retry)
     reconnectTab(s);
   else
     closeSessionTab(s);
@@ -2984,17 +2991,19 @@ QList<QUrl> MainWindow::downloadForDrag(const QStringList & remotePaths)
     const qint64 free = QStorageInfo(dir).bytesAvailable();
     if (free >= 0 && free < qint64(required * config().DDWarnLackOfTempSpaceRatio))
     {
-      QMessageBox box(QMessageBox::Warning, AppName,
-                      tr("Too little space on temporary drive!\n\nWhen dragging files from remote directory, files are "
-                         "downloaded first to temporary directory '%1'. There are %2 free on the drive. Total size of "
-                         "dragged files is %3.\n\nNote: Temporary directory can be changed from Preferences window.\n\n"
-                         "Do you still want to download files?")
-                        .arg(base, DirModel::formatBytes(free), DirModel::formatBytes(required)),
-                      QMessageBox::Yes | QMessageBox::No, this);
-      auto * never = new QCheckBox(tr("Never ask me a&gain"));
-      box.setCheckBox(never);
-      const bool yes = box.exec() == QMessageBox::Yes;
-      if (yes && never->isChecked())
+      const QString text = tr("Too little space on temporary drive!\n\nWhen dragging files from remote directory, files are "
+                              "downloaded first to temporary directory '%1'. There are %2 free on the drive. Total size of "
+                              "dragged files is %3.\n\nNote: Temporary directory can be changed from Preferences window.\n\n"
+                              "Do you still want to download files?")
+                             .arg(base, DirModel::formatBytes(free), DirModel::formatBytes(required));
+      bool never = false;
+      MessageDlg::Params p;
+      p.NeverAskAgainCheck = true;
+      p.NeverAskAgain = &never;
+      const bool yes = MessageDlg::show(this, MessageDlg::mainInstruction(text.section("\n\n", 0, 0)) + "\n\n" +
+                                                text.section("\n\n", 1),
+                                        MessageDlg::Warning, MessageDlg::Yes | MessageDlg::No, p) == MessageDlg::Yes;
+      if (yes && never)
       {
         config().DDWarnLackOfTempSpace = false;
         config().save();
@@ -3095,7 +3104,7 @@ bool MainWindow::launchExternal(const QString & editor, const QString & file)
         ok = XdgApps::launch(app, file);
       }
   if (!ok)
-    QMessageBox::critical(this, tr("Error"), tr("Cannot launch editor '%1'.").arg(name));   // EDITOR_ERROR
+    MessageDlg::operationError(this, tr("Cannot launch editor '%1'.").arg(name));   // EDITOR_ERROR
   return ok;
 }
 
@@ -3213,12 +3222,13 @@ void MainWindow::editRemote(const QString & remotePath, const QString & editor, 
   // INTERNAL_EDITOR_LARGE_FILE2
   const qint64 size = QFileInfo(local).size();
   if (config().EditorWarnLargeFile && size > qint64(config().EditorLargeFileSize) * 1024 &&
-      QMessageBox::warning(this, tr("Warning"),
-                           tr("<b>Try to open large file?</b><br><br>The file you are trying to open in an internal editor "
+      MessageDlg::show(this, tr("<b>Try to open large file?</b><br><br>The file you are trying to open in an internal editor "
                               "is too large (%1). The internal editor is not designed for editing large files. Consider "
                               "using an external editor capable of editing large files.<br><br>You may try to open the "
-                              "file anyway, but the editor may fail.").arg(DirModel::formatBytes(size)),
-                           QMessageBox::Open | QMessageBox::Cancel) != QMessageBox::Open)
+                              "file anyway, but the editor may fail.").arg(DirModel::formatBytes(size))
+                             .replace("<b>", "**").replace("</b>", "**").replace("<br>", "\n"),
+                       MessageDlg::Warning, MessageDlg::OK | MessageDlg::Cancel,
+                       MessageDlg::Params{QString(), {{MessageDlg::OK, tr("&Open")}}}) != MessageDlg::OK)
     return;
   auto * window = new EditorWindow(local, QString("%1 - %2").arg(remotePath, FSftp->session().sessionName()));
   connect(window, &EditorWindow::saved, this, [this, window, remoteDir](const QString & file) {
@@ -3234,8 +3244,7 @@ void MainWindow::uploadEdited(const QString & localFile, const QString & remoteD
   TransferQueue * queue = FEditQueues.contains(localFile) ? FEditQueues.value(localFile).data() : FQueue;
   if (!queue)
   {
-    QMessageBox::critical(editor ? static_cast<QWidget *>(editor) : this, tr("Error"),
-                          tr("Cannot upload file '%1': the session was closed.").arg(QFileInfo(localFile).fileName()));
+    MessageDlg::operationError(editor ? static_cast<QWidget *>(editor) : this, tr("Cannot upload file '%1': the session was closed.").arg(QFileInfo(localFile).fileName()));
     return;
   }
   const CopyParam params = editCopyParam(FEditTextMode.contains(localFile));
@@ -3251,7 +3260,7 @@ void MainWindow::uploadEdited(const QString & localFile, const QString & remoteD
     if (ed)
       ed->setUploading(false);
     if (!error.isEmpty() && !canceled)
-      QMessageBox::critical(ed ? static_cast<QWidget *>(ed) : this, tr("Error"), error);
+      MessageDlg::operationError(ed ? static_cast<QWidget *>(ed) : this, error);
     else if (queue == FQueue && FRemote->model()->path() == remoteDir)
       FRemote->refresh();
   });
@@ -3290,7 +3299,7 @@ void MainWindow::synchronize()
 {
   if (!FSftp || !FQueue)
   {
-    QMessageBox::information(this, AppName, tr("Copying between two local panels is not supported yet. "
+    MessageDlg::information(this, tr("Copying between two local panels is not supported yet. "
                                                "Connect to a server first."));
     return;
   }
@@ -3332,7 +3341,7 @@ void MainWindow::synchronize()
     return;
   if (!error.isEmpty())
   {
-    QMessageBox::critical(this, tr("Error"), error);
+    MessageDlg::operationError(this, error);
     return;
   }
   bool any = false;
@@ -3340,7 +3349,7 @@ void MainWindow::synchronize()
     any |= it.Checked;
   if (items.isEmpty() || (!params.PreviewChanges && !any))
   {
-    QMessageBox::information(this, AppName, tr("No differences found."));   // COMPARE_NO_DIFFERENCES
+    MessageDlg::information(this, tr("No differences found."));   // COMPARE_NO_DIFFERENCES
     return;
   }
   if (params.PreviewChanges)
@@ -3388,14 +3397,14 @@ void MainWindow::compareDirectories()
   FLocal->selectNames(selLocal);
   FRemote->selectNames(selRemote);
   if (selLocal.isEmpty() && selRemote.isEmpty())
-    QMessageBox::information(this, AppName, tr("No differences found."));
+    MessageDlg::information(this, tr("No differences found."));
 }
 
 void MainWindow::keepUpToDate()
 {
   if (!FSftp || !FQueue)
   {
-    QMessageBox::information(this, AppName, tr("Copying between two local panels is not supported yet. "
+    MessageDlg::information(this, tr("Copying between two local panels is not supported yet. "
                                                "Connect to a server first."));
     return;
   }

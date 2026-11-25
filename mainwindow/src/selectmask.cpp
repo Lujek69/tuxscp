@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "selectmask.h"
+#include "msgdlg.h"
 
 #include "config.h"
 #include "dfmform.h"
@@ -16,7 +17,6 @@
 #include <QLineEdit>
 #include <QLocale>
 #include <QMenu>
-#include <QMessageBox>
 #include <QPushButton>
 
 namespace {
@@ -123,7 +123,7 @@ bool SelectMask::execute(QWidget * parent, Mode mode, QString & mask, bool * dir
     QString error;
     if (!FileMasks(edit->currentText()).isValid(&error))
     {
-      QMessageBox::critical(&d, QCoreApplication::applicationName(), error);
+      MessageDlg::operationError(&d, error);
       edit->setFocus();
       return;
     }

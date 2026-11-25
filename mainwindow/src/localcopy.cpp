@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "localcopy.h"
+#include "msgdlg.h"
 
 #include "config.h"
 #include "copyparam.h"
@@ -17,7 +18,6 @@
 #include <QIcon>
 #include <QLabel>
 #include <QLineEdit>
-#include <QMessageBox>
 #include <QProgressDialog>
 #include <QPushButton>
 #include <QThread>
@@ -114,13 +114,12 @@ private:
       return true;
     int answer = 0;
     QMetaObject::invokeMethod(FUi, [&] {
-      QMessageBox box(QMessageBox::Critical, QApplication::applicationName(), message, QMessageBox::NoButton, FUi);
-      QPushButton * abort = box.addButton(tr("&Abort"), QMessageBox::RejectRole);
-      QPushButton * skip = box.addButton(tr("&Skip"), QMessageBox::AcceptRole);
-      QPushButton * skipAll = box.addButton(tr("Ski&p all"), QMessageBox::AcceptRole);
-      box.setDefaultButton(abort);
-      box.exec();
-      answer = box.clickedButton() == skip ? 1 : box.clickedButton() == skipAll ? 2 : 0;
+      MessageDlg::Params p;
+      p.Aliases = {{MessageDlg::All, tr("Ski&p all")}};
+      p.DefaultAnswer = MessageDlg::Abort;
+      const unsigned a = MessageDlg::show(FUi, message, MessageDlg::Error,
+                                          MessageDlg::Abort | MessageDlg::Skip | MessageDlg::All, p);
+      answer = a == MessageDlg::Skip ? 1 : a == MessageDlg::All ? 2 : 0;
     }, Qt::BlockingQueuedConnection);
     if (answer == 2)
       FSkipAll = true;
@@ -146,26 +145,19 @@ private:
     QMetaObject::invokeMethod(FUi, [&] {
       const QFileInfo s(src), d(dst);
       const QLocale l;
-      QMessageBox box(FUi);
-      box.setWindowTitle(tr("Confirm"));
-      box.setIcon(QMessageBox::Question);
       const QString full = tr("Overwrite local file '%1'?\n\nDestination directory already contains file "
                               "'%2'.\nChoose, if you want to overwrite the file or skip this transfer and "
                               "keep existing file.").arg(d.fileName(), d.fileName());
-      box.setText("<b>" + full.section("\n\n", 0, 0).toHtmlEscaped() + "</b>");
-      box.setInformativeText(full.section("\n\n", 1) + "\n\n" +
-                             tr("%1\n \nNew:      \t%2 bytes, %3\nExisting: \t%4 bytes, %5")
-                               .arg(QString(), l.toString(s.size()), l.toString(s.lastModified(), QLocale::ShortFormat),
-                                    l.toString(d.size()), l.toString(d.lastModified(), QLocale::ShortFormat)).trimmed());
-      QPushButton * yes = box.addButton(tr("&Yes"), QMessageBox::YesRole);
-      QPushButton * yesAll = box.addButton(tr("Yes to &All"), QMessageBox::YesRole);
-      QPushButton * no = box.addButton(tr("&No"), QMessageBox::NoRole);
-      QPushButton * noAll = box.addButton(tr("N&o to All"), QMessageBox::NoRole);
-      box.addButton(QMessageBox::Cancel);
-      box.setDefaultButton(yes);
-      box.exec();
-      answer = box.clickedButton() == yes ? 0 : box.clickedButton() == yesAll ? 1 : box.clickedButton() == no ? 2
-             : box.clickedButton() == noAll ? 3 : 4;
+      const QString details = tr("%1\n \nNew:      \t%2 bytes, %3\nExisting: \t%4 bytes, %5")
+                                .arg(QString(), l.toString(s.size()), l.toString(s.lastModified(), QLocale::ShortFormat),
+                                     l.toString(d.size()), l.toString(d.lastModified(), QLocale::ShortFormat)).trimmed();
+      const unsigned a = MessageDlg::show(FUi, MessageDlg::mainInstruction(full.section("\n\n", 0, 0)) + "\n\n" +
+                                            full.section("\n\n", 1) + "\n\n" + details,
+                                          MessageDlg::Confirmation,
+                                          MessageDlg::Yes | MessageDlg::YesToAll | MessageDlg::No | MessageDlg::NoToAll |
+                                            MessageDlg::Cancel);
+      answer = a == MessageDlg::Yes ? 0 : a == MessageDlg::YesToAll ? 1 : a == MessageDlg::No ? 2
+             : a == MessageDlg::NoToAll ? 3 : 4;
     }, Qt::BlockingQueuedConnection);
     if (answer == 1) FOverwriteAll = 1;
     if (answer == 3) FOverwriteAll = 2;
@@ -346,15 +338,14 @@ bool LocalCopy::dialog(QWidget * parent, bool move, const QStringList & sources,
     const QString dir = QFileInfo(text).path();
     if (!QFileInfo(dir).isDir())
     {
-      QMessageBox::critical(&d, QApplication::applicationName(), tr("File or folder '%1' does not exist.").arg(dir));
+      MessageDlg::operationError(&d, tr("File or folder '%1' does not exist.").arg(dir));
       return;
     }
     const QString m = QFileInfo(text).fileName();
     if (sources.size() > 1 && !m.contains('*') && !m.contains('?'))
     {
       // CopyDialogValidateFileMask: wiele plików do jednej nazwy
-      QMessageBox::critical(&d, QApplication::applicationName(),
-                            tr("You are about to transfer multiple files into a single file '%1'.").arg(m));
+      MessageDlg::operationError(&d, tr("You are about to transfer multiple files into a single file '%1'.").arg(m));
       return;
     }
     edit->setEditText(text);

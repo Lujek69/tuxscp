@@ -7,6 +7,9 @@
 #include "editorprefsdialog.h"
 #include "selectmask.h"
 #include "infodialogs.h"
+#include "msgdlg.h"
+#include "authenticate.h"
+#include "remotefilesystem.h"
 #include "customcommanddialogs.h"
 #include <QAbstractButton>
 #include <QPushButton>
@@ -185,6 +188,54 @@ int main(int argc, char ** argv)
         QString error;
         if (!LoginDialog::createDesktopShortcut(which.mid(8), error))
           qWarning("%s", qPrintable(error));
+      }
+      else if (which == "msgerror")
+        MessageDlg::operationError(&w, QCoreApplication::translate("x", "Cannot create remote file '%1'.")
+                                         .arg("/var/www/index.html") +
+                                         "\n\nPermission denied.\nError code: 3\nError message from server: Permission denied");
+      else if (which == "msgconfirm")
+      {
+        MessageDlg::Params p;
+        p.NeverAskAgainCheck = true;
+        MessageDlg::show(&w, MessageDlg::mainInstruction(QCoreApplication::translate("x", "Delete 3 files?")) +
+                               "\n\n" + "a.txt, b.txt, c.txt", MessageDlg::Confirmation, MessageDlg::OK | MessageDlg::Cancel, p);
+      }
+      else if (which == "msgtimeout")
+      {
+        MessageDlg::Params p;
+        p.Timeout = 9;
+        p.TimeoutAnswer = MessageDlg::Retry;
+        MessageDlg::show(&w, "Network error: Connection to \"server\" timed out.", MessageDlg::Error,
+                         MessageDlg::Retry | MessageDlg::Abort, p);
+      }
+      else if (which == "msghostkey" || which == "msgoverwrite" || which == "msgask")
+      {
+        RemoteFileSystem fs(&w);
+        if (which == "msghostkey")
+          fs.askHostKey("192.168.100.6:22", "ssh-ed25519", "ssh-ed25519 255 SHA256:Xc3kQ1Hk2b0oAkd8Hq3E9v6YlqR9pX4sT7uWm2ZcN0A", false);
+        else if (which == "msgoverwrite")
+          fs.askOverwrite("/home/test/dane/raport.txt", true, 20480, QDateTime::currentDateTime(), 12288,
+                          QDateTime::currentDateTime().addDays(-3));
+        else
+          fs.askError(QCoreApplication::translate("x", "Cannot open remote file '%1'.").arg("/etc/shadow") +
+                      "\n\nPermission denied.\nError code: 3\nError message from server: Permission denied");
+      }
+      else if (which == "authprompt" || which == "authbanner" || which == "authlog")
+      {
+        auto * a = new AuthenticateDialog(&w, "test@192.168.100.6 - LinuxSCP");
+        for (const char * m : {"Searching for host...", "Connecting to host...", "Authenticating...",
+                               "Using username \"test\"."})
+          a->addLog(QCoreApplication::translate("x", m));
+        a->show();
+        QTimer::singleShot(100, a, [a, which] {
+          bool flag = false;
+          if (which == "authprompt")
+            a->prompt(QCoreApplication::translate("x", "Password"), QCoreApplication::translate("x", "Password:"), false,
+                      true, &flag);
+          else if (which == "authbanner")
+            a->banner("Authorized access only.\nAll activity on this system is logged and monitored.\n\n"
+                      "Maintenance window: Sunday 02:00-04:00 UTC.", flag);
+        });
       }
       else if (which == "about")
         InfoDialogs::about(&w);

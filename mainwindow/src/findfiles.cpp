@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "findfiles.h"
+#include "msgdlg.h"
 #include "config.h"
 #include "dfmform.h"
 #include "dirmodel.h"
@@ -18,7 +19,6 @@
 #include <QLabel>
 #include <QLocale>
 #include <QMenu>
-#include <QMessageBox>
 #include <QPushButton>
 #include <QTreeWidget>
 
@@ -174,7 +174,7 @@ void FileFindDialog::init(RemoteFileSystem * fs, const QString & directory)
             if (FDeleting.contains(FView->topLevelItem(i)->data(0, PathRole).toString()))
               delete FView->takeTopLevelItem(i);
         else
-          QMessageBox::critical(this, tr("Error"), error);
+          MessageDlg::operationError(this, error);
         FDeleting.clear();
         updateControls();
       });
@@ -244,7 +244,7 @@ void FileFindDialog::start()
   QString error;
   if (!FileMasks(maskEdit->currentText()).isValid(&error))
   {
-    QMessageBox::critical(this, tr("Error"), error);
+    MessageDlg::operationError(this, error);
     maskEdit->setFocus();
     return;
   }
@@ -323,7 +323,7 @@ void FileFindDialog::onFinished(int id, const QString & error, bool canceled)
   FState = canceled || FState == Aborting ? Aborted : Done;
   updateControls();
   if (!error.isEmpty())
-    QMessageBox::critical(this, tr("Error"), error);
+    MessageDlg::operationError(this, error);
   if (!FFocusPath.isEmpty())
   {
     const QString p = FFocusPath;
@@ -374,7 +374,7 @@ void FileFindDialog::deleteFiles()
     const QString name = paths.first().mid(paths.first().lastIndexOf('/') + 1);
     const QString text = paths.size() == 1 ? tr("Are you sure you want to delete file '%1'?").arg(name)
                                            : tr("Are you sure you want to delete %1 selected files?").arg(paths.size());
-    if (QMessageBox::question(this, tr("Confirm"), text, QMessageBox::Ok | QMessageBox::Cancel) != QMessageBox::Ok)
+    if (!MessageDlg::confirm(this, text, MessageDlg::OK | MessageDlg::Cancel))
       return;
   }
   FDeleting = paths;

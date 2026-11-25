@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "editor.h"
+#include "msgdlg.h"
 #include <QApplication>
 #include "mainwindow.h"
 #include "config.h"
@@ -18,7 +19,6 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
-#include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QRadioButton>
@@ -134,9 +134,8 @@ EditorWindow::EditorWindow(const QString & localFile, const QString & caption, Q
     encGroup->addAction(a);
     connect(a, &QAction::triggered, this, [this, enc = e.second] {
       if (FEdit->document()->isModified() &&
-          QMessageBox::question(this, tr("Confirm"),
-                                tr("File was modified. Changes will be lost, if file is reloaded using different "
-                                   "encoding. Continue?"), QMessageBox::Ok | QMessageBox::Cancel) != QMessageBox::Ok)
+          !MessageDlg::confirm(this, tr("File was modified. Changes will be lost, if file is reloaded using different "
+                                        "encoding. Continue?"), MessageDlg::OK | MessageDlg::Cancel))
         return;
       load(enc);
     });
@@ -205,7 +204,7 @@ bool EditorWindow::load(const QByteArray & encoding)
   QFile f(FFile);
   if (!f.open(QIODevice::ReadOnly))
   {
-    QMessageBox::critical(this, tr("Error"), tr("Error loading file '%1'.").arg(FFile) + "\n\n" + f.errorString());
+    MessageDlg::operationError(this, tr("Error loading file '%1'.").arg(FFile) + "\n\n" + f.errorString());
     return false;
   }
   QByteArray data = f.readAll();
@@ -218,8 +217,7 @@ bool EditorWindow::load(const QByteArray & encoding)
   if (!decoder.isValid() || decoder.hasError())
   {
     // EDITOR_ENCODING_ERROR + EDITOR_ENCODING_REVERTED
-    QMessageBox::warning(this, tr("Warning"),
-                         tr("Error loading file '%1' using '%2' encoding.").arg(QFileInfo(FFile).fileName(),
+    MessageDlg::warning(this, tr("Error loading file '%1' using '%2' encoding.").arg(QFileInfo(FFile).fileName(),
                                                                                 QString(encoding)) + "\n\n" +
                            tr("Falling back to '%1' encoding.").arg("ISO-8859-1"));
     text = QString::fromLatin1(data);
@@ -247,7 +245,7 @@ bool EditorWindow::save()
   QSaveFile f(FFile);
   if (!f.open(QIODevice::WriteOnly) || f.write(data) != data.size() || !f.commit())
   {
-    QMessageBox::critical(this, tr("Error"), tr("Cannot write to file '%1'.").arg(FFile) + "\n\n" + f.errorString());
+    MessageDlg::operationError(this, tr("Cannot write to file '%1'.").arg(FFile) + "\n\n" + f.errorString());
     return false;
   }
   FEdit->document()->setModified(false);
@@ -258,8 +256,8 @@ bool EditorWindow::save()
 void EditorWindow::reload()
 {
   if (FEdit->document()->isModified() &&
-      QMessageBox::question(this, tr("Confirm"), tr("File was modified. Changes will be lost, if file is reloaded. Continue?"),
-                            QMessageBox::Ok | QMessageBox::Cancel) != QMessageBox::Ok)
+      !MessageDlg::confirm(this, tr("File was modified. Changes will be lost, if file is reloaded. Continue?"),
+                           MessageDlg::OK | MessageDlg::Cancel))
     return;
   const int line = FEdit->textCursor().blockNumber();
   load(FEncoding);
@@ -304,7 +302,7 @@ bool EditorWindow::findNext(const QString & text, bool matchCase, bool wholeWord
   if (FEdit->find(text, flags))
     return true;
   if (showNotFound)
-    QMessageBox::information(this, windowTitle(), tr("Could not find the string '%1'.").arg(text));   // EDITOR_FIND_END
+    MessageDlg::information(this, tr("Could not find the string '%1'.").arg(text));   // EDITOR_FIND_END
   return false;
 }
 
@@ -324,7 +322,7 @@ int EditorWindow::replaceAll(const QString & text, const QString & with, bool ma
     found = FEdit->document()->find(text, found, flags);
   }
   c.endEditBlock();
-  QMessageBox::information(this, windowTitle(), tr("Total replacements performed: %1").arg(n));   // EDITOR_REPLACE_END
+  MessageDlg::information(this, tr("Total replacements performed: %1").arg(n));   // EDITOR_REPLACE_END
   return n;
 }
 
@@ -348,7 +346,7 @@ void EditorWindow::goToLine()
   const int line = s.trimmed().toInt(&num);
   if (!num || line < 1 || line > FEdit->document()->blockCount())
   {
-    QMessageBox::warning(this, tr("Warning"), tr("Invalid line number."));
+    MessageDlg::warning(this, tr("Invalid line number."));
     return;
   }
   FEdit->setTextCursor(QTextCursor(FEdit->document()->findBlockByNumber(line - 1)));
@@ -360,9 +358,9 @@ void EditorWindow::closeEvent(QCloseEvent * e)
   if (FEdit->document()->isModified())
   {
     // SAVE_CHANGES
-    const auto r = QMessageBox::question(this, tr("Confirm"), tr("File was modified. Save changes?"),
-                                         QMessageBox::Yes | QMessageBox::No | QMessageBox::Cancel);
-    if (r == QMessageBox::Cancel || (r == QMessageBox::Yes && !save()))
+    const unsigned r = MessageDlg::show(this, tr("File was modified. Save changes?"), MessageDlg::Confirmation,
+                                        MessageDlg::Yes | MessageDlg::No | MessageDlg::Cancel);
+    if (r == MessageDlg::Cancel || (r == MessageDlg::Yes && !save()))
     {
       e->ignore();
       return;

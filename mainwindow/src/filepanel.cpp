@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "filepanel.h"
+#include "msgdlg.h"
 #include "filemasks.h"
 #include <QApplication>
 #include "filesystem.h"
@@ -32,7 +33,6 @@
 #include <QJsonDocument>
 #include <QMimeData>
 #include <QStyledItemDelegate>
-#include <QMessageBox>
 #include <QPainter>
 #include <QToolBar>
 #include <QTimer>
@@ -664,7 +664,7 @@ void FilePanel::onFailed(const QString & path, const QString & message)
     return;
   FPending = {};
   unsetCursor();
-  QMessageBox::critical(this, tr("Error"), message);
+  MessageDlg::operationError(this, message);
   // Pierwszy listing się nie udał – spróbuj katalogu domowego (jak WinSCP przy złym RemoteDirectory)
   if (FModel->path().isEmpty() && FFs && path != FFs->homeDirectory())
     navigate(FFs->homeDirectory(), false);
@@ -919,7 +919,7 @@ void FilePanel::onOperationFinished(int id, const QString & error)
     return;
   const QString focus = FOperations.take(id);
   if (!error.isEmpty())
-    QMessageBox::critical(this, tr("Error"), error);
+    MessageDlg::operationError(this, error);
   if (config().AutoReadDirectoryAfterOp || (FFs && FFs->isLocal()))
     navigate(FModel->path(), false, focus);
 }
@@ -941,9 +941,7 @@ void FilePanel::deleteSelected()
   // ConfirmRecycling / ConfirmDeleting
   if (FFs->usesTrash() ? config().ConfirmRecycling : config().ConfirmDeleting)
   {
-    QMessageBox box(QMessageBox::Question, tr("Confirm"), text, QMessageBox::Ok | QMessageBox::Cancel, this);
-    box.setDefaultButton(QMessageBox::Ok);
-    if (box.exec() != QMessageBox::Ok)
+    if (!MessageDlg::confirm(this, text, MessageDlg::OK | MessageDlg::Cancel))
       return;
   }
   // Po usunięciu zaznacz następny element za ostatnim usuniętym
@@ -1035,7 +1033,7 @@ void FilePanel::addEditLink(bool add, bool allowHardLink)
     delete c;
     if (!error.isEmpty())
     {
-      QMessageBox::critical(this, tr("Error"), error);
+      MessageDlg::operationError(this, error);
       return;
     }
     runOperation(FFs->createLink(link, target, false), focus);

@@ -11,7 +11,7 @@
 #include <QDialogButtonBox>
 #include <QLabel>
 #include <QLineEdit>
-#include <QMessageBox>
+#include "msgdlg.h"
 #include <QPushButton>
 #include <QVBoxLayout>
 
@@ -20,12 +20,10 @@ namespace {
 QString tr(const char * s) { return QCoreApplication::translate("PasswordDialogs", s); }
 
 // MainInstructions: pierwszy akapit pogrubiony (słownik ma tekst bez znaczników "**")
-void message(QWidget * parent, QMessageBox::Icon icon, const QString & text)
+void message(QWidget * parent, MessageDlg::Type type, const QString & text)
 {
-  QMessageBox box(icon, QCoreApplication::applicationName(), "<b>" + text.section("\n\n", 0, 0).toHtmlEscaped() + "</b>",
-                  QMessageBox::Ok, parent);
-  box.setInformativeText(text.section("\n\n", 1));
-  box.exec();
+  MessageDlg::show(parent, MessageDlg::mainInstruction(text.section("\n\n", 0, 0)) + "\n\n" + text.section("\n\n", 1),
+                   type, MessageDlg::OK);
 }
 
 // TMasterPasswordDialog: current – tylko bieżące hasło, inaczej też nowe i potwierdzenie
@@ -46,7 +44,7 @@ bool masterPasswordDialog(QWidget * parent, bool current, QString & currentPassw
   d.Validate = [&] {
     if (cfg.UseMasterPassword && !Passwords::verify(currentEdit->text(), cfg.MasterPasswordVerifier.toLatin1()))
     {
-      message(&d, QMessageBox::Critical, tr("You did not enter the correct current master password."));
+      message(&d, MessageDlg::Error, tr("You did not enter the correct current master password."));
       currentEdit->setFocus();
       currentEdit->selectAll();
       return false;
@@ -55,7 +53,7 @@ bool masterPasswordDialog(QWidget * parent, bool current, QString & currentPassw
     {
       if (newEdit->text() != confirmEdit->text())
       {
-        message(&d, QMessageBox::Critical, tr("New and re-entered master passwords are not the same."));
+        message(&d, MessageDlg::Error, tr("New and re-entered master passwords are not the same."));
         confirmEdit->setFocus();
         confirmEdit->selectAll();
         return false;
@@ -66,11 +64,8 @@ bool masterPasswordDialog(QWidget * parent, bool current, QString & currentPassw
                                 "force attacks.\nAre you sure you want to use it?\n\nNote: good passwords have at least six "
                                 "characters and contain both lowercase and uppercase letters, numbers and special characters, "
                                 "such as delimiters, symbols, letters with accent, etc.");
-        QMessageBox box(QMessageBox::Warning, QCoreApplication::applicationName(),
-                        "<b>" + text.section("\n\n", 0, 0).toHtmlEscaped().replace("\n", "<br>") + "</b>",
-                        QMessageBox::Ok | QMessageBox::Cancel, &d);
-        box.setInformativeText(text.section("\n\n", 1));
-        if (box.exec() != QMessageBox::Ok)
+        if (MessageDlg::show(&d, MessageDlg::mainInstruction(text.section("\n\n", 0, 0)) + "\n\n" + text.section("\n\n", 1),
+                             MessageDlg::Warning, MessageDlg::OK | MessageDlg::Cancel) != MessageDlg::OK)
         {
           newEdit->setFocus();
           newEdit->selectAll();
@@ -94,14 +89,13 @@ void changeWithMessage(QWidget * parent, const QString & newPassword, const QStr
   QStringList errors;
   config().changeMasterPassword(newPassword, errors);
   if (errors.isEmpty())
-    message(parent, QMessageBox::Information, text);
+    message(parent, MessageDlg::Information, text);
   else
   {
-    QMessageBox box(QMessageBox::Warning, QCoreApplication::applicationName(),
-                    tr("%1\n\nThere were some errors when encrypting passwords using new master password or decrypting "
-                       "passwords.").arg(text), QMessageBox::Ok, parent);
-    box.setDetailedText(errors.join('\n'));
-    box.exec();
+    MessageDlg::Params p;
+    p.MoreMessages = errors.join('\n');
+    MessageDlg::show(parent, tr("%1\n\nThere were some errors when encrypting passwords using new master password or "
+                                "decrypting passwords.").arg(text), MessageDlg::Warning, MessageDlg::OK, p);
   }
 }
 

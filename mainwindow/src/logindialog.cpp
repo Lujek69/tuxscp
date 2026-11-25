@@ -3,6 +3,7 @@
 // z upstream/source/forms/Login.dfm (nazwy obiektów zachowane), a logika
 // widoczności z TLoginDialog::UpdateControls() w Login.cpp.
 #include "logindialog.h"
+#include "msgdlg.h"
 #include <QFile>
 #include <QDir>
 #include <QProcess>
@@ -28,7 +29,6 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
-#include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSpinBox>
@@ -191,13 +191,11 @@ void LoginDialog::buildSitesPanel(QWidget * p)
     const QString name = FCurrent.Name;
     if (name.isEmpty())
       return;
-    if (QMessageBox::question(this, QCoreApplication::applicationName(),
-                              "<b>" + tr("Create desktop shortcut for site '%1'?").arg(name).toHtmlEscaped() + "</b>",
-                              QMessageBox::Yes | QMessageBox::No) != QMessageBox::Yes)
+    if (!MessageDlg::confirm(this, MessageDlg::mainInstruction(tr("Create desktop shortcut for site '%1'?").arg(name))))
       return;
     QString error;
     if (!createDesktopShortcut(name, error))
-      QMessageBox::critical(this, tr("Error"), error);
+      MessageDlg::operationError(this, error);
   });
   connect(manageMenu, &QMenu::aboutToShow, this, [this] { FDesktopIconAction->setEnabled(!FCurrent.Name.isEmpty()); });
   ManageButton = a->place(new QPushButton(tr("&Manage")), 356, 356, 108, 25, akRight | akBottom);
@@ -533,7 +531,7 @@ void LoginDialog::saveSession(bool saveAs)
   SessionData d = fieldsToSession();
   if (d.HostName.isEmpty())
   {
-    QMessageBox::warning(this, tr("Warning"), tr("Host name must be specified."));
+    MessageDlg::warning(this, tr("Host name must be specified."));
     return;
   }
   // DoSaveSession: "Zapisz hasło" domyślnie, gdy strona już je miała albo jest hasło główne
@@ -558,7 +556,7 @@ void LoginDialog::saveSession(bool saveAs)
   d.storePasswords(savePassword, savePassword && config().UseMasterPassword ? config().masterPassword(false) : QString());
   if (!SiteStore::saveSite(d))
   {
-    QMessageBox::critical(this, tr("Error"), tr("Cannot write to \"%1\".").arg(SiteStore::path()));
+    MessageDlg::operationError(this, tr("Cannot write to \"%1\".").arg(SiteStore::path()));
     return;
   }
   populateTree(d.Name);
@@ -571,7 +569,7 @@ void LoginDialog::deleteSite()
   if (!item || item->data(0, KindRole).toInt() != ikSite)
     return;
   const QString name = item->data(0, NameRole).toString();
-  if (QMessageBox::question(this, tr("Confirm"), tr("Delete site '%1'?").arg(name)) != QMessageBox::Yes)
+  if (!MessageDlg::confirm(this, tr("Delete site '%1'?").arg(name), MessageDlg::OK | MessageDlg::Cancel))
     return;
   SiteStore::removeSite(name);
   populateTree();

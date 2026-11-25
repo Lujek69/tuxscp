@@ -9,6 +9,7 @@
 #include "customcommand.h"
 #include <functional>
 #include <QPair>
+#include <QHash>
 #include <QString>
 #include <QStringList>
 #include <atomic>
@@ -153,6 +154,10 @@ public:
   bool RefreshRemotePanel = false;
   int RefreshRemotePanelInterval = 60; // sekundy
   // Preferencje > Przeciągnij i upuść, Kolory plików ([Configuration\Interface])
+  // TConfiguration::ShowBanner/NeverShowBanner: skrót banera SSH, którego nie pokazywać ("Configuration\\Banners")
+  QHash<QString, QString> Banners;
+  bool showBanner(const QString & sessionKey, const QString & banner) const;
+  void neverShowBanner(const QString & sessionKey, const QString & banner);
   bool DDWarnLackOfTempSpace = true;
   double DDWarnLackOfTempSpaceRatio = 1.1;
   QString DDTemporaryDirectory;        // pusty = ~/.cache/LinuxSCP/drag

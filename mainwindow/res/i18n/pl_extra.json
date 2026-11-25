@@ -1,5 +1,6 @@
 {
  "%1 (%2 bytes)": "%1 (%2 bajtów)",
+ "%1 (%2 s)": "%1 (%2 s)",
  "%1 file": "%1 plik",
  "%1 files": "%1 plików",
  "%1 folder": "%1 folder",
@@ -7,6 +8,7 @@
  "%1 symbolic link": "%1 dowiązanie symboliczne",
  "%1 symbolic links": "%1 dowiązań symbolicznych",
  "%n file(s) skipped:": "Pominięte pliki (%n):",
+ "&Abort": "&Przerwij",
  "&Access key ID:": "&Identyfikator klucza dostępu:",
  "&Down": "W &dół",
  "&Find Next": "Znajdź &następny",

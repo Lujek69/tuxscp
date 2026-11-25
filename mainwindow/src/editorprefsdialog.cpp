@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "editorprefsdialog.h"
+#include "msgdlg.h"
 #include "dfmform.h"
 #include "editmask.h"
 #include "filemasks.h"
@@ -11,7 +12,6 @@
 #include <QDialog>
 #include <QFileDialog>
 #include <QLabel>
-#include <QMessageBox>
 #include <QPushButton>
 #include <QRadioButton>
 #include <QRegularExpression>
@@ -82,7 +82,7 @@ bool EditorPrefsDialog::edit(QWidget * parent, EditorPreference & e, Mode mode)
     QString error;
     if (!FileMasks(mask->currentText()).isValid(&error))
     {
-      QMessageBox::critical(&d, tr("Error"), error);
+      MessageDlg::operationError(&d, error);
       mask->setFocus();
       return;
     }

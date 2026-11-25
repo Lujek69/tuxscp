@@ -221,6 +221,13 @@ Skrypt można uruchamiać wielokrotnie – `~/dane` jest odtwarzany od zera.
 - Duplikowanie (Shift+F5) i przenoszenie (Shift+F6) na serwerze: okno z `RemoteTransfer.dfm` z wyborem sesji
   docelowej; SFTP i SCP przez `cp`, WebDAV przez COPY, S3 przez kopię obiektów, FTP i inne sesje przez lokalną
   kopię tymczasową; wklejanie plików zdalnych do panelu zdalnego.
+- Komunikaty jak w `MessageDlg` WinSCP: nagłówek większą niebieską czcionką, ikona na jasnym tle, szczegóły
+  z serwera w polu pod treścią, przyciski w kolejności WinSCP (Tak, Nie, OK, Anuluj, Tak dla wszystkich, …,
+  Pomiń wszystkie), „Nie pytaj mnie więcej”, odliczanie na przycisku (np. Połącz ponownie) i Ctrl+C kopiujące
+  treść okna. Dotyczy to pytań o klucz hosta, certyfikat, wznowienie, nadpisanie i błędy transferu.
+- Okno łączenia z `Authenticate.dfm`: animacja i dziennik postępu, pytanie o nazwę użytkownika/hasło w tym
+  samym oknie („Zapamiętaj hasło dla tej sesji” – hasło trafia do kolejki i ponownego łączenia), baner serwera
+  SSH z „Nie pokazuj więcej tego bannera” (skrót w `Configuration\Banners`); zamknięcie okna przerywa łączenie.
 - Do zrobienia: zmiana hasła i instalacja klucza publicznego na serwerze, drzewo katalogów,
   wiersz poleceń, `keepuptodate` w skryptach, grupy użytkowników i pełny czas `ls`
   na stronie SCP, pasek przycisków poleceń własnych, rozszerzenia WinSCP (polecenia z opcjami), suma

@@ -91,6 +91,21 @@ static bool runItem(TransferQueue & q, bool upload, const QStringList & src, con
   return ok;
 }
 
+// Okno komunikatu: MessageDlg (TMessageForm) albo QMessageBox
+static bool isMessageBox(QWidget * w)
+{
+  return w->inherits("QMessageBox") || w->objectName() == "MessageForm";
+}
+
+static QString messageText(QWidget * w)
+{
+  QStringList parts;
+  for (const char * name : {"qt_msgbox_label", "qt_msgbox_informativelabel", "MainMessageLabel", "MessageLabel", "MessageMemo"})
+    if (QObject * l = w->findChild<QObject *>(name))
+      parts << (l->property("text").isValid() ? l->property("text").toString() : l->property("plainText").toString());
+  return parts.join('\n');
+}
+
 int main(int argc, char ** argv)
 {
   QApplication app(argc, argv);
@@ -100,10 +115,9 @@ int main(int argc, char ** argv)
     // Certyfikat TLS: domyślnie "No" (bez zapamiętania); CERT_BUTTON=Yes zapisuje go w WinSCP.ini
     static const QString certButton = qEnvironmentVariable("CERT_BUTTON", "No");
     for (QWidget * w : QApplication::topLevelWidgets())
-      if (w->isVisible() && w->inherits("QMessageBox"))
+      if (w->isVisible() && isMessageBox(w))
       {
-        QWidget * label = w->findChild<QWidget *>("qt_msgbox_label");
-        const bool cert = label && label->property("text").toString().contains("certificate is not known");
+        const bool cert = messageText(w).contains("certificate is not known");
         for (QObject * b : w->findChildren<QObject *>())
           if (b->inherits("QPushButton") &&
               b->property("text").toString().remove('&') == (cert ? certButton : QString("Connect Once")))
@@ -119,13 +133,10 @@ int main(int argc, char ** argv)
   QObject::connect(&dialogLogger, &QTimer::timeout, [] {
     static QSet<QWidget *> seen;
     for (QWidget * w : QApplication::topLevelWidgets())
-      if (w->isVisible() && w->inherits("QMessageBox") && !seen.contains(w))
+      if (w->isVisible() && isMessageBox(w) && !seen.contains(w))
       {
         seen.insert(w);
-        if (QWidget * l = w->findChild<QWidget *>("qt_msgbox_label"))
-          std::printf("  [okno] %s\n", qPrintable(l->property("text").toString().replace('\n', " | ")));
-        if (QWidget * l = w->findChild<QWidget *>("qt_msgbox_informativelabel"))
-          std::printf("         %s\n", qPrintable(l->property("text").toString().replace('\n', " | ")));
+        std::printf("  [okno] %s\n", qPrintable(messageText(w).replace('\n', " | ")));
       }
   });
   dialogLogger.start(3000);
@@ -330,11 +341,9 @@ int main(int argc, char ** argv)
   // askError pokazałby okno – w teście pomijamy go przez brak rodzica i automatyczne zamknięcie
   QTimer::singleShot(1500, [] {
     for (QWidget * w : QApplication::topLevelWidgets())
-      if (w->isVisible() && w->inherits("QMessageBox"))
+      if (w->isVisible() && isMessageBox(w))
       {
-        std::printf("  okno błędu: %s\n", qPrintable(w->findChild<QWidget *>("qt_msgbox_label")
-                                                     ? w->findChild<QWidget *>("qt_msgbox_label")->property("text").toString()
-                                                         .section('\n', 0, 0) : QString()));
+        std::printf("  okno błędu: %s\n", qPrintable(messageText(w).section('\n', 0, 0)));
         // przycisk "Skip"
         for (QObject * b : w->findChildren<QObject *>())
           if (b->inherits("QPushButton") && b->property("text").toString().remove('&') == "Skip")

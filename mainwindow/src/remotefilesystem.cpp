@@ -23,7 +23,7 @@
 #include <QInputDialog>
 #include <QClipboard>
 #include <QGuiApplication>
-#include <QMessageBox>
+#include "msgdlg.h"
 #include <QPushButton>
 #include <QThread>
 #include <atomic>
@@ -177,6 +177,11 @@ void RemoteWorker::open(const SessionData & d)
     QMetaObject::invokeMethod(FUi, "askCertificate", Qt::BlockingQueuedConnection, qReturnArg(answer), siteKey,
                               details, fingerprints);
     return answer;
+  };
+  cb.Banner = [this, key = d.sessionName()](const QString & banner) {
+    // Zamknięcie okna łączenia przy banerze przerywa połączenie po stronie okna głównego (sygnał aborted)
+    bool ok = true;
+    QMetaObject::invokeMethod(FUi, "showBanner", Qt::BlockingQueuedConnection, qReturnArg(ok), key, banner);
   };
   cb.Ask = [this](const QString & title, const QString & prompt, bool echo) {
     QString answer;
@@ -1703,21 +1708,16 @@ int RemoteFileSystem::askHostKey(const QString & host, const QString & keyType, 
   if (FPrompter.HostKey)
     return FPrompter.HostKey(info, fingerprint, changed);
 
-  QMessageBox box(FDialogParent);
-  box.setWindowTitle(tr("Warning"));
-  box.setIcon(QMessageBox::Warning);
-  box.setText("<b>" + (changed ? tr("Warning – Potential security breach!")
-                               : tr("Continue connecting to an unknown server and add its host key to a cache?"))
-                        .toHtmlEscaped() + "</b>");
-  box.setInformativeText(info);
-  QPushButton * accept = box.addButton(acceptText, QMessageBox::AcceptRole);
-  QPushButton * once = box.addButton(onceText, QMessageBox::ActionRole);
-  QPushButton * cancel = box.addButton(cancelText, QMessageBox::RejectRole);
-  box.setDefaultButton(changed ? cancel : accept);
-  box.exec();
-  if (box.clickedButton() == accept) return 2;
-  if (box.clickedButton() == once) return 1;
-  return 0;
+  // TSecureShell::VerifyHostKey: Tak = Akceptuj, Nie = Połącz raz, Anuluj
+  MessageDlg::Params p;
+  p.Aliases = {{MessageDlg::Yes, acceptText}, {MessageDlg::No, onceText}, {MessageDlg::Cancel, cancelText}};
+  if (changed)
+    p.DefaultAnswer = MessageDlg::Cancel;
+  const QString title = changed ? tr("Warning – Potential security breach!")
+                                : tr("Continue connecting to an unknown server and add its host key to a cache?");
+  const unsigned a = MessageDlg::show(FDialogParent, MessageDlg::mainInstruction(title) + "\n\n" + info,
+                                      MessageDlg::Warning, MessageDlg::Yes | MessageDlg::No | MessageDlg::Cancel, p);
+  return a == MessageDlg::Yes ? 2 : a == MessageDlg::No ? 1 : 0;
 }
 
 // TTerminal::ConfirmCertificate: VERIFY_CERT_PROMPT3, Tak = zapamiętaj, Nie = połącz bez zapamiętania,
@@ -1733,28 +1733,14 @@ int RemoteFileSystem::askCertificate(const QString &, const QString & details, c
        "store the certificate?").arg(details);
   // Pierwszy akapit pogrubiony (w WinSCP oznaczony "**", słownik ma tekst bez znaczników)
   const QString bold = prompt.section("\n\n", 0, 0), rest = prompt.section("\n\n", 1);
-  QMessageBox box(FDialogParent);
-  box.setWindowTitle(tr("Warning"));
-  box.setIcon(QMessageBox::Warning);
-  box.setText("<b>" + bold.toHtmlEscaped() + "</b>");
-  box.setInformativeText(rest);
-  QPushButton * yes = box.addButton(QMessageBox::Yes);
-  QPushButton * no = box.addButton(QMessageBox::No);
-  QPushButton * cancel = box.addButton(QMessageBox::Cancel);
-  QPushButton * copy = box.addButton(tr("&Copy Key"), QMessageBox::ActionRole);
-  box.setDefaultButton(yes);
-  box.setEscapeButton(cancel);
-  for (;;)
-  {
-    box.exec();
-    if (box.clickedButton() != copy)
-      break;
-    QGuiApplication::clipboard()->setText(QString("SHA-256: %1\nSHA-1: %2").arg(fingerprints.section('\n', 0, 0),
-                                                                                  fingerprints.section('\n', 1, 1)));
-  }
-  if (box.clickedButton() == yes) return 2;
-  if (box.clickedButton() == no) return 1;
-  return 0;
+  MessageDlg::Params p;
+  p.Aliases = {{MessageDlg::Retry, tr("&Copy Key"), [fingerprints] {
+                  QGuiApplication::clipboard()->setText(QString("SHA-256: %1\nSHA-1: %2")
+                                                          .arg(fingerprints.section('\n', 0, 0), fingerprints.section('\n', 1, 1)));
+                }}};
+  const unsigned a = MessageDlg::show(FDialogParent, MessageDlg::mainInstruction(bold) + "\n\n" + rest, MessageDlg::Warning,
+                                      MessageDlg::Yes | MessageDlg::No | MessageDlg::Cancel | MessageDlg::Retry, p);
+  return a == MessageDlg::Yes ? 2 : a == MessageDlg::No ? 1 : 0;
 }
 
 // SFTPConfirmResume: RESUME_TRANSFER2 (Tak/Nie/Anuluj) albo PARTIAL_BIGGER_THAN_SOURCE (OK/Przerwij)
@@ -1762,24 +1748,18 @@ int RemoteFileSystem::askResume(const QString & fileName, bool partialBigger)
 {
   if (FPrompter.Resume)
     return FPrompter.Resume(fileName, partialBigger);
-  QMessageBox box(FDialogParent);
-  box.setWindowTitle(partialBigger ? tr("Warning") : tr("Confirm"));
-  box.setIcon(partialBigger ? QMessageBox::Warning : QMessageBox::Question);
   if (partialBigger)
-  {
-    box.setText(tr("Target directory contains partially transferred file '%1', which is bigger than a source file. "
-                   "The file will be deleted.").arg(fileName));
-    box.setStandardButtons(QMessageBox::Ok | QMessageBox::Abort);
-    return box.exec() == QMessageBox::Ok ? 2 : 0;
-  }
+    return MessageDlg::show(FDialogParent,
+                            tr("Target directory contains partially transferred file '%1', which is bigger than a source "
+                               "file. The file will be deleted.").arg(fileName),
+                            MessageDlg::Warning, MessageDlg::OK | MessageDlg::Abort) == MessageDlg::OK ? 2 : 0;
   const QString text = tr("Do you want to resume file transfer?\n\nTarget directory contains partially transferred file "
                           "'%1'.\n\nNote: Answering 'No' would delete partially transferred file and restart transfer.")
                          .arg(fileName);
-  box.setText("<b>" + text.section("\n\n", 0, 0).toHtmlEscaped() + "</b>");
-  box.setInformativeText(text.section("\n\n", 1));
-  box.setStandardButtons(QMessageBox::Yes | QMessageBox::No | QMessageBox::Cancel);
-  const int r = box.exec();
-  return r == QMessageBox::Yes ? 1 : r == QMessageBox::No ? 2 : 0;
+  const unsigned a = MessageDlg::show(FDialogParent, MessageDlg::mainInstruction(text.section("\n\n", 0, 0)) + "\n\n" +
+                                        text.section("\n\n", 1),
+                                      MessageDlg::Confirmation, MessageDlg::Yes | MessageDlg::No | MessageDlg::Cancel);
+  return a == MessageDlg::Yes ? 1 : a == MessageDlg::No ? 2 : 0;
 }
 
 QString RemoteFileSystem::askPassword(const QString & title, const QString & prompt, bool echo)
@@ -1800,9 +1780,6 @@ int RemoteFileSystem::askOverwrite(const QString & fileName, bool remoteTarget, 
     return FPrompter.Overwrite(fileName, remoteTarget);
   const QLocale l;
   const QString name = fileName.mid(fileName.lastIndexOf('/') + 1);
-  QMessageBox box(FDialogParent);
-  box.setWindowTitle(tr("Confirm"));
-  box.setIcon(QMessageBox::Question);
   // REMOTE_FILE_OVERWRITE2 / LOCAL_FILE_OVERWRITE2 ("**Nagłówek**\n\nOpis") + FILE_OVERWRITE_DETAILS
   const QString full = (remoteTarget ? tr("Overwrite remote file '%1'?\n\nDestination directory already contains file "
                                           "'%2'.\nChoose, if you want to overwrite the file or skip this transfer and "
@@ -1811,43 +1788,66 @@ int RemoteFileSystem::askOverwrite(const QString & fileName, bool remoteTarget, 
                                           "'%2'.\nChoose, if you want to overwrite the file or skip this transfer and "
                                           "keep existing file."))
                          .arg(name, name);
-  box.setText("<b>" + full.section("\n\n", 0, 0).toHtmlEscaped() + "</b>");
-  box.setInformativeText(full.section("\n\n", 1) + "\n\n" +
-                         tr("%1\n \nNew:      \t%2 bytes, %3\nExisting: \t%4 bytes, %5")
-                           .arg(QString(), l.toString(newSize), l.toString(newTime, QLocale::ShortFormat),
-                                l.toString(oldSize), l.toString(oldTime, QLocale::ShortFormat)).trimmed());
-  QPushButton * yes = box.addButton(tr("&Yes"), QMessageBox::YesRole);
-  QPushButton * yesAll = box.addButton(tr("Yes to &All"), QMessageBox::YesRole);
-  QPushButton * no = box.addButton(tr("&No"), QMessageBox::NoRole);
-  QPushButton * noAll = box.addButton(tr("N&o to All"), QMessageBox::NoRole);
-  box.addButton(QMessageBox::Cancel);
-  box.setDefaultButton(yes);
-  box.exec();
-  if (box.clickedButton() == yes) return 0;
-  if (box.clickedButton() == yesAll) return 1;
-  if (box.clickedButton() == no) return 2;
-  if (box.clickedButton() == noAll) return 3;
+  const QString details = tr("%1\n \nNew:      \t%2 bytes, %3\nExisting: \t%4 bytes, %5")
+                            .arg(QString(), l.toString(newSize), l.toString(newTime, QLocale::ShortFormat),
+                                 l.toString(oldSize), l.toString(oldTime, QLocale::ShortFormat)).trimmed();
+  const unsigned a = MessageDlg::show(FDialogParent, MessageDlg::mainInstruction(full.section("\n\n", 0, 0)) + "\n\n" +
+                                        full.section("\n\n", 1) + "\n\n" + details,
+                                      MessageDlg::Confirmation,
+                                      MessageDlg::Yes | MessageDlg::YesToAll | MessageDlg::No | MessageDlg::NoToAll |
+                                        MessageDlg::Cancel);
+  switch (a)
+  {
+    case MessageDlg::Yes: return 0;
+    case MessageDlg::YesToAll: return 1;
+    case MessageDlg::No: return 2;
+    case MessageDlg::NoToAll: return 3;
+  }
   return 4;
+}
+
+bool RemoteFileSystem::showBanner(const QString & sessionKey, const QString & banner)
+{
+  if (!config().showBanner(sessionKey, banner))
+    return true;
+  bool never = false;
+  bool result = true;
+  if (FPrompter.Banner)
+    result = FPrompter.Banner(banner, never);
+  else if (FPrompter.Password)   // tryb skryptowy bez okien – baner tylko w dzienniku
+    return true;
+  else
+  {
+    MessageDlg::Params p;
+    p.MoreMessages = banner;
+    p.NeverAskAgainCheck = true;
+    p.NeverAskAgainCaption = tr("&Never show this banner again");
+    p.NeverAskAgain = &never;
+    p.Aliases = {{MessageDlg::OK, tr("Continue")}};
+    MessageDlg::show(FDialogParent, tr("Authentication Banner"), MessageDlg::Information, MessageDlg::OK, p);
+  }
+  if (never)
+  {
+    config().neverShowBanner(sessionKey, banner);
+    config().save();
+  }
+  return result;
 }
 
 int RemoteFileSystem::askError(const QString & message)
 {
   if (FPrompter.Error)
     return FPrompter.Error(message);
-  QMessageBox box(FDialogParent);
-  box.setWindowTitle(tr("Error"));
-  box.setIcon(QMessageBox::Critical);
-  box.setText(message);
-  QPushButton * retry = box.addButton(tr("&Retry"), QMessageBox::AcceptRole);
-  QPushButton * skip = box.addButton(tr("&Skip"), QMessageBox::AcceptRole);
-  QPushButton * skipAll = box.addButton(tr("Ski&p all"), QMessageBox::AcceptRole);
-  box.addButton(tr("&Abort"), QMessageBox::RejectRole);
-  box.setDefaultButton(skip);
-  box.exec();
-  if (box.clickedButton() == retry) return 1;
-  if (box.clickedButton() == skip) return 2;
-  if (box.clickedButton() == skipAll) return 3;
-  return 0;
+  // Błąd w trakcie operacji: Ponów / Pomiń / Pomiń wszystkie / Przerwij, szczegóły serwera w polu
+  MessageDlg::Params p;
+  p.Aliases = {{MessageDlg::All, tr("Ski&p all")}};
+  p.DefaultAnswer = MessageDlg::Skip;
+  const int split = int(message.indexOf("\n\n"));
+  if (split > 0)
+    p.MoreMessages = message.mid(split + 2);
+  const unsigned a = MessageDlg::show(FDialogParent, split > 0 ? message.left(split) : message, MessageDlg::Error,
+                                      MessageDlg::Abort | MessageDlg::Retry | MessageDlg::Skip | MessageDlg::All, p);
+  return a == MessageDlg::Retry ? 1 : a == MessageDlg::Skip ? 2 : a == MessageDlg::All ? 3 : 0;
 }
 
 #include "remotefilesystem.moc"

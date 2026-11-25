@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "bookmarkdialogs.h"
+#include "msgdlg.h"
 #include "config.h"
 #include "customcommand.h"
 #include "customdialog.h"
@@ -12,7 +13,6 @@
 #include <QLineEdit>
 #include <QFileDialog>
 #include <QListWidget>
-#include <QMessageBox>
 #include <QPushButton>
 #include <QTabWidget>
 #include <QTreeWidget>
@@ -39,15 +39,16 @@ QString stripSlash(QString d)
 // "Dodać katalog '%s' do zakładek?" z polem "Dodaj do wspólnych zakładek" (DoOpenDirectoryDialog)
 bool confirmAddBookmark(QWidget * parent, const QString & dir)
 {
-  QMessageBox box(QMessageBox::Question, QCoreApplication::applicationName(),
-                  "<b>" + tr("Add directory '%1' to bookmarks?").arg(dir).toHtmlEscaped() + "</b>",
-                  QMessageBox::Ok | QMessageBox::Cancel, parent);
-  auto * shared = new QCheckBox(QString(tr("Add to &shared bookmarks")));
-  shared->setChecked(config().UseSharedBookmarks);
-  box.setCheckBox(shared);
-  if (box.exec() != QMessageBox::Ok)
+  MessageDlg::Params p;
+  bool shared = false;
+  p.NeverAskAgainCheck = true;
+  p.NeverAskAgainCaption = tr("Add to &shared bookmarks");
+  p.NeverAskAgainChecked = config().UseSharedBookmarks;
+  p.NeverAskAgain = &shared;
+  if (MessageDlg::show(parent, MessageDlg::mainInstruction(tr("Add directory '%1' to bookmarks?").arg(dir)),
+                       MessageDlg::Confirmation, MessageDlg::OK | MessageDlg::Cancel, p) != MessageDlg::OK)
     return false;
-  config().UseSharedBookmarks = shared->isChecked();
+  config().UseSharedBookmarks = shared;
   return true;
 }
 
@@ -446,7 +447,7 @@ bool LocationProfilesDialog::add(int tag, bool initial)
     nameCombo->currentText().toInt(&numeric);
     if (nameCombo->currentText().trimmed().isEmpty() || numeric)
     {
-      QMessageBox::critical(&d, tr("Error"), tr("'%1' is not valid Location Profile name.").arg(nameCombo->currentText()));
+      MessageDlg::operationError(&d, tr("'%1' is not valid Location Profile name.").arg(nameCombo->currentText()));
       return false;
     }
     return true;
@@ -492,8 +493,7 @@ void LocationProfilesDialog::remove(int tag)
   else
   {
     // Folder: z potwierdzeniem, razem z profilami (DELETE_BOOKMARK_FOLDER)
-    if (QMessageBox::question(this, QCoreApplication::applicationName(), tr("Delete selected Location Profile folder?"),
-                              QMessageBox::Ok | QMessageBox::Cancel) != QMessageBox::Ok)
+    if (!MessageDlg::confirm(this, tr("Delete selected Location Profile folder?"), MessageDlg::OK | MessageDlg::Cancel))
       return;
     const QString node = i->text(0);
     list.erase(std::remove_if(list.begin(), list.end(), [&](const Bookmark & b) { return b.Node == node; }), list.end());
@@ -525,7 +525,7 @@ void LocationProfilesDialog::rename(int tag)
     for (const Bookmark & x : std::as_const(bookmarks(tag)))
       if (x.Node == name && name != old)
       {
-        QMessageBox::critical(this, tr("Error"), tr("Location Profile folder with name '%1' already exists.").arg(name));
+        MessageDlg::operationError(this, tr("Location Profile folder with name '%1' already exists.").arg(name));
         return;
       }
     for (Bookmark & x : bookmarks(tag))

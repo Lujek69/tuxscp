@@ -406,7 +406,16 @@ bool SshConnection::authenticate(const SessionData & d, QString & error)
   FCb.Progress(tr("Using username \"%1\".").arg(user));
 
   Log::message(QString("Using username \"%1\".").arg(user));
-  if (ssh_userauth_none(FSsh, nullptr) == SSH_AUTH_SUCCESS)
+  const int none = ssh_userauth_none(FSsh, nullptr);
+  // Baner SSH_MSG_USERAUTH_BANNER (TSecureShell::DisplayBanner) – dostępny po pierwszym żądaniu uwierzytelnienia
+  if (char * banner = ssh_get_issue_banner(FSsh))
+  {
+    const QString text = QString::fromUtf8(banner).trimmed();
+    ssh_string_free_char(banner);
+    if (!text.isEmpty() && FCb.Banner)
+      FCb.Banner(text);
+  }
+  if (none == SSH_AUTH_SUCCESS)
     return true;
   if (d.optionBool("SshNoUserAuth", false))   // "Pomiń całkowicie uwierzytelnianie"
   {

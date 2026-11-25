@@ -63,13 +63,14 @@ qt_add_executable(linuxscp
   src/uidef.cpp src/uidef.h
   src/filesystem.cpp src/filesystem.h
   src/remotefilesystem.cpp src/remotefilesystem.h src/backend.h
+  src/authenticate.cpp src/authenticate.h
   src/sshconnection.cpp src/sshconnection.h
   src/ppkkey.cpp src/ppkkey.h src/netconnect.cpp src/netconnect.h
   src/sftpbackend.cpp src/scpbackend.cpp src/ftpbackend.cpp
   src/httpsession.cpp src/httpsession.h src/tlscert.cpp src/tlscert.h src/webdavbackend.cpp src/s3backend.cpp
   src/sessiondata.cpp src/sessiondata.h src/passwords.cpp src/passwords.h src/passworddialogs.cpp src/passworddialogs.h src/customdialog.h
   src/bookmarks.cpp src/bookmarks.h src/bookmarkdialogs.cpp src/bookmarkdialogs.h
-  src/findfiles.cpp src/findfiles.h src/editmask.cpp src/editmask.h src/selectmask.cpp src/selectmask.h src/infodialogs.cpp src/infodialogs.h src/generateurl.cpp src/generateurl.h src/localcopy.cpp src/localcopy.h src/remotetransfer.cpp src/remotetransfer.h
+  src/findfiles.cpp src/findfiles.h src/editmask.cpp src/editmask.h src/selectmask.cpp src/selectmask.h src/infodialogs.cpp src/infodialogs.h src/generateurl.cpp src/generateurl.h src/localcopy.cpp src/localcopy.h src/remotetransfer.cpp src/remotetransfer.h src/msgdlg.cpp src/msgdlg.h
   src/customcommand.cpp src/customcommand.h src/customcommanddialogs.cpp src/customcommanddialogs.h
   src/sessioncolor.cpp src/sessioncolor.h
   src/script.cpp src/script.h
@@ -124,7 +125,7 @@ endif()
 # Test integracyjny przesyłania (wymaga serwera testowego, zob. testenv/vm-setup.sh)
 qt_add_executable(transfer_test
   tests/transfer_test.cpp
-  src/transferqueue.cpp src/remotefilesystem.cpp src/sshconnection.cpp src/ppkkey.cpp src/netconnect.cpp src/sftpbackend.cpp src/scpbackend.cpp src/ftpbackend.cpp src/httpsession.cpp src/tlscert.cpp src/webdavbackend.cpp src/s3backend.cpp src/customcommand.cpp src/filesystem.cpp src/dirmodel.cpp src/sessiondata.cpp src/passwords.cpp
+  src/transferqueue.cpp src/remotefilesystem.cpp src/msgdlg.cpp src/sshconnection.cpp src/ppkkey.cpp src/netconnect.cpp src/sftpbackend.cpp src/scpbackend.cpp src/ftpbackend.cpp src/httpsession.cpp src/tlscert.cpp src/webdavbackend.cpp src/s3backend.cpp src/customcommand.cpp src/filesystem.cpp src/dirmodel.cpp src/sessiondata.cpp src/passwords.cpp
   src/config.cpp src/sessionlog.cpp src/copyparam.cpp src/filemasks.cpp src/translator.cpp src/sync.cpp)
 target_include_directories(transfer_test PRIVATE src)
 target_link_libraries(transfer_test PRIVATE Qt6::Widgets PkgConfig::LIBSSH PkgConfig::OPENSSL)

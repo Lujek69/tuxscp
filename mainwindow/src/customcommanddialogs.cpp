@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "customcommanddialogs.h"
+#include "msgdlg.h"
 #include "anchors.h"
 #include "customdialog.h"
 #include "dfmform.h"
@@ -13,7 +14,6 @@
 #include <QGroupBox>
 #include <QLabel>
 #include <QLineEdit>
-#include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QProcess>
 #include <QPushButton>
@@ -189,7 +189,7 @@ bool CustomCommandDialogs::edit(QWidget * parent, Mode mode, CustomCommandType &
     {
       if (desc.contains('='))
       {
-        QMessageBox::critical(&d, tr("Error"), tr("Custom command description cannot contain '%1'.").arg("="));
+        MessageDlg::operationError(&d, tr("Custom command description cannot contain '%1'.").arg("="));
         description->setFocus();
         return;
       }
@@ -197,7 +197,7 @@ bool CustomCommandDialogs::edit(QWidget * parent, Mode mode, CustomCommandType &
         for (const CustomCommandType & o : list)
           if (o.Name == desc)
           {
-            QMessageBox::critical(&d, tr("Error"), tr("Custom command with description '%1' already exists.").arg(desc));
+            MessageDlg::operationError(&d, tr("Custom command with description '%1' already exists.").arg(desc));
             description->setFocus();
             return;
           }
@@ -210,7 +210,7 @@ bool CustomCommandDialogs::edit(QWidget * parent, Mode mode, CustomCommandType &
       CustomCommand::validate(CustomCommand::interactive(text, kind, {}, nullptr), kind, error);
     if (!error.isEmpty())
     {
-      QMessageBox::critical(&d, tr("Error"), error);
+      MessageDlg::operationError(&d, error);
       edit->setFocus();
       return;
     }
@@ -322,7 +322,7 @@ ConsoleDialog::ConsoleDialog(QWidget * parent, RemoteFileSystem * fs, const QStr
       }
       updateControls();
       if (!error.isEmpty())
-        QMessageBox::critical(this, tr("Error"), error);
+        MessageDlg::operationError(this, error);
       FCommand->setFocus();
       FCommand->lineEdit()->selectAll();
     });

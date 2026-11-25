@@ -71,6 +71,7 @@ public:
     std::function<QString(const QString & title, const QString & prompt, bool echo)> Ask;   // pusty = anuluj
     // Certyfikat TLS spoza pamięci: 0 = anuluj, 1 = tylko teraz, 2 = zapamiętaj (VERIFY_CERT_PROMPT3)
     std::function<int(const QString & siteKey, const QString & details, const QString & fingerprints)> Certificate;
+    std::function<void(const QString & banner)> Banner;   // baner serwera SSH (przed uwierzytelnieniem)
   };
   using Progress = std::function<bool(qint64 delta)>;   // false = przerwij
   enum IoResult { IoOk, IoFailed, IoCanceled };

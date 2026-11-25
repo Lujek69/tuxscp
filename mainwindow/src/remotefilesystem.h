@@ -86,6 +86,8 @@ public:
                                const QDateTime & newTime, qint64 oldSize, const QDateTime & oldTime);
   // 0 = Abort, 1 = Retry, 2 = Skip, 3 = Skip All
   Q_INVOKABLE int askError(const QString & message);
+  // Baner serwera (TTerminal::DisplayBanner): false = połączenie przerwane
+  Q_INVOKABLE bool showBanner(const QString & sessionKey, const QString & banner);
 
   // Pytania bez okien (tryb skryptowy/konsola): ustawione funkcje zastępują okna dialogowe
   struct Prompter
@@ -96,6 +98,7 @@ public:
     std::function<QString(const QString & title, const QString & prompt, bool echo)> Password;
     std::function<int(const QString & fileName, bool remoteTarget)> Overwrite;
     std::function<int(const QString & message)> Error;
+    std::function<bool(const QString & banner, bool & neverShowAgain)> Banner;   // false = przerwij
   };
   void setPrompter(const Prompter & p) { FPrompter = p; }
 

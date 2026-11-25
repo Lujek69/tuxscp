@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "remotetransfer.h"
+#include "msgdlg.h"
 
 #include "customdialog.h"
 #include "dfmform.h"
@@ -11,7 +12,6 @@
 #include <QIcon>
 #include <QLabel>
 #include <QLineEdit>
-#include <QMessageBox>
 #include <QPushButton>
 
 namespace {
@@ -40,13 +40,12 @@ bool validate(QWidget * parent, bool multi, const QString & text)
   splitTarget(text, dir, mask);
   if (dir.isEmpty())
   {
-    QMessageBox::critical(parent, QApplication::applicationName(), tr("File or folder '%1' does not exist.").arg(text));
+    MessageDlg::operationError(parent, tr("File or folder '%1' does not exist.").arg(text));
     return false;
   }
   if (multi && !mask.contains('*') && !mask.contains('?'))
   {
-    QMessageBox::critical(parent, QApplication::applicationName(),
-                          tr("You are about to transfer multiple files into a single file '%1'.").arg(mask));
+    MessageDlg::operationError(parent, tr("You are about to transfer multiple files into a single file '%1'.").arg(mask));
     return false;
   }
   return true;

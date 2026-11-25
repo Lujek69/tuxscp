@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "copyparamsframe.h"
+#include "msgdlg.h"
 #include "dfmform.h"
 #include "editmask.h"
 #include "opdialogs.h"
@@ -10,7 +11,6 @@
 #include <QComboBox>
 #include <QLabel>
 #include <QLineEdit>
-#include <QMessageBox>
 #include <QPushButton>
 #include <QRadioButton>
 #include <QRegularExpression>
@@ -131,15 +131,14 @@ bool CopyParamsFrame::validate()
   for (const char * combo : {"IncludeFileMaskCombo", "AsciiFileMaskCombo"})
     if (!FileMasks(c<QComboBox>(combo)->currentText()).isValid(&error))
     {
-      QMessageBox::critical(window(), tr("Error"), error);
+      MessageDlg::operationError(window(), error);
       c<QComboBox>(combo)->setFocus();
       return false;
     }
   quint32 cps;
   if (!CopyParam::parseSpeed(c<QComboBox>("SpeedCombo")->currentText(), cps))
   {
-    QMessageBox::critical(window(), tr("Error"),
-                          tr("'%1' is not a valid speed limit.").arg(c<QComboBox>("SpeedCombo")->currentText()));
+    MessageDlg::operationError(window(), tr("'%1' is not a valid speed limit.").arg(c<QComboBox>("SpeedCombo")->currentText()));
     return false;
   }
   const QString rights = c<BrowseEdit>("RightsEdit")->text().trimmed();
@@ -147,7 +146,7 @@ bool CopyParamsFrame::validate()
   bool addX;
   if (c<QCheckBox>("PreserveRightsCheck")->isChecked() && !parseRightsText(rights, mode, addX))
   {
-    QMessageBox::critical(window(), tr("Error"), tr("Invalid rights description '%1'").arg(rights));   // RIGHTS_ERROR
+    MessageDlg::operationError(window(), tr("Invalid rights description '%1'").arg(rights));   // RIGHTS_ERROR
     return false;
   }
   return true;
@@ -261,14 +260,13 @@ bool CopyParamPresetDialog::save()
   // TCopyParamList::ValidateName: bez "/\[]"; opis unikalny (IndexOfName)
   if (name.contains(QRegularExpression(R"([/\\\[\]])")))
   {
-    QMessageBox::critical(this, tr("Error"), tr("Invalid name '%1'. Name cannot contain '%2'.").arg(name, "/\\[]"));
+    MessageDlg::operationError(this, tr("Invalid name '%1'. Name cannot contain '%2'.").arg(name, "/\\[]"));
     return false;
   }
   for (int i = 0; i < FList.size(); ++i)
     if ((FMode != Edit || i != FIndex) && FList[i].Name == name)
     {
-      QMessageBox::critical(this, tr("Error"),
-                            tr("Transfer settings preset with description '%1' already exists.").arg(name));
+      MessageDlg::operationError(this, tr("Transfer settings preset with description '%1' already exists.").arg(name));
       return false;
     }
   if (!FFrame->validate())
