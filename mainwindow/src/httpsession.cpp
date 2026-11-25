@@ -210,7 +210,7 @@ HttpSession::Response HttpSession::perform(const Request & r)
     if (avail == long(CURLAUTH_BASIC))
       FAuth = CURLAUTH_BASIC;
   }
-  static const bool debug = qEnvironmentVariableIsSet("LINUXSCP_HTTP_DEBUG");   // diagnostyka protokołu
+  static const bool debug = qEnvironmentVariableIsSet("TUXSCP_HTTP_DEBUG");   // diagnostyka protokołu
   if (debug)
     std::fprintf(stderr, "HTTP %s %s -> %ld (%d)\n", r.Method.constData(), FUrl.constData(), resp.Status, int(resp.Code));
   if (resp.Code == CURLE_ABORTED_BY_CALLBACK)

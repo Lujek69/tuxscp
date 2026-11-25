@@ -179,7 +179,7 @@ void SessionLog::addStartupInfo(const SessionData & d, const QString & prefix)
     addSeparator();
     const QString version = QCoreApplication::applicationVersion().isEmpty() ? QStringLiteral("(development)")
                                                                               : QCoreApplication::applicationVersion();
-    add('.', QString("LinuxSCP Version %1 (OS %2, Qt %3)").arg(version, QSysInfo::prettyProductName(), qVersion()));
+    add('.', QString("TuxSCP Version %1 (OS %2, Qt %3)").arg(version, QSysInfo::prettyProductName(), qVersion()));
     add('.', "Configuration: " + Configuration::iniPath());
     add('.', "Log level: " + level);
     add('.', "Local account: " + qEnvironmentVariable("USER"));

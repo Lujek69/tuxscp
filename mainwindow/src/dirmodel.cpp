@@ -346,7 +346,7 @@ Qt::ItemFlags DirModel::flags(const QModelIndex & index) const
 
 QStringList DirModel::mimeTypes() const
 {
-  return {"application/x-linuxscp-files", "text/uri-list"};
+  return {"application/x-tuxscp-files", "text/uri-list"};
 }
 
 QMimeData * DirModel::mimeData(const QModelIndexList & indexes) const

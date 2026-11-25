@@ -357,10 +357,10 @@ QString Extensions::userDirectory()
 
 QStringList Extensions::directories()
 {
-  // commonext: rozszerzenia dołączone do programu (paczka .deb / AppImage: usr/share/linuxscp/extensions,
+  // commonext: rozszerzenia dołączone do programu (paczka .deb / AppImage: usr/share/tuxscp/extensions,
   // przy uruchomieniu z katalogu budowania – extensions obok źródeł)
   const QString app = QCoreApplication::applicationDirPath();
-  QString common = QDir(app + "/../share/linuxscp/extensions").absolutePath();
+  QString common = QDir(app + "/../share/tuxscp/extensions").absolutePath();
   if (!QDir(common).exists() && QDir(app + "/../extensions").exists())
     common = QDir(app + "/../extensions").absolutePath();
   return {common, userDirectory()};

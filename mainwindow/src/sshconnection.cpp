@@ -566,7 +566,7 @@ bool SshConnection::startShell()
     return false;
   }
   FShellBuffer.clear();
-  FMarker = QString("LinuxSCP: this is end-of-file %1:").arg(QRandomGenerator::global()->generate64(), 0, 16).toUtf8();
+  FMarker = QString("TuxSCP: this is end-of-file %1:").arg(QRandomGenerator::global()->generate64(), 0, 16).toUtf8();
   if (!FShellCommand.isEmpty())
     Log::message(QString("Shell: %1").arg(FShellCommand));
   // ClearAliases / UnsetNationalVars (błędy pomijane, jak w WinSCP)

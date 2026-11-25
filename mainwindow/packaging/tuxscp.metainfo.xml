@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <component type="desktop-application">
-  <id>linuxscp</id>
+  <id>tuxscp</id>
   <metadata_license>FSFAP</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
-  <name>LinuxSCP</name>
-  <developer id="linuxscp">
-    <name>LinuxSCP contributors</name>
+  <name>TuxSCP</name>
+  <developer id="tuxscp">
+    <name>TuxSCP contributors</name>
   </developer>
   <summary>SFTP, SCP, FTP, WebDAV and S3 client</summary>
   <summary xml:lang="pl">Klient SFTP, SCP, FTP, WebDAV i S3</summary>
@@ -17,13 +17,13 @@
     stronami zapisanymi w WinSCP.ini, kolejką przesyłania, synchronizacją, poleceniami własnymi
     i skryptami.</p>
   </description>
-  <launchable type="desktop-id">linuxscp.desktop</launchable>
+  <launchable type="desktop-id">tuxscp.desktop</launchable>
   <categories>
     <category>Network</category>
     <category>FileTransfer</category>
   </categories>
   <provides>
-    <binary>linuxscp</binary>
+    <binary>tuxscp</binary>
   </provides>
   <content_rating type="oars-1.1"/>
 </component>

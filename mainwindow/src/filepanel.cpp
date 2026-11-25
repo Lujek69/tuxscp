@@ -190,7 +190,7 @@ void PathLabel::mousePressEvent(QMouseEvent * e)
 // Panel lokalny daje też text/uri-list (pliki istnieją na dysku). Panel zdalny daje
 // text/uri-list leniwie: dopiero gdy inny program poprosi o dane (po upuszczeniu),
 // pliki są pobierane do katalogu tymczasowego – jak WinSCP bez rozszerzenia powłoki.
-const char * FilePanel::MimeType = "application/x-linuxscp-files";
+const char * FilePanel::MimeType = "application/x-tuxscp-files";
 
 class RemoteDragMimeData : public QMimeData
 {

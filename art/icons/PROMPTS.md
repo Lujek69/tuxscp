@@ -1,4 +1,4 @@
-# Ikony LinuxSCP – atlasy do wygenerowania
+# Ikony TuxSCP – atlasy do wygenerowania
 
 Każdy atlas to osobna rozmowa / osobne polecenie w ChatGPT. Wklej cały blok promptu.
 Gotowy obraz zapisz jako `art/icons/atlas/atlas-N.png` (N = numer atlasu).
@@ -414,7 +414,7 @@ Match the style of the attached icon atlas exactly.
 ## Logo programu
 
 ```
-Design an original application logo icon for 'LinuxSCP', a desktop file transfer program (SFTP/FTP) with two file panels. Concept: two side-by-side panels or folders exchanging files, with a pair of opposite arrows (one green up/right, one blue down/left) between them; optionally a subtle hint of a server. Style: modern, friendly, slightly glossy semi-flat app icon, rounded square or no background shape, strong simple silhouette that is still recognizable at 16x16 pixels and looks rich at 256x256. Transparent background. No text, no letters. Do not imitate any existing product's logo.
+Design an original application logo icon for 'TuxSCP', a desktop file transfer program (SFTP/FTP) with two file panels. Concept: two side-by-side panels or folders exchanging files, with a pair of opposite arrows (one green up/right, one blue down/left) between them; optionally a subtle hint of a server. Style: modern, friendly, slightly glossy semi-flat app icon, rounded square or no background shape, strong simple silhouette that is still recognizable at 16x16 pixels and looks rich at 256x256. Transparent background. No text, no letters. Do not imitate any existing product's logo.
 ```
 
 Wygeneruj 3–4 warianty, wybierz najlepszy i zapisz jako `art/icons/atlas/logo.png`.

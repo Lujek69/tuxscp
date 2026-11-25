@@ -181,7 +181,7 @@ void SessionData::storePasswords(bool save, const QString & master)
 
 QString SiteStore::path()
 {
-  return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/LinuxSCP/WinSCP.ini";
+  return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/TuxSCP/WinSCP.ini";
 }
 
 QList<SessionData> SiteStore::loadFrom(const QString & iniPath)

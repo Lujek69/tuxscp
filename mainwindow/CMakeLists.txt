@@ -1,9 +1,9 @@
 cmake_minimum_required(VERSION 3.21)
-project(linuxscp VERSION 0.1.0 LANGUAGES CXX)
+project(tuxscp VERSION 0.1.0 LANGUAGES CXX)
 # Wersja do dziennika sesji: skrót commita z gita (przy konfiguracji)
 execute_process(COMMAND git describe --always --dirty WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-                OUTPUT_VARIABLE LINUXSCP_GIT OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
-add_compile_definitions(LINUXSCP_VERSION="${PROJECT_VERSION}-${LINUXSCP_GIT}")
+                OUTPUT_VARIABLE TUXSCP_GIT OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+add_compile_definitions(TUXSCP_VERSION="${PROJECT_VERSION}-${TUXSCP_GIT}")
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE RelWithDebInfo CACHE STRING "Typ kompilacji" FORCE)
 endif()
@@ -55,7 +55,7 @@ add_custom_command(
   WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
   COMMENT "Generowanie okien z plików .dfm")
 
-qt_add_executable(linuxscp
+qt_add_executable(tuxscp
   src/main.cpp
   src/mainwindow.cpp src/mainwindow.h
   src/filepanel.cpp src/filepanel.h
@@ -99,31 +99,31 @@ qt_add_executable(linuxscp
   src/anchors.h
   src/winlook.h src/systemtheme.cpp src/systemtheme.h
 )
-qt_add_resources(linuxscp ui_data
+qt_add_resources(tuxscp ui_data
   PREFIX "/"
   BASE res
   FILES res/mainwindow.json ${DFM_FORM_JSON} res/i18n/pl.json res/script_help.json)
 # Tekst licencji (okno "O programie" > "Licencja...")
-qt_add_resources(linuxscp license_text
+qt_add_resources(tuxscp license_text
   PREFIX "/"
   BASE ${CMAKE_CURRENT_SOURCE_DIR}/..
   FILES ${CMAKE_CURRENT_SOURCE_DIR}/../LICENSE)
 # Ikona programu (logo z art/icons/atlas/logo.png, rozmiary w packaging/) – także jako ikona okien
-qt_add_resources(linuxscp app_icons
+qt_add_resources(tuxscp app_icons
   PREFIX "/icons"
   BASE packaging
-  FILES packaging/linuxscp-16.png packaging/linuxscp-32.png packaging/linuxscp-48.png
-        packaging/linuxscp-64.png packaging/linuxscp-128.png packaging/linuxscp-256.png)
-# Motyw ikon LinuxSCP (art/icons/slice.py z atlasów art/icons/atlas): :/icons/LinuxSCP/...
-file(GLOB_RECURSE ICON_THEME_FILES RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} CONFIGURE_DEPENDS res/icons/LinuxSCP/*)
-qt_add_resources(linuxscp icon_theme
+  FILES packaging/tuxscp-16.png packaging/tuxscp-32.png packaging/tuxscp-48.png
+        packaging/tuxscp-64.png packaging/tuxscp-128.png packaging/tuxscp-256.png)
+# Motyw ikon TuxSCP (art/icons/slice.py z atlasów art/icons/atlas): :/icons/TuxSCP/...
+file(GLOB_RECURSE ICON_THEME_FILES RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} CONFIGURE_DEPENDS res/icons/TuxSCP/*)
+qt_add_resources(tuxscp icon_theme
   PREFIX "/icons"
   BASE res/icons
   FILES ${ICON_THEME_FILES})
-target_link_libraries(linuxscp PRIVATE Qt6::Widgets Qt6::DBus PkgConfig::LIBSSH PkgConfig::OPENSSL)
+target_link_libraries(tuxscp PRIVATE Qt6::Widgets Qt6::DBus PkgConfig::LIBSSH PkgConfig::OPENSSL)
 if(LIBCURL_FOUND)
-  target_link_libraries(linuxscp PRIVATE PkgConfig::LIBCURL)
-  target_compile_definitions(linuxscp PRIVATE HAVE_LIBCURL)
+  target_link_libraries(tuxscp PRIVATE PkgConfig::LIBCURL)
+  target_compile_definitions(tuxscp PRIVATE HAVE_LIBCURL)
 endif()
 
 # Test integracyjny przesyłania (wymaga serwera testowego, zob. testenv/vm-setup.sh)
@@ -156,22 +156,22 @@ target_link_libraries(import_test PRIVATE Qt6::Widgets PkgConfig::OPENSSL)
 # ---------------------------------------------------------------------------
 # Instalacja: cmake --install build [--prefix ~/.local]; paczki: cpack (RPM i tar.gz)
 include(GNUInstallDirs)
-install(TARGETS linuxscp RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
-install(FILES packaging/linuxscp.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
-install(FILES packaging/linuxscp.metainfo.xml DESTINATION ${CMAKE_INSTALL_DATADIR}/metainfo)
+install(TARGETS tuxscp RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(FILES packaging/tuxscp.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+install(FILES packaging/tuxscp.metainfo.xml DESTINATION ${CMAKE_INSTALL_DATADIR}/metainfo)
 foreach(size 16 22 24 32 48 64 128 256 512)
-  install(FILES packaging/linuxscp-${size}.png DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/${size}x${size}/apps
-          RENAME linuxscp.png)
+  install(FILES packaging/tuxscp-${size}.png DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/${size}x${size}/apps
+          RENAME tuxscp.png)
 endforeach()
 install(FILES ../README.md ../LICENSE DESTINATION ${CMAKE_INSTALL_DOCDIR})
-# Przykładowe rozszerzenia (rozszerzenia wspólne "commonext": <prefix>/share/linuxscp/extensions)
-install(DIRECTORY extensions/ DESTINATION ${CMAKE_INSTALL_DATADIR}/linuxscp/extensions
+# Przykładowe rozszerzenia (rozszerzenia wspólne "commonext": <prefix>/share/tuxscp/extensions)
+install(DIRECTORY extensions/ DESTINATION ${CMAKE_INSTALL_DATADIR}/tuxscp/extensions
         FILES_MATCHING PATTERN "*.WinSCPextension*"
         PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
 
-set(CPACK_PACKAGE_NAME linuxscp)
-set(CPACK_PACKAGE_VENDOR "LinuxSCP")
-set(CPACK_PACKAGE_CONTACT "LinuxSCP")
+set(CPACK_PACKAGE_NAME tuxscp)
+set(CPACK_PACKAGE_VENDOR "TuxSCP")
+set(CPACK_PACKAGE_CONTACT "TuxSCP")
 set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "SFTP, SCP, FTP, WebDAV and S3 client (Linux port of WinSCP)")
 set(CPACK_PACKAGE_DESCRIPTION "Native Linux port of WinSCP: two-panel Commander interface, sites stored in WinSCP.ini, transfer queue, synchronization, custom commands and scripting.")
 set(CPACK_RESOURCE_FILE_LICENSE ${CMAKE_CURRENT_SOURCE_DIR}/../LICENSE)

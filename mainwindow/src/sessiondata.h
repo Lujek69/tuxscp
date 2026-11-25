@@ -55,7 +55,7 @@ struct SessionData
 
 Q_DECLARE_METATYPE(SessionData)
 
-// Strony w ~/.config/LinuxSCP/WinSCP.ini, sekcje [Sessions\<nazwa zakodowana jak w WinSCP>]
+// Strony w ~/.config/TuxSCP/WinSCP.ini, sekcje [Sessions\<nazwa zakodowana jak w WinSCP>]
 class SiteStore
 {
 public:

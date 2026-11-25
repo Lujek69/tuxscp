@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Konfiguracja programu (TConfiguration / TWinConfiguration / TGUIConfiguration)
-// zapisywana w ~/.config/LinuxSCP/WinSCP.ini w sekcjach i kluczach jak w WinSCP.
+// zapisywana w ~/.config/TuxSCP/WinSCP.ini w sekcjach i kluczach jak w WinSCP.
 #pragma once
 
 #include <QList>
@@ -70,6 +70,9 @@ public:
   static QString iniPath();
 
   void load();
+  // Program nazywał się wcześniej LinuxSCP: przy braku ~/.config/TuxSCP kopiuje ~/.config/LinuxSCP
+  // (strony, ustawienia, rozszerzenia); stary katalog zostaje dla starszej wersji
+  static void migrateFromLinuxScp();
   bool save();
 
   // [Configuration\Interface]
@@ -175,14 +178,14 @@ public:
   void neverShowBanner(const QString & sessionKey, const QString & banner);
   bool DDWarnLackOfTempSpace = true;
   double DDWarnLackOfTempSpaceRatio = 1.1;
-  QString DDTemporaryDirectory;        // pusty = katalog tymczasowy systemu (~/.cache/LinuxSCP)
+  QString DDTemporaryDirectory;        // pusty = katalog tymczasowy systemu (~/.cache/TuxSCP)
   // Preferencje > Miejsce zapisu: katalog tymczasowy (TWinConfiguration::TemporaryDir…)
   bool TemporaryDirectoryAppendSession = false;
   bool TemporaryDirectoryAppendPath = true;
   bool TemporaryDirectoryDeterministic = false;
   bool TemporaryDirectoryCleanup = true;
   bool ConfirmTemporaryDirectoryCleanup = true;
-  static QString systemTemporaryDirectory();     // SystemTemporaryDirectory (tu: ~/.cache/LinuxSCP)
+  static QString systemTemporaryDirectory();     // SystemTemporaryDirectory (tu: ~/.cache/TuxSCP)
   QString expandedTemporaryDirectory() const;    // DDTemporaryDirectory albo systemowy
   QString uniqueTemporaryDir() const;            // UniqTempDir(…, "scp"): nowy katalog "scpXXXXX" (utworzony)
   // TemporaryDirectoryForRemoteFiles: katalog kopii plików z remoteDir (edycja); root – do usunięcia po

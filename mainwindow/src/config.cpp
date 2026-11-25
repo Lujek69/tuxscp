@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "config.h"
 #include <QCryptographicHash>
+#include <functional>
 #include <QRandomGenerator>
 #include <QCoreApplication>
 #include <QProcess>
@@ -156,7 +157,7 @@ QString IniFile::unmungeName(const QString & s)
 
 QString Configuration::iniPath()
 {
-  return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/LinuxSCP/WinSCP.ini";
+  return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/TuxSCP/WinSCP.ini";
 }
 
 namespace {
@@ -303,8 +304,11 @@ void Configuration::load()
   SessionsTabs = b(ini, Interface + "\\Commander", "SessionsTabs", true);
   LocalStatusBar = b(ini, Interface + "\\Commander\\LocalPanel", "StatusBar", true);
   RemoteStatusBar = b(ini, Interface + "\\Commander\\RemotePanel", "StatusBar", true);
-  ToolbarsVisibility = ini.value(Interface + "\\Commander", "LinuxSCPToolbars");
-  ExplorerToolbarsVisibility = ini.value(Interface + "\\Explorer", "LinuxSCPToolbars");
+  // Klucz z czasów nazwy LinuxSCP ("LinuxSCPToolbars") – odczytywany, gdy nowego jeszcze nie ma
+  ToolbarsVisibility = ini.value(Interface + "\\Commander", "TuxSCPToolbars",
+                                 ini.value(Interface + "\\Commander", "LinuxSCPToolbars"));
+  ExplorerToolbarsVisibility = ini.value(Interface + "\\Explorer", "TuxSCPToolbars",
+                                         ini.value(Interface + "\\Explorer", "LinuxSCPToolbars"));
   LockToolbars = b(ini, Interface, "LockToolbars", false);
   SelectiveToolbarText = b(ini, Interface, "SelectiveToolbarText", true);
   LargerToolbar = qBound(0, n(ini, Interface, "LargerToolbar", 0), 2);
@@ -509,8 +513,8 @@ bool Configuration::save()
   sb(Interface + "\\Commander", "SessionsTabs", SessionsTabs);
   sb(Interface + "\\Commander\\LocalPanel", "StatusBar", LocalStatusBar);
   sb(Interface + "\\Commander\\RemotePanel", "StatusBar", RemoteStatusBar);
-  ini.setValue(Interface + "\\Commander", "LinuxSCPToolbars", ToolbarsVisibility);
-  ini.setValue(Interface + "\\Explorer", "LinuxSCPToolbars", ExplorerToolbarsVisibility);
+  ini.setValue(Interface + "\\Commander", "TuxSCPToolbars", ToolbarsVisibility);
+  ini.setValue(Interface + "\\Explorer", "TuxSCPToolbars", ExplorerToolbarsVisibility);
   sb(Interface, "LockToolbars", LockToolbars);
   sb(Interface, "SelectiveToolbarText", SelectiveToolbarText);
   sn(Interface, "LargerToolbar", LargerToolbar);
@@ -823,4 +827,26 @@ void Configuration::reloadExtensions()
 {
   ExtensionErrors.clear();
   ExtensionList = Extensions::loadAll(ExtensionsDeleted, &ExtensionErrors);
+}
+
+void Configuration::migrateFromLinuxScp()
+{
+  const QString base = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation);
+  const QDir oldDir(base + "/LinuxSCP");
+  const QString newPath = base + "/TuxSCP";
+  if (QFileInfo::exists(newPath) || !oldDir.exists())
+    return;
+  std::function<void(const QString &, const QString &)> copy = [&copy](const QString & from, const QString & to) {
+    QDir().mkpath(to);
+    const QDir src(from);
+    for (const QFileInfo & fi : src.entryInfoList(QDir::Files | QDir::Dirs | QDir::Hidden | QDir::NoDotAndDotDot))
+    {
+      const QString target = to + "/" + fi.fileName();
+      if (fi.isDir() && !fi.isSymLink())
+        copy(fi.absoluteFilePath(), target);
+      else if (QFile::copy(fi.absoluteFilePath(), target))
+        QFile(target).setPermissions(QFile(fi.absoluteFilePath()).permissions());
+    }
+  };
+  copy(oldDir.absolutePath(), newPath);
 }

@@ -1,11 +1,14 @@
-# LinuxSCP (nazwa robocza)
+# TuxSCP
 
 Natywny port WinSCP na Linuksa w Qt 6. Celem jest wygląd i zachowanie
 praktycznie identyczne z WinSCP.
 
 Projekt jest oparty na kodzie [WinSCP](https://winscp.net/) (GPL v3).
 Nie jest oficjalnym produktem WinSCP. Ikony WinSCP nie są objęte GPL,
-więc ich nie używamy (zamiast nich jest motyw AdwaitaLegacy).
+więc ich nie używamy (zamiast nich jest własny motyw ikon TuxSCP, z AdwaitaLegacy jako zapasowym).
+
+Wcześniej projekt nazywał się LinuxSCP. Przy pierwszym uruchomieniu TuxSCP kopiuje konfigurację
+z `~/.config/LinuxSCP` (strony, ustawienia, rozszerzenia) do `~/.config/TuxSCP`; stary katalog zostaje.
 
 ## Struktura
 
@@ -24,7 +27,7 @@ sudo dnf install gcc-c++ cmake ninja-build qt6-qtbase-devel python3
 git submodule update --init --depth 1
 cmake -S mainwindow -B mainwindow/build -G Ninja
 cmake --build mainwindow/build
-./mainwindow/build/linuxscp
+./mainwindow/build/tuxscp
 ```
 
 Okno logowania buduje się tak samo z katalogu `proto-login`.
@@ -59,7 +62,7 @@ Skrypt można uruchamiać wielokrotnie – `~/dane` jest odtwarzany od zera.
 - Okno logowania i okno główne odwzorowują układ z plików `.dfm` WinSCP.
 - Połączenia SFTP (libssh): logowanie kluczem, agentem SSH lub hasłem,
   weryfikacja klucza hosta w `~/.ssh/known_hosts`, przeglądanie katalogów.
-- Strony zapisywane w `~/.config/LinuxSCP/WinSCP.ini` (format WinSCP).
+- Strony zapisywane w `~/.config/TuxSCP/WinSCP.ini` (format WinSCP).
 - Bez sesji oba panele są lokalne.
 - Przesyłanie plików i katalogów (Upload/Download, F5) przez kolejkę na osobnym
   połączeniu: okno Copy z `Copy.dfm`, transfer w tle lub z oknem postępu,
@@ -73,11 +76,11 @@ Skrypt można uruchamiać wielokrotnie – `~/dane` jest odtwarzany od zera.
   między panelami (kopia, z Shift przeniesienie), w obrębie panelu
   (przeniesienie do katalogu), z menedżera plików na panel zdalny (upload)
   oraz z panelu zdalnego do menedżera plików (pobranie do
-  `~/.cache/LinuxSCP/drag` albo `DDTemporaryDirectory`, jak WinSCP bez rozszerzenia powłoki).
+  `~/.cache/TuxSCP/drag` albo `DDTemporaryDirectory`, jak WinSCP bez rozszerzenia powłoki).
 - Edycja plików (F4) we wbudowanym edytorze z `Editor.dfm` (szukanie, zamiana,
   skok do wiersza, kodowanie, zachowane BOM i CRLF) albo w aplikacji
   skojarzonej (menu „Edit ▾”); pliki z serwera są pobierane do
-  `~/.cache/LinuxSCP/edit` i odsyłane po każdym zapisie. Shift+F4 – nowy plik.
+  `~/.cache/TuxSCP/edit` i odsyłane po każdym zapisie. Shift+F4 – nowy plik.
 - Okno Preferences zbudowane w całości z `Preferences.dfm` (wszystkie 24 strony,
   drzewo nawigacji z `Items.NodeData`). Działające strony i opcje:
   - Interfejs: motyw Automatyczny/Jasny/Ciemny (`DarkTheme` jak w WinSCP 6; automatyczny śledzi
@@ -102,7 +105,7 @@ Skrypt można uruchamiać wielokrotnie – `~/dane` jest odtwarzany od zera.
     Dziennik; Polecenia; Języki.
   Opcje bez odpowiednika w Linuksie albo jeszcze nieobsługiwane są widoczne, ale wyszarzone
   (np. rozszerzenie powłoki „fałszywy plik”, integracja z PuTTY, aktualizacje).
-- Konfiguracja w `~/.config/LinuxSCP/WinSCP.ini` w sekcjach i kluczach WinSCP.
+- Konfiguracja w `~/.config/TuxSCP/WinSCP.ini` w sekcjach i kluczach WinSCP.
 - `tools/gen_form.py` + `DfmForm`: dowolne okno `.dfm` → okno Qt
   (pozycje, kotwice, wyrównania, strony, drzewa, listy).
 - Polska wersja językowa z tłumaczenia WinSCP (`upstream/translations/PL.ini`):
@@ -131,7 +134,7 @@ Skrypt można uruchamiać wielokrotnie – `~/dane` jest odtwarzany od zera.
   (libcurl: PROPFIND, PUT z nagłówkiem `X-OC-Mtime`, MOVE, MKCOL; adresy `dav://`, `davs://`),
   Amazon S3 i zgodne (libcurl z podpisem AWS SigV4: kubełki, ListObjectsV2 z ogranicznikiem,
   katalogi jako puste obiekty `katalog/`, czas w `x-amz-meta-mtime`, zmiana nazwy przez kopię;
-  adresy `s3://` i `s3plain://`). `LINUXSCP_HTTP_DEBUG=1` wypisuje żądania HTTP.
+  adresy `s3://` i `s3plain://`). `TUXSCP_HTTP_DEBUG=1` wypisuje żądania HTTP.
 - Logowanie i sesje: klucze PuTTY `.ppk` (wersje 2 i 3, z hasłem – Argon2/AES z OpenSSL),
   zapamiętywanie certyfikatów TLS w `[FtpsCertificates]`/`[HttpsCertificates]` z przypięciem klucza
   serwera, okno Zaawansowane ustawienia witryny z `SiteAdvanced.dfm` (wszystkie klucze WinSCP.ini są
@@ -180,13 +183,13 @@ Skrypt można uruchamiać wielokrotnie – `~/dane` jest odtwarzany od zera.
   i lokalny) z komunikatem jak w WinSCP; bez pasującej reguły powrót do presetu wybranego ręcznie.
 - Kolor strony (przycisk „Kolor” w ustawieniach strony: paleta WinSCP, „Więcej kolorów...”): ikona karty
   sesji i tło obu paneli; skrót na pulpicie do strony (Zarządzaj > Ikona na pulpicie, plik `.desktop`);
-  otwieranie zapisanej strony z wiersza poleceń (`linuxscp "Folder/Strona"`).
+  otwieranie zapisanej strony z wiersza poleceń (`tuxscp "Folder/Strona"`).
 - Synchronizacja według sumy kontrolnej (SHA-256, SFTP i SCP przez `sha256sum` w powłoce).
 - Skróty klawiszowe zakładek wspólnych (przycisk „Skrót...”, Ctrl+0..9 i Ctrl+Shift+Alt+A..Z).
 - Strona SCP/Powłoka: także zmienna kodu powrotu, polecenie listy i ignorowanie ostrzeżeń `ls`.
 - Tryb skryptowy i konsolowy jak `winscp.com` (bez okien, także bez serwera graficznego):
-  `linuxscp /script=plik [/parameter // arg1 …]`, `linuxscp /command "open …" "get …" "exit"`,
-  `linuxscp /console`, `/log=`, `/loglevel=`, `/xmllog=`. Polecenia WinSCP: `open` (adres albo zapisana
+  `tuxscp /script=plik [/parameter // arg1 …]`, `tuxscp /command "open …" "get …" "exit"`,
+  `tuxscp /console`, `/log=`, `/loglevel=`, `/xmllog=`. Polecenia WinSCP: `open` (adres albo zapisana
   strona, `-hostkey`, `-privatekey`, `-password`, `-passive`, `-timeout`, `-rawsettings`, `-explicit`,
   `-implicit`, `-certificate`), `close`, `session`, `exit`, `pwd`, `cd`, `ls`, `lpwd`, `lcd`, `lls`,
   `get`/`put` (maski, nazwa docelowa i maska operacji, `-delete`, `-transfer`, `-filemask`, `-neweronly`,
@@ -264,8 +267,8 @@ Skrypt można uruchamiać wielokrotnie – `~/dane` jest odtwarzany od zera.
 
 ## Rozszerzenia
 
-LinuxSCP wczytuje rozszerzenia w formacie WinSCP z dwóch katalogów:
-`/usr/share/linuxscp/extensions` (dołączone do programu) i `~/.config/LinuxSCP/Extensions` (własne;
+TuxSCP wczytuje rozszerzenia w formacie WinSCP z dwóch katalogów:
+`/usr/share/tuxscp/extensions` (dołączone do programu) i `~/.config/TuxSCP/Extensions` (własne;
 tam trafiają też rozszerzenia dodane w Preferencjach > Polecenia > Dodaj > Dodaj rozszerzenie).
 
 Rozszerzenie to dowolny skrypt o nazwie `Nazwa.WinSCPextension.<rozszerzenie>` z nagłówkiem w komentarzach,
@@ -284,19 +287,19 @@ np.:
 Polecenie wykonuje się lokalnie (domyślne `@side Local`); z `@flag RemoteFiles` działa na plikach
 zaznaczonych w panelu zdalnym. Wzorce jak w poleceniach własnych WinSCP: `!E` – adres bieżącej sesji
 z hasłem, `!K` – plik klucza, `!/` – katalog zdalny, `!\` – katalog lokalny, `!&` – lista plików
-(pełne ścieżki zdalne). `%WINSCP_PATH%` to program LinuxSCP (w AppImage – plik AppImage).
+(pełne ścieżki zdalne). `%WINSCP_PATH%` to program TuxSCP (w AppImage – plik AppImage).
 
 **Przerabianie rozszerzenia z WinSCP dla Windows.** Oficjalne rozszerzenia to skrypty PowerShell, które
 ładują `WinSCPnet.dll` i łączą się przez `WinSCP.exe` – na Linuksie nie zadziałają. Nagłówek (dyrektywy
 `@…`) zostaje bez zmian; zmienia się ciało skryptu: zamiast obiektów .NET (`Session.Open`,
-`Session.GetFiles`, `Session.CalculateFileChecksum` …) wywołuje się tryb skryptowy LinuxSCP, zgodny
+`Session.GetFiles`, `Session.CalculateFileChecksum` …) wywołuje się tryb skryptowy TuxSCP, zgodny
 z `winscp.com`:
 
 ```bash
-"$LINUXSCP" /command "open \"$SESSION\" -privatekey=\"$KEY\"" "cd /katalog" "get plik.txt" "exit"
+"$TUXSCP" /command "open \"$SESSION\" -privatekey=\"$KEY\"" "cd /katalog" "get plik.txt" "exit"
 ```
 
-Przykłady w `mainwindow/extensions/` (instalowane do `/usr/share/linuxscp/extensions`):
+Przykłady w `mainwindow/extensions/` (instalowane do `/usr/share/tuxscp/extensions`):
 „Weryfikuj sumę kontrolną” (SHA-256 pliku zdalnego i lokalnego, polecenie `checksum`) oraz „Spakuj
 i pobierz” (archiwum `tar.gz` na serwerze przez `call`, pobranie, opcjonalnie rozpakowanie i usunięcie).
 
@@ -309,7 +312,7 @@ Paczka RPM dla Fedory (zależności – Qt 6, libssh, libcurl, OpenSSL, `adwaita
 cmake -S mainwindow -B mainwindow/build-release -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build mainwindow/build-release
 (cd mainwindow/build-release && cpack)
-sudo dnf install ./mainwindow/build-release/linuxscp-0.1.0-1.fc45.x86_64.rpm
+sudo dnf install ./mainwindow/build-release/tuxscp-0.1.0-1.fc45.x86_64.rpm
 ```
 
 Bez paczki (np. do katalogu domowego): `cmake --install mainwindow/build-release --prefix ~/.local`.
@@ -326,9 +329,9 @@ LINUXDEPLOY_DIR=~/narzedzia/linuxdeploy mainwindow/packaging/build-packages.sh
 libssh, libcurl, ikony AdwaitaLegacy i czcionkę Liberation Sans; z systemu bierze tylko biblioteki
 każdego pulpitu (X11/Wayland, GL, fontconfig, freetype, harfbuzz). Działa na systemach z glibc ≥ 2.41
 (Debian 13, Ubuntu 25.04, Fedora 42 i nowsze).
-Instalowane są: program `linuxscp`, wpis w menu (`linuxscp.desktop`, także obsługa adresów `sftp://`,
+Instalowane są: program `tuxscp`, wpis w menu (`tuxscp.desktop`, także obsługa adresów `sftp://`,
 `scp://`, `ftp://`, `ftps://`, `ftpes://`, `dav://`, `davs://`, `s3://`), własna ikona
-(`packaging/linuxscp.svg` – ikony WinSCP nie są na licencji GPL) i metadane AppStream.
+(`packaging/tuxscp.svg` – ikony WinSCP nie są na licencji GPL) i metadane AppStream.
 
 Test konfiguracji (bez serwera; nie rusza prawdziwych ustawień):
 
@@ -362,7 +365,7 @@ Pomiar wielu małych plików (katalog `duzo_plikow`, 2000 plików w obie strony)
 Test trybu skryptowego (na tym samym serwerze):
 
 ```bash
-mainwindow/tests/script_test.sh $PWD/mainwindow/build/linuxscp test@SERWER ~/.ssh/linuxscp_test_ed25519
+mainwindow/tests/script_test.sh $PWD/mainwindow/build/tuxscp test@SERWER ~/.ssh/linuxscp_test_ed25519
 ```
 
 Ustawienia zaawansowane w teście przesyłania: `SESSION_OPTIONS="ProxyMethod=2;ProxyHost=…;ProxyPort=…"`
@@ -371,7 +374,7 @@ Ustawienia zaawansowane w teście przesyłania: `SESSION_OPTIONS="ProxyMethod=2;
 Uruchomienie z adresem sesji (jak w WinSCP):
 
 ```bash
-./mainwindow/build/linuxscp sftp://test@SERWER/home/test/dane -privatekey=~/.ssh/linuxscp_test_ed25519
+./mainwindow/build/tuxscp sftp://test@SERWER/home/test/dane -privatekey=~/.ssh/linuxscp_test_ed25519
 ```
 
 ## Licencja

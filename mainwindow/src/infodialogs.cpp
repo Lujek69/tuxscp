@@ -251,7 +251,7 @@ void InfoDialogs::about(QWidget * parent)
     home->setOpenExternalLinks(true);
     home->setTextFormat(Qt::RichText);
   }
-  d.findChild<QLabel *>("ProductSpecificMessageLabel")->setText(tr("LinuxSCP is a Linux port of WinSCP."));
+  d.findChild<QLabel *>("ProductSpecificMessageLabel")->setText(tr("TuxSCP is a Linux port of WinSCP."));
   for (const char * n : {"ForumUrlLabel", "RegistrationLabel", "RegistrationBox"})
     if (QWidget * w = d.findChild<QWidget *>(n))
       w->hide();

@@ -25,7 +25,7 @@ class QTabBar;
 class QTreeWidget;
 class UiDef;
 
-inline const char * AppName = "LinuxSCP";  // nazwa robocza – nie "WinSCP" (znak towarowy)
+inline const char * AppName = "TuxSCP";  // nazwa robocza – nie "WinSCP" (znak towarowy)
 
 class MainWindow : public QMainWindow
 {
@@ -80,7 +80,7 @@ private:
   void copyFiles(FilePanel * source, bool move = false);
   void transfer(bool upload, const QStringList & sources, const QString & targetDir, bool move);
   QList<QUrl> downloadForDrag(const QStringList & remotePaths);
-  // Edycja (F4): lokalnie od razu, zdalnie przez kopię w ~/.cache/LinuxSCP/edit i odsyłanie po zapisie
+  // Edycja (F4): lokalnie od razu, zdalnie przez kopię w ~/.cache/TuxSCP/edit i odsyłanie po zapisie
   // editor: "" = edytor wbudowany, "open" = aplikacja skojarzona, inaczej identyfikator pliku .desktop
   // editor: "auto" = według listy Preferencje > Edytory (F4), "" = wewnętrzny, "open" = skojarzony,
   // "cmd:polecenie" = edytor zewnętrzny, inaczej identyfikator pliku .desktop

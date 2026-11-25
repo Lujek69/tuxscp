@@ -675,7 +675,7 @@ RemoteWorker::Result RemoteWorker::downloadFile(const PlanItem & item, QString &
   }
   const QString tmpName = item.Size > FParams.resumeThreshold() ? item.Dst + ".filepart" : item.Dst;
   // Tryb tekstowy: najpierw surowe dane obok, potem konwersja do pliku docelowego
-  const QString rawName = ascii ? item.Dst + ".linuxscp-text" : tmpName;
+  const QString rawName = ascii ? item.Dst + ".tuxscp-text" : tmpName;
   FProgress.FileDone += offset;
   FProgress.Done += offset;
   const auto r = FB->download(item.Src, rawName, item.Size, [this](qint64 delta) {

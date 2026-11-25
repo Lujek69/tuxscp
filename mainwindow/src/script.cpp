@@ -1437,7 +1437,7 @@ bool ScriptEngine::isScriptCommandLine(const QStringList & args)
   return false;
 }
 
-// TConsoleRunner::Run: skrypt, potem polecenia z /command, potem wejście (prompt "linuxscp> ", w WinSCP "winscp> ")
+// TConsoleRunner::Run: skrypt, potem polecenia z /command, potem wejście (prompt "tuxscp> ", w WinSCP "winscp> ")
 int ScriptEngine::run(const QStringList & args)
 {
   QStringList commands;
@@ -1543,7 +1543,7 @@ int ScriptEngine::run(const QStringList & args)
       {
         if (tty)
         {
-          std::fputs("linuxscp> ", stdout);   // WinSCP: "winscp> "
+          std::fputs("tuxscp> ", stdout);   // WinSCP: "winscp> "
           std::fflush(stdout);
         }
         const QString line = engine.readLine(true);

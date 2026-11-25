@@ -89,7 +89,7 @@
  "Host name must be specified.": "Należy podać nazwę hosta.",
  "Host: ": "Host: ",
  "Light": "Jasny",
- "LinuxSCP is a Linux port of WinSCP.": "LinuxSCP to wersja WinSCP dla Linuksa.",
+ "TuxSCP is a Linux port of WinSCP.": "TuxSCP to wersja WinSCP dla Linuksa.",
  "Match &case": "&Uwzględniaj wielkość liter",
  "Match &whole word only": "Tylko &całe wyrazy",
  "Network error: Connection to \"%1\" refused.": "Błąd sieci: Połączenie z \"%1\" zostało odrzucone.",

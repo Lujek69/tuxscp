@@ -8,11 +8,11 @@
 # @version 1.0
 # @homepage https://winscp.net/eng/docs/extension_verify_file_checksum
 #
-# LinuxSCP: port rozszerzenia WinSCP "Verify checksum" – zamiast biblioteki .NET (WinSCPnet.dll) tryb
-# skryptowy LinuxSCP (linuxscp /command, jak winscp.com) i sha256sum po stronie lokalnej.
+# TuxSCP: port rozszerzenia WinSCP "Verify checksum" – zamiast biblioteki .NET (WinSCPnet.dll) tryb
+# skryptowy TuxSCP (tuxscp /command, jak winscp.com) i sha256sum po stronie lokalnej.
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-LINUXSCP=$1; SESSION=$2; KEY=$3; REMOTE_DIR=$4; LOCAL_DIR=$5
+TUXSCP=$1; SESSION=$2; KEY=$3; REMOTE_DIR=$4; LOCAL_DIR=$5
 shift 5
 OPEN="open \"$SESSION\""
 [ -n "$KEY" ] && OPEN="$OPEN -privatekey=\"$KEY\""
@@ -32,7 +32,7 @@ for NAME in "$@"; do
     continue
   fi
   LOCAL_SUM=$(sha256sum -- "$LOCAL" | cut -d' ' -f1)
-  OUT=$("$LINUXSCP" /command "$OPEN" "checksum sha-256 \"$REMOTE\"" "exit" < /dev/null 2>&1)
+  OUT=$("$TUXSCP" /command "$OPEN" "checksum sha-256 \"$REMOTE\"" "exit" < /dev/null 2>&1)
   REMOTE_SUM=$(printf '%s\n' "$OUT" | grep -Eio '\b[0-9a-f]{64}\b' | tail -1 | tr 'A-F' 'a-f')
   echo "  Local:  $LOCAL_SUM"
   if [ -z "$REMOTE_SUM" ]; then

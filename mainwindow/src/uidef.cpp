@@ -25,13 +25,13 @@ QString UiDef::cleanCaption(QString c)
   return trText(c);
 }
 
-// ImageIndex z GlyphsModule.ExplorerImages -> ikona z motywu LinuxSCP
-// (mapa z art/icons/icons.json, zapisana przez art/icons/slice.py w :/icons/LinuxSCP/imageindex.json)
+// ImageIndex z GlyphsModule.ExplorerImages -> ikona z motywu TuxSCP
+// (mapa z art/icons/icons.json, zapisana przez art/icons/slice.py w :/icons/TuxSCP/imageindex.json)
 QIcon UiDef::imageIcon(int i)
 {
   static const QHash<int, QString> map = [] {
     QHash<int, QString> m;
-    QFile f(QStringLiteral(":/icons/LinuxSCP/imageindex.json"));
+    QFile f(QStringLiteral(":/icons/TuxSCP/imageindex.json"));
     if (f.open(QIODevice::ReadOnly))
     {
       const QJsonObject o = QJsonDocument::fromJson(f.readAll()).object();

@@ -56,7 +56,7 @@ public:
       // Powłoka (np. dash) czyta polecenia z potoku blokami i połknęłaby dane protokołu wysłane
       // zaraz za poleceniem – dane dopiero po znaczniku wypisanym tuż przed uruchomieniem scp
       FCh = ssh.rawShell();
-      if (!FCh || !write("echo LinuxSCP-scp-ready; " + command.toUtf8() + "\n"))
+      if (!FCh || !write("echo TuxSCP-scp-ready; " + command.toUtf8() + "\n"))
       {
         error = ssh.sshError();
         FCh = nullptr;
@@ -71,7 +71,7 @@ public:
           abort(ssh);
           return false;
         }
-      } while (line.trimmed() != "LinuxSCP-scp-ready");
+      } while (line.trimmed() != "TuxSCP-scp-ready");
       return true;
     }
     FCh = ssh_channel_new(ssh.session());
@@ -221,7 +221,7 @@ public:
     cb.Progress(tr("Starting the session..."));
     // Sprawdzenie powłoki i GNU ls (WinSCP: "Looking up user groups"/"Retrieving current directory")
     QByteArray out, err;
-    if (FSsh.shell("echo LinuxSCP", &out, &err) != 0 || !out.contains("LinuxSCP"))
+    if (FSsh.shell("echo TuxSCP", &out, &err) != 0 || !out.contains("TuxSCP"))
     {
       error = tr("Cannot initialize SCP protocol. Is the host running a shell?") + "\n\n" + QString::fromUtf8(err);
       close();

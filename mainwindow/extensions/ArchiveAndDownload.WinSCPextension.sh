@@ -14,11 +14,11 @@
 # @option - -config group "Download"
 # @option Delete -config checkbox "&Delete the archive from the server" "-delete" "-delete"
 #
-# LinuxSCP: port rozszerzenia WinSCP "Archive and Download" – archiwum tworzy "tar" na serwerze
+# TuxSCP: port rozszerzenia WinSCP "Archive and Download" – archiwum tworzy "tar" na serwerze
 # (polecenie "call" trybu skryptowego), pobiera je "get"; bez biblioteki .NET WinSCP.
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-LINUXSCP=$1; SESSION=$2; KEY=$3; REMOTE_DIR=$4; LOCAL_DIR=$5; ARCHIVE=$6; EXTRACT=$7; DELETE=$8
+TUXSCP=$1; SESSION=$2; KEY=$3; REMOTE_DIR=$4; LOCAL_DIR=$5; ARCHIVE=$6; EXTRACT=$7; DELETE=$8
 shift 8
 [ -z "$ARCHIVE" ] && ARCHIVE=archive.tar.gz
 OPEN="open \"$SESSION\""
@@ -36,7 +36,7 @@ COMMANDS=("$OPEN" "cd \"$REMOTE_DIR\"" "call tar -czf \"$ARCHIVE\" --$FILES" "lc
 COMMANDS+=("exit")
 
 echo "Archiving $# item(s) to $REMOTE_DIR/$ARCHIVE and downloading to $LOCAL_DIR..."
-"$LINUXSCP" /command "${COMMANDS[@]}" < /dev/null
+"$TUXSCP" /command "${COMMANDS[@]}" < /dev/null
 status=$?
 if [ $status -eq 0 ] && [ "$EXTRACT" = "-extract" ]; then
   echo "Extracting $ARCHIVE..."

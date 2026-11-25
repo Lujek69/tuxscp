@@ -1,13 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Test trybu skryptowego (/command, /script) na serwerze testowym (testenv/vm-setup.sh).
-# Użycie: tests/script_test.sh <linuxscp> test@HOST <klucz_prywatny>
+# Użycie: tests/script_test.sh <tuxscp> test@HOST <klucz_prywatny>
 set -u
 BIN=$1; TARGET=$2; KEY=$3
 HOST=${TARGET#*@}
 WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$WORK/cfg" "$WORK/local"
-export XDG_CONFIG_HOME="$WORK/cfg" LINUXSCP_LANG=en
+export XDG_CONFIG_HOME="$WORK/cfg" TUXSCP_LANG=en
 R=/home/test/script_test
 FAIL=0
 ok() { echo "  ok:   $1"; }

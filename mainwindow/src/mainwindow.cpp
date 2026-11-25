@@ -1200,7 +1200,7 @@ QToolBar * MainWindow::toolbarByName(const QString & name) const
   return nullptr;
 }
 
-// Widoczność pasków (LinuxSCPToolbars) – osobno dla Commandera i Explorera; paski, których w bieżącym
+// Widoczność pasków (TuxSCPToolbars) – osobno dla Commandera i Explorera; paski, których w bieżącym
 // interfejsie nie ma (albo panele ukryte w Explorerze), zachowują zapisany stan
 void MainWindow::saveToolbarsVisibility()
 {
@@ -3523,7 +3523,7 @@ void MainWindow::debugCopy(const QString & spec)
   if (op == "queue" || op == "queuepause" || op == "queuemenu")
   {
     // Panel kolejki z prawdziwym transferem: plik lokalny "name" wysyłany z limitem 64 KB/s,
-    // queuepause – wstrzymany po 1 s, queuemenu – menu kontekstowe (zrzut do LINUXSCP_POPUP_SHOT)
+    // queuepause – wstrzymany po 1 s, queuemenu – menu kontekstowe (zrzut do TUXSCP_POPUP_SHOT)
     CopyParam slow = config().currentCopyParam();
     slow.CPSLimit = 64 * 1024;
     setQueueShow(0);
@@ -3540,7 +3540,7 @@ void MainWindow::debugCopy(const QString & spec)
         QTimer::singleShot(300, [] {
           if (QWidget * p = QApplication::activePopupWidget())
           {
-            p->grab().save(qEnvironmentVariable("LINUXSCP_POPUP_SHOT"));
+            p->grab().save(qEnvironmentVariable("TUXSCP_POPUP_SHOT"));
             p->close();
           }
         });
@@ -3562,7 +3562,7 @@ void MainWindow::debugCopy(const QString & spec)
         {
           auto * edit = ed->findChild<QPlainTextEdit *>();
           edit->moveCursor(QTextCursor::End);
-          edit->insertPlainText("dopisane w edytorze LinuxSCP ąę\n");
+          edit->insertPlainText("dopisane w edytorze TuxSCP ąę\n");
           for (QAction * a : ed->actions())
             if (a->text() == tr("&Save"))
               a->trigger();
@@ -3680,7 +3680,7 @@ void MainWindow::debugCopy(const QString & spec)
 }
 
 // Przeciąganie z panelu zdalnego do innego programu: pobierz do katalogu tymczasowego
-// (~/.cache/LinuxSCP/drag/…) i oddaj ścieżki lokalne. Odpowiednik trybu WinSCP bez rozszerzenia powłoki.
+// (~/.cache/TuxSCP/drag/…) i oddaj ścieżki lokalne. Odpowiednik trybu WinSCP bez rozszerzenia powłoki.
 QList<QUrl> MainWindow::downloadForDrag(const QStringList & remotePaths)
 {
   QList<QUrl> urls;

@@ -26,7 +26,7 @@ namespace {
 
 QString tr(const char * s) { return QCoreApplication::translate("ConfigTools", s); }
 
-const QString AppName = QStringLiteral("LinuxSCP");
+const QString AppName = QStringLiteral("TuxSCP");
 
 // EXPORT_CONF_FILTER w zapisie Delphi "Opis|wzorce|…" → filtr Qt
 QString iniFilter()

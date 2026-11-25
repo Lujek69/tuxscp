@@ -251,7 +251,7 @@ inline void apply(QApplication & app, int themeMode = DarkAuto)
 
   // Czcionki i ikony dołączone do programu (AppImage, archiwum .tar.gz): <prefiks>/share/…
   const QString share = QDir::cleanPath(QCoreApplication::applicationDirPath() + "/../share");
-  for (const QFileInfo & font : QDir(share + "/fonts/linuxscp").entryInfoList({"*.ttf", "*.otf"}, QDir::Files))
+  for (const QFileInfo & font : QDir(share + "/fonts/tuxscp").entryInfoList({"*.ttf", "*.otf"}, QDir::Files))
     QFontDatabase::addApplicationFont(font.absoluteFilePath());
 
   QFont f;
@@ -261,7 +261,7 @@ inline void apply(QApplication & app, int themeMode = DarkAuto)
   f.setPixelSize(12);
   app.setFont(f);
 
-  // Własny motyw ikon „LinuxSCP” w zasobach (art/icons: wygenerowane atlasy, GPL), dziedziczy
+  // Własny motyw ikon „TuxSCP” w zasobach (art/icons: wygenerowane atlasy, GPL), dziedziczy
   // z AdwaitaLegacy (np. ikony typów plików). Oryginalne ikony WinSCP nie są na licencji GPL.
   // Bez wtyczki platformy (np. offscreen) Qt nie zna katalogów XDG – dodaj je jawnie
   QStringList paths = QIcon::themeSearchPaths();
@@ -272,7 +272,7 @@ inline void apply(QApplication & app, int themeMode = DarkAuto)
     paths << d + "/icons";
   paths.removeDuplicates();
   QIcon::setThemeSearchPaths(paths);
-  QIcon::setThemeName("LinuxSCP");
+  QIcon::setThemeName("TuxSCP");
   QIcon::setFallbackThemeName("hicolor");
 
   setMode(themeMode);

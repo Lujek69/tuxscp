@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Tryb skryptowy i konsolowy (odpowiednik winscp.com: TScript, TManagementScript, TConsoleRunner).
-//   linuxscp /script=plik [/parameter // arg1 arg2] [/log=plik] [/loglevel=n] [/xmllog=plik]
-//   linuxscp /command "open sftp://..." "get *.txt" "exit"
-//   linuxscp /console
+//   tuxscp /script=plik [/parameter // arg1 arg2] [/log=plik] [/loglevel=n] [/xmllog=plik]
+//   tuxscp /command "open sftp://..." "get *.txt" "exit"
+//   tuxscp /console
 // Polecenia jak w WinSCP: open, close, session, exit, pwd, cd, ls, lpwd, lcd, lls, get, put, rm,
 // rmdir, mkdir, mv, cp, chmod, ln, stat, checksum, call, synchronize, option, echo, help.
 #pragma once

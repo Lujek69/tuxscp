@@ -15,7 +15,7 @@ class EditorWindow : public QMainWindow
 {
   Q_OBJECT
 public:
-  // caption: np. "/home/test/plik.txt - test@host" (tytuł: "<caption> - Editor - LinuxSCP")
+  // caption: np. "/home/test/plik.txt - test@host" (tytuł: "<caption> - Editor - TuxSCP")
   EditorWindow(const QString & localFile, const QString & caption, QWidget * parent = nullptr);
 
   QString fileName() const { return FFile; }

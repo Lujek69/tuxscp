@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Wycina ikony z atlasów (art/icons/atlas/atlas-N.png) według icons.json i tworzy motyw ikon „LinuxSCP”
-w mainwindow/res/icons/LinuxSCP (16, 24, 32, 48 px), mapę ImageIndex → nazwa oraz arkusz kontrolny.
+"""Wycina ikony z atlasów (art/icons/atlas/atlas-N.png) według icons.json i tworzy motyw ikon „TuxSCP”
+w mainwindow/res/icons/TuxSCP (16, 24, 32, 48 px), mapę ImageIndex → nazwa oraz arkusz kontrolny.
 
 Atlas: siatka 4 kolumn, wiersze według liczby ikon; w każdej komórce brany jest obrys wszystkich
 większych plam (drobny szum tła pomijany). Plik art/icons/atlas/<nazwa>.png zastępuje komórkę atlasu.
@@ -17,7 +17,7 @@ from PIL import Image, ImageDraw, ImageFilter
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 ATLAS = os.path.join(HERE, "atlas")
-THEME = os.path.join(ROOT, "mainwindow", "res", "icons", "LinuxSCP")
+THEME = os.path.join(ROOT, "mainwindow", "res", "icons", "TuxSCP")
 SIZES = [16, 24, 32, 48]
 COLS = 4
 
@@ -162,7 +162,7 @@ def main():
         shutil.copy(os.path.join(d, name + ".png"), os.path.join(d, alias + ".png"))
   dirs = [f"{s}x{s}/actions" for s in SIZES]
   with open(os.path.join(THEME, "index.theme"), "w") as f:
-    f.write("[Icon Theme]\nName=LinuxSCP\nComment=Ikony LinuxSCP (wygenerowane, GPL-3.0-or-later)\n"
+    f.write("[Icon Theme]\nName=TuxSCP\nComment=Ikony TuxSCP (wygenerowane, GPL-3.0-or-later)\n"
             "Inherits=AdwaitaLegacy,hicolor\nDirectories=" + ",".join(dirs) + "\n\n")
     for s, dname in zip(SIZES, dirs):
       f.write(f"[{dname}]\nSize={s}\nContext=Actions\nType=Fixed\n\n")

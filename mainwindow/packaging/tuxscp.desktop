@@ -1,23 +1,23 @@
 [Desktop Entry]
 Type=Application
 Version=1.0
-Name=LinuxSCP
+Name=TuxSCP
 GenericName=SFTP, SCP, FTP, WebDAV and S3 client
 GenericName[pl]=Klient SFTP, SCP, FTP, WebDAV i S3
 Comment=Transfer files between local and remote computers (Linux port of WinSCP)
 Comment[pl]=Przesyłanie plików między komputerem lokalnym a zdalnym (port WinSCP na Linuksa)
-Exec=linuxscp %u
-TryExec=linuxscp
-Icon=linuxscp
+Exec=tuxscp %u
+TryExec=tuxscp
+Icon=tuxscp
 Terminal=false
 Categories=Network;FileTransfer;Qt;
 Keywords=sftp;scp;ftp;ftps;webdav;s3;ssh;winscp;
 Keywords[pl]=sftp;scp;ftp;ftps;webdav;s3;ssh;winscp;przesyłanie;pliki;
 MimeType=x-scheme-handler/sftp;x-scheme-handler/scp;x-scheme-handler/ftp;x-scheme-handler/ftps;x-scheme-handler/ftpes;x-scheme-handler/dav;x-scheme-handler/davs;x-scheme-handler/s3;
-StartupWMClass=linuxscp
+StartupWMClass=tuxscp
 Actions=NewWindow;
 
 [Desktop Action NewWindow]
 Name=New Window
 Name[pl]=Nowe okno
-Exec=linuxscp
+Exec=tuxscp

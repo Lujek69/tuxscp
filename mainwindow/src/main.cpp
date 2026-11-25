@@ -53,25 +53,27 @@ int main(int argc, char ** argv)
       qputenv("QT_QPA_PLATFORM", "offscreen");
       QApplication app(argc, argv);
       app.setApplicationName(AppName);
+      Configuration::migrateFromLinuxScp();
       config().load();
       int lcid = config().LocaleSafe ? config().LocaleSafe : DictTranslator::systemLcid();
-      if (qEnvironmentVariable("LINUXSCP_LANG") == "en") lcid = 1033;
-      if (qEnvironmentVariable("LINUXSCP_LANG") == "pl") lcid = 1045;
+      if (qEnvironmentVariable("TUXSCP_LANG") == "en") lcid = 1033;
+      if (qEnvironmentVariable("TUXSCP_LANG") == "pl") lcid = 1045;
       DictTranslator::install(lcid);
       return ScriptEngine::run(rawArgs);
     }
   }
   QApplication app(argc, argv);
-#ifdef LINUXSCP_VERSION
-  QCoreApplication::setApplicationVersion(QStringLiteral(LINUXSCP_VERSION));
+#ifdef TUXSCP_VERSION
+  QCoreApplication::setApplicationVersion(QStringLiteral(TUXSCP_VERSION));
 #endif
   app.setApplicationName(AppName);
-  // Ikona okien i powiązanie z linuxscp.desktop (Wayland: app_id)
-  QGuiApplication::setDesktopFileName("linuxscp");
+  Configuration::migrateFromLinuxScp();
+  // Ikona okien i powiązanie z tuxscp.desktop (Wayland: app_id)
+  QGuiApplication::setDesktopFileName("tuxscp");
   {
     QIcon icon;
     for (int s : {16, 32, 48, 64, 128, 256})
-      icon.addFile(QString(":/icons/linuxscp-%1.png").arg(s), QSize(s, s));
+      icon.addFile(QString(":/icons/tuxscp-%1.png").arg(s), QSize(s, s));
     app.setWindowIcon(icon);
   }
   WinLook::apply(app);
@@ -102,10 +104,10 @@ int main(int argc, char ** argv)
 
   config().load();
   WinLook::setMode(config().DarkTheme);   // Motyw z WinSCP.ini (DarkTheme)
-  // Język: LocaleSafe z WinSCP.ini albo język systemu; LINUXSCP_LANG=en/pl nadpisuje (testy, zrzuty)
+  // Język: LocaleSafe z WinSCP.ini albo język systemu; TUXSCP_LANG=en/pl nadpisuje (testy, zrzuty)
   int lcid = config().LocaleSafe ? config().LocaleSafe : DictTranslator::systemLcid();
-  if (qEnvironmentVariable("LINUXSCP_LANG") == "en") lcid = 1033;
-  if (qEnvironmentVariable("LINUXSCP_LANG") == "pl") lcid = 1045;
+  if (qEnvironmentVariable("TUXSCP_LANG") == "en") lcid = 1033;
+  if (qEnvironmentVariable("TUXSCP_LANG") == "pl") lcid = 1045;
   DictTranslator::install(lcid);
   // Presety domyślne mają nazwy w języku interfejsu (TGUIConfiguration::DefaultLocalized)
   if (config().CopyParamListDefaults)
@@ -227,7 +229,7 @@ int main(int argc, char ** argv)
       }
       else if (which == "authprompt" || which == "authbanner" || which == "authlog" || which == "authexpire")
       {
-        auto * a = new AuthenticateDialog(&w, "test@192.168.100.6 - LinuxSCP");
+        auto * a = new AuthenticateDialog(&w, "test@192.168.100.6 - TuxSCP");
         for (const char * m : {"Searching for host...", "Connecting to host...", "Authenticating...",
                                "Using username \"test\"."})
           a->addLog(QCoreApplication::translate("x", m));
@@ -291,10 +293,10 @@ int main(int argc, char ** argv)
         QTimer::singleShot(100, &d, [&d] {
           if (auto * e = d.findChild<QWidget *>("RightsEdit"))
             for (auto * b : e->findChildren<QAbstractButton *>()) b->click();
-          // Rozwinięta ramka uprawnień to osobne okno – zrzut do pliku z LINUXSCP_POPUP_SHOT
+          // Rozwinięta ramka uprawnień to osobne okno – zrzut do pliku z TUXSCP_POPUP_SHOT
           QTimer::singleShot(50, [] {
             if (QWidget * p = QApplication::activePopupWidget())
-              p->grab().save(qEnvironmentVariable("LINUXSCP_POPUP_SHOT"));
+              p->grab().save(qEnvironmentVariable("TUXSCP_POPUP_SHOT"));
           });
         });
         d.exec();
@@ -313,14 +315,14 @@ int main(int argc, char ** argv)
       SessionData d;
       const QString arg = cli.value(siteAdv);
       SessionData::parseUrl(arg.section(' ', 0, 0), d);
-      d.setOptionInt("Color", qEnvironmentVariableIntValue("LINUXSCP_TEST_COLOR"), 0);
+      d.setOptionInt("Color", qEnvironmentVariableIntValue("TUXSCP_TEST_COLOR"), 0);
       SiteAdvancedDialog dlg(&w, d);
-      if (qEnvironmentVariableIsSet("LINUXSCP_POPUP_SHOT"))
+      if (qEnvironmentVariableIsSet("TUXSCP_POPUP_SHOT"))
         QTimer::singleShot(100, &dlg, [&dlg] {
           if (auto * b = dlg.findChild<QPushButton *>("ColorButton")) b->click();
           QTimer::singleShot(50, [] {
             if (QWidget * p = QApplication::activePopupWidget())
-              p->grab().save(qEnvironmentVariable("LINUXSCP_POPUP_SHOT"));
+              p->grab().save(qEnvironmentVariable("TUXSCP_POPUP_SHOT"));
           });
         });
       if (const QString sheet = arg.section(' ', 1); !sheet.isEmpty())

@@ -1,6 +1,6 @@
 [Icon Theme]
-Name=LinuxSCP
-Comment=Ikony LinuxSCP (wygenerowane, GPL-3.0-or-later)
+Name=TuxSCP
+Comment=Ikony TuxSCP (wygenerowane, GPL-3.0-or-later)
 Inherits=AdwaitaLegacy,hicolor
 Directories=16x16/actions,24x24/actions,32x32/actions,48x48/actions
 

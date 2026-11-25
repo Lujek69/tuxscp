@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Lista ikon LinuxSCP → atlasy 4×4 dla generatora obrazów, prompty (PROMPTS.md) i manifest (icons.json).
+"""Lista ikon TuxSCP → atlasy 4×4 dla generatora obrazów, prompty (PROMPTS.md) i manifest (icons.json).
 
 Każda ikona: nazwa, opis motywu (po angielsku – do promptu), opis po polsku, indeksy ImageIndex z WinSCP
 (GlyphsModule.ExplorerImages) i nazwy z motywu, które zastępuje w kodzie.
@@ -175,7 +175,7 @@ STYLE = (
 
 
 def main():
-  out = ["# Ikony LinuxSCP – atlasy do wygenerowania", "",
+  out = ["# Ikony TuxSCP – atlasy do wygenerowania", "",
          "Każdy atlas to osobna rozmowa / osobne polecenie w ChatGPT. Wklej cały blok promptu.",
          "Gotowy obraz zapisz jako `art/icons/atlas/atlas-N.png` (N = numer atlasu).",
          "Jeśli ikona wyjdzie źle, wygeneruj tylko ją (prompt „pojedyncza ikona” na końcu) i zapisz jako",
@@ -227,7 +227,7 @@ def main():
           "Match the style of the attached icon atlas exactly.", "```", "",
           "(Dołącz do rozmowy któryś z gotowych atlasów, żeby styl się zgadzał.)", "",
           "## Logo programu", "", "```",
-          "Design an original application logo icon for 'LinuxSCP', a desktop file transfer program (SFTP/FTP) with "
+          "Design an original application logo icon for 'TuxSCP', a desktop file transfer program (SFTP/FTP) with "
           "two file panels. Concept: two side-by-side panels or folders exchanging files, with a pair of opposite "
           "arrows (one green up/right, one blue down/left) between them; optionally a subtle hint of a server. "
           "Style: modern, friendly, slightly glossy semi-flat app icon, rounded square or no background shape, "

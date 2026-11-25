@@ -3,7 +3,7 @@
 // pliki "*.WinSCPextension.*" z dyrektywami w komentarzach na początku pliku:
 //   @name, @command (z %EXTENSION_PATH%, %WINSCP_PATH% i %IdOpcji%), @side Local|Remote, @flag …,
 //   @shortcut, @description, @homepage, @require, @option Id [-run|-config|-site] Rodzaj "Podpis" domyślna parametry…
-// Katalogi: <program>/../share/linuxscp/extensions ("commonext") i ~/.config/LinuxSCP/Extensions ("userext").
+// Katalogi: <program>/../share/tuxscp/extensions ("commonext") i ~/.config/TuxSCP/Extensions ("userext").
 // Wartości opcji: [Configuration\Interface\CustomCommandOptions] "id\opcja=wartość".
 #pragma once
 

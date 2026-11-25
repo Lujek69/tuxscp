@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Środowisko budowania paczek .deb i AppImage (Debian 13): podman build -t linuxscp-build-debian -f Containerfile.debian .
+# Środowisko budowania paczek .deb i AppImage (Debian 13): podman build -t tuxscp-build-debian -f Containerfile.debian .
 FROM docker.io/library/debian:trixie
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       build-essential cmake ninja-build pkg-config python3 git file dpkg-dev ca-certificates \
