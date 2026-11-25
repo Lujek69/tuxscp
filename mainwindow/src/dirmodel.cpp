@@ -14,11 +14,12 @@
 
 DirModel::DirModel(Style style, QObject * parent) : QAbstractTableModel(parent), FStyle(style)
 {
-  // ScpCommander*DirViewParamsDefault: widoczne kolumny i ich kolejność
+  // Wszystkie kolumny w kolejności TDirViewCol / TUnixDirViewCol; widoczność i kolejność
+  // ustawia panel (DirViewParams)
   if (style == LocalStyle)
-    FColumns = {Name, Size, Type, Changed};
+    FColumns = {Name, Size, Type, Changed, Attr, Ext};
   else
-    FColumns = {Name, Size, Changed, Rights, Owner};
+    FColumns = {Name, Size, Changed, Rights, Owner, Group, Ext, LinkTarget, Type};
 }
 
 int DirModel::defaultWidth(Style style, Column c)
@@ -32,6 +33,9 @@ int DirModel::defaultWidth(Style style, Column c)
     case Rights: return 79;
     case Owner: return 62;
     case Group: return 55;
+    case Ext: return style == LocalStyle ? 55 : 20;
+    case LinkTarget: return 150;
+    case Attr: return 55;
     default: return style == LocalStyle ? 55 : 125;
   }
 }
@@ -284,7 +288,7 @@ QVariant DirModel::data(const QModelIndex & index, int role) const
     case Group: return e.Group;
     case LinkTarget: return e.LinkTarget;
     case Ext: return e.IsDir ? QString() : QFileInfo(e.Name).suffix();
-    case Attr: return QString();
+    case Attr: return e.IsParent ? QString() : e.Rights;   // w Linuksie zamiast atrybutów Windows – prawa
   }
   return {};
 }
@@ -375,6 +379,14 @@ void DirModel::sort(int column, Qt::SortOrder order)
       case Rights: r = a.Rights.compare(b.Rights); break;
       case Owner: r = coll.compare(a.Owner, b.Owner); break;
       case Group: r = coll.compare(a.Group, b.Group); break;
+      case Attr: r = a.Rights.compare(b.Rights); break;
+      case LinkTarget: r = coll.compare(a.LinkTarget, b.LinkTarget); break;
+      case Ext:
+      {
+        const int da = int(a.Name.lastIndexOf('.')), db = int(b.Name.lastIndexOf('.'));
+        r = coll.compare(da > 0 ? a.Name.mid(da + 1) : QString(), db > 0 ? b.Name.mid(db + 1) : QString());
+        break;
+      }
       default: break;
     }
     if (r == 0)

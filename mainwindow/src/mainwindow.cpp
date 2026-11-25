@@ -523,6 +523,21 @@ void MainWindow::connectMiscActions()
   });
   on("CalculateDirectorySizesAction", [this] { if (FActive) FActive->calculateDirectorySizes(); });
   on("PuttyAction", [this] { openInTerminal(); });
+  // Pasek sortowania (Current*): aktywny panel
+  const QList<QPair<const char *, DirModel::Column>> sorts = {
+    {"CurrentSortByNameAction", DirModel::Name}, {"CurrentSortByExtAction", DirModel::Ext},
+    {"CurrentSortByChangedAction2", DirModel::Changed}, {"CurrentSortBySizeAction", DirModel::Size},
+    {"CurrentSortByTypeAction2", DirModel::Type}, {"CurrentSortByRightsAction", DirModel::Rights},
+    {"CurrentSortByOwnerAction", DirModel::Owner}, {"CurrentSortByGroupAction", DirModel::Group}};
+  for (const auto & [name, col] : sorts)
+    on(name, [this, col = col] {
+      // Prawa w panelu lokalnym = kolumna atrybutów
+      if (FActive)
+        FActive->sortBy(FActive == FLocal && col == DirModel::Rights ? DirModel::Attr : col);
+    });
+  on("CurrentSortAscendingAction", [this] { if (FActive) FActive->toggleSortOrder(); });
+  on("SortColumnAscendingAction", [this] { if (FActive) FActive->setSortOrder(Qt::AscendingOrder); });
+  on("SortColumnDescendingAction", [this] { if (FActive) FActive->setSortOrder(Qt::DescendingOrder); });
   // Dowiązania: Alt+F6 (CurrentAddEditLinkAction) edytuje dowiązanie pod kursorem, "Nowe > Dowiązanie" – zawsze nowe
   auto hardLinks = [this](FilePanel * p) { return p == FRemote && FSftp && FSftp->sessionInfo().HardLink; };
   on("CurrentAddEditLinkAction", [this, hardLinks] { if (FActive) FActive->addEditLink(false, hardLinks(FActive)); });
@@ -1720,6 +1735,7 @@ void MainWindow::closeEvent(QCloseEvent * e)
       config().save();
     }
   }
+  config().save();   // układ kolumn paneli i inne ustawienia zmieniane w oknie
   QMainWindow::closeEvent(e);
 }
 
@@ -2322,6 +2338,7 @@ void MainWindow::debugMark(const QString & spec)
     else if (cmd == "filterdialog") filterPanel(FLocal);
   }
   std::fprintf(stderr, "katalog: %s\n", qPrintable(FLocal->model()->path()));
+  std::fprintf(stderr, "układ: %s\n", qPrintable(config().LocalPanelDirViewParams));
   QTimer::singleShot(400, this, [this] {
     std::fprintf(stderr, "po chwili: lewy %s | prawy %s\n", qPrintable(FLocal->model()->path()), qPrintable(FRemote->model()->path()));
   });

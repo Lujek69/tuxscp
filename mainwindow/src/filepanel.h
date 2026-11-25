@@ -91,6 +91,12 @@ public:
   void calculateDirectorySizes();             // CalculateDirectorySizesAction: rozmiar w kolumnie Rozmiar
   void showPathMenu();                        // Local/RemoteChangePathAction (Alt+F1/F2): lista ścieżek
   QStringList selectedPaths() const;          // pełne ścieżki zaznaczonych (lista do schowka)
+  // Sortowanie (Sort*Action): ta sama kolumna – zmiana kierunku; toggleSort – tylko kierunek
+  void sortBy(int column);
+  void toggleSortOrder();
+  void setSortOrder(Qt::SortOrder order);
+  void resetColumnLayout();
+  void autoSizeColumns();
   QString filterMask() const;
 
   // Operacje na plikach (Current*/Local*/Remote* akcje z WinSCP)
@@ -134,6 +140,13 @@ private:
   QString dropTargetDir(const QPoint & pos) const;
   void updateStatus();
   void applyColumnWidths();
+  // Układ kolumn (TDirViewColProperties.ParamsStr): szerokości, widoczność, kolejność, sortowanie
+  void loadColumnLayout(const QString & params);
+  void saveColumnLayout();
+  void updateColumnActions();
+  void columnMenu(const QPoint & pos);
+  bool FLoadingLayout = false;
+  QHash<int, int> FColumnWidths;   // ostatnia szerokość kolumn (także ukrytych)
   QString prefix() const { return FSide == Local ? "Local" : "Remote"; }
 
   struct Pending { QString Path; QString FocusName; bool AddToHistory = false; bool Active = false; };

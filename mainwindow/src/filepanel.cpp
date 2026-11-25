@@ -11,6 +11,7 @@
 
 #include <QAction>
 #include <QComboBox>
+#include <QMenu>
 #include <QDialog>
 #include <QPushButton>
 #include <QCheckBox>
@@ -369,10 +370,178 @@ FilePanel::FilePanel(Side side, UiDef * ui, QWidget * parent)
 
 void FilePanel::applyColumnWidths()
 {
-  const auto cols = FModel->columns();
-  for (int i = 0; i < cols.size(); ++i)
-    FView->header()->resizeSection(i, DirModel::defaultWidth(
-      FSide == Local ? DirModel::LocalStyle : DirModel::RemoteStyle, cols[i]));
+  loadColumnLayout(FSide == Local ? config().LocalPanelDirViewParams : config().RemotePanelDirViewParams);
+}
+
+// "0;1;0|150,1;70,1;…;@96|5;0;1;2;3;4": kolumna i kierunek sortowania, szerokość i widoczność
+// każdej kolumny (w kolejności modelu), kolejność wyświetlania
+void FilePanel::loadColumnLayout(const QString & params)
+{
+  FLoadingLayout = true;
+  const QStringList parts = params.split('|');
+  const QStringList sort = parts.value(0).split(';');
+  const QStringList cols = parts.value(1).section('@', 0, 0).split(';', Qt::SkipEmptyParts);
+  const QStringList order = parts.value(2).split(';', Qt::SkipEmptyParts);
+  QHeaderView * h = FView->header();
+  const auto columns = FModel->columns();
+  for (int i = 0; i < columns.size(); ++i)
+  {
+    const QStringList wv = cols.value(i).split(',');
+    bool ok = false;
+    const int w = wv.value(0).toInt(&ok);
+    const int width = ok && w > 0 ? w : DirModel::defaultWidth(FSide == Local ? DirModel::LocalStyle : DirModel::RemoteStyle,
+                                                               columns[i]);
+    FColumnWidths[i] = width;
+    h->resizeSection(i, width);
+    h->setSectionHidden(i, wv.size() > 1 ? wv[1] == "0" : false);
+  }
+  h->setSectionHidden(0, false);   // nazwa zawsze widoczna
+  for (int pos = 0; pos < order.size() && pos < columns.size(); ++pos)
+  {
+    const int logical = order[pos].toInt();
+    if (logical >= 0 && logical < columns.size())
+      h->moveSection(h->visualIndex(logical), pos);
+  }
+  const int sortCol = qBound(0, sort.value(0).toInt(), int(columns.size()) - 1);
+  FView->sortByColumn(sortCol, sort.value(1, "1") == "0" ? Qt::DescendingOrder : Qt::AscendingOrder);
+  FLoadingLayout = false;
+  updateColumnActions();
+}
+
+void FilePanel::saveColumnLayout()
+{
+  if (FLoadingLayout)
+    return;
+  QHeaderView * h = FView->header();
+  QStringList cols, order;
+  for (int i = 0; i < FModel->columnCount(); ++i)
+  {
+    if (h->sectionSize(i) > 0 && !h->isSectionHidden(i))
+      FColumnWidths[i] = h->sectionSize(i);
+    cols << QString("%1,%2").arg(FColumnWidths.value(i, 50)).arg(h->isSectionHidden(i) ? 0 : 1);
+  }
+  for (int pos = 0; pos < FModel->columnCount(); ++pos)
+    order << QString::number(h->logicalIndex(pos));
+  const QString params = QString("%1;%2;0|%3;@96|%4")
+                           .arg(h->sortIndicatorSection()).arg(h->sortIndicatorOrder() == Qt::AscendingOrder ? 1 : 0)
+                           .arg(cols.join(';'), order.join(';'));
+  (FSide == Local ? config().LocalPanelDirViewParams : config().RemotePanelDirViewParams) = params;
+  updateColumnActions();
+}
+
+void FilePanel::sortBy(int column)
+{
+  const int idx = int(FModel->columns().indexOf(DirModel::Column(column)));
+  if (idx < 0)
+    return;
+  QHeaderView * h = FView->header();
+  const Qt::SortOrder order = h->sortIndicatorSection() == idx
+    ? (h->sortIndicatorOrder() == Qt::AscendingOrder ? Qt::DescendingOrder : Qt::AscendingOrder) : Qt::AscendingOrder;
+  FView->sortByColumn(idx, order);
+}
+
+void FilePanel::toggleSortOrder()
+{
+  QHeaderView * h = FView->header();
+  setSortOrder(h->sortIndicatorOrder() == Qt::AscendingOrder ? Qt::DescendingOrder : Qt::AscendingOrder);
+}
+
+void FilePanel::setSortOrder(Qt::SortOrder order)
+{
+  FView->sortByColumn(FView->header()->sortIndicatorSection(), order);
+}
+
+void FilePanel::resetColumnLayout()
+{
+  loadColumnLayout(Configuration::defaultDirViewParams(FSide == Local));
+  saveColumnLayout();
+}
+
+void FilePanel::autoSizeColumns()
+{
+  for (int i = 0; i < FModel->columnCount(); ++i)
+    if (!FView->header()->isSectionHidden(i))
+      FView->resizeColumnToContents(i);
+  saveColumnLayout();
+}
+
+// Nazwy akcji dla kolumn (Local*/Remote*SortBy*, ShowHide*Column*)
+namespace {
+struct ColumnActions { DirModel::Column Col; const char * Sort; const char * ShowHide; };
+const ColumnActions LocalColumns[] = {
+  {DirModel::Name, "LocalSortByNameAction2", "ShowHideLocalNameColumnAction2"},
+  {DirModel::Ext, "LocalSortByExtAction2", nullptr},
+  {DirModel::Size, "LocalSortBySizeAction2", "ShowHideLocalSizeColumnAction2"},
+  {DirModel::Type, "LocalSortByTypeAction2", "ShowHideLocalTypeColumnAction2"},
+  {DirModel::Changed, "LocalSortByChangedAction3", "ShowHideLocalChangedColumnAction3"},
+  {DirModel::Attr, "LocalSortByAttrAction2", "ShowHideLocalAttrColumnAction2"},
+};
+const ColumnActions RemoteColumns[] = {
+  {DirModel::Name, "RemoteSortByNameAction2", "ShowHideRemoteNameColumnAction2"},
+  {DirModel::Ext, "RemoteSortByExtAction2", nullptr},
+  {DirModel::Size, "RemoteSortBySizeAction2", "ShowHideRemoteSizeColumnAction2"},
+  {DirModel::Type, "RemoteSortByTypeAction2", "ShowHideRemoteTypeColumnAction2"},
+  {DirModel::Changed, "RemoteSortByChangedAction3", "ShowHideRemoteChangedColumnAction3"},
+  {DirModel::Rights, "RemoteSortByRightsAction2", "ShowHideRemoteRightsColumnAction2"},
+  {DirModel::Owner, "RemoteSortByOwnerAction2", "ShowHideRemoteOwnerColumnAction2"},
+  {DirModel::Group, "RemoteSortByGroupAction2", "ShowHideRemoteGroupColumnAction2"},
+  {DirModel::LinkTarget, nullptr, "ShowHideRemoteLinkTargetColumnAction2"},
+};
+}
+
+// Zaznaczenie akcji: bieżąca kolumna sortowania, kierunek, widoczne kolumny
+void FilePanel::updateColumnActions()
+{
+  QHeaderView * h = FView->header();
+  const auto columns = FModel->columns();
+  const DirModel::Column sorted = columns.value(h->sortIndicatorSection());
+  for (const ColumnActions & c : (FSide == Local ? QList<ColumnActions>(std::begin(LocalColumns), std::end(LocalColumns))
+                                                 : QList<ColumnActions>(std::begin(RemoteColumns), std::end(RemoteColumns))))
+  {
+    if (c.Sort)
+      if (QAction * a = FUi->action(c.Sort))
+      {
+        a->setCheckable(true);
+        a->setChecked(sorted == c.Col);
+      }
+    if (c.ShowHide)
+      if (QAction * a = FUi->action(c.ShowHide))
+      {
+        a->setCheckable(true);
+        const int idx = int(columns.indexOf(c.Col));
+        a->setChecked(idx >= 0 && !h->isSectionHidden(idx));
+        a->setEnabled(c.Col != DirModel::Name);
+      }
+  }
+  if (QAction * a = FUi->action(prefix() + "SortAscendingAction2"))
+  {
+    a->setCheckable(true);
+    a->setChecked(h->sortIndicatorOrder() == Qt::AscendingOrder);
+  }
+}
+
+// Menu nagłówka listy: kolumny do pokazania/ukrycia (jak menu kolumn TCustomDirView)
+void FilePanel::columnMenu(const QPoint & pos)
+{
+  QMenu menu(this);
+  QHeaderView * h = FView->header();
+  for (int i = 1; i < FModel->columnCount(); ++i)
+  {
+    QAction * a = menu.addAction(FModel->headerData(i, Qt::Horizontal, Qt::DisplayRole).toString());
+    a->setCheckable(true);
+    a->setChecked(!h->isSectionHidden(i));
+    connect(a, &QAction::toggled, this, [this, h, i](bool on) {
+      h->setSectionHidden(i, !on);
+      if (on && h->sectionSize(i) < 20)
+        h->resizeSection(i, FColumnWidths.value(i, DirModel::defaultWidth(FSide == Local ? DirModel::LocalStyle
+                                                                                         : DirModel::RemoteStyle,
+                                                                          FModel->columns()[i])));
+      saveColumnLayout();
+    });
+  }
+  menu.addSeparator();
+  connect(menu.addAction(tr("&Reset Columns Layout")), &QAction::triggered, this, &FilePanel::resetColumnLayout);
+  menu.exec(h->mapToGlobal(pos));
 }
 
 QWidget * FilePanel::makeCombo(const QJsonObject & item, QWidget * parent)
@@ -563,6 +732,37 @@ void FilePanel::connectActions()
   on("RootDirAction", [this] { navigate("/"); });
   on("HomeDirAction", [this] { if (FFs) navigate(FFs->homeDirectory()); });
   on("RefreshAction", [this] { refresh(); });
+  // Sortowanie i kolumny (menu Lokalny/Zdalny > Sortuj, Pokaż kolumny)
+  for (const ColumnActions & c : (FSide == Local ? QList<ColumnActions>(std::begin(LocalColumns), std::end(LocalColumns))
+                                                 : QList<ColumnActions>(std::begin(RemoteColumns), std::end(RemoteColumns))))
+  {
+    if (c.Sort)
+      if (QAction * a = FUi->action(c.Sort))
+        connect(a, &QAction::triggered, this, [this, col = c.Col] { sortBy(col); updateColumnActions(); });
+    if (c.ShowHide)
+      if (QAction * a = FUi->action(c.ShowHide))
+        connect(a, &QAction::triggered, this, [this, col = c.Col](bool on) {
+          const int idx = int(FModel->columns().indexOf(col));
+          if (idx <= 0)
+            return;
+          FView->header()->setSectionHidden(idx, !on);
+          if (on && FView->header()->sectionSize(idx) < 20)
+            FView->header()->resizeSection(idx, FColumnWidths.value(idx, DirModel::defaultWidth(
+                                                  FSide == Local ? DirModel::LocalStyle : DirModel::RemoteStyle, col)));
+          saveColumnLayout();
+        });
+  }
+  on("SortAscendingAction2", [this] { toggleSortOrder(); });
+  if (QAction * a = FUi->action(QString("ResetLayout%1ColumnsAction").arg(prefix())))
+    connect(a, &QAction::triggered, this, &FilePanel::resetColumnLayout);
+  if (QAction * a = FUi->action(QString("AutoSize%1ColumnsAction").arg(prefix())))
+    connect(a, &QAction::triggered, this, &FilePanel::autoSizeColumns);
+  QHeaderView * h = FView->header();
+  connect(h, &QHeaderView::sectionResized, this, [this] { saveColumnLayout(); });
+  connect(h, &QHeaderView::sectionMoved, this, [this] { saveColumnLayout(); });
+  connect(h, &QHeaderView::sortIndicatorChanged, this, [this] { saveColumnLayout(); });
+  h->setContextMenuPolicy(Qt::CustomContextMenu);
+  connect(h, &QWidget::customContextMenuRequested, this, &FilePanel::columnMenu);
   on("SelectAllAction2", [this] { FView->selectAll(); });
 
   // Pozostałe akcje tego panelu też rejestrujemy jako lokalne dla panelu

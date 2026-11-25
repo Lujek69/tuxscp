@@ -126,6 +126,15 @@ public:
   QString PanelFontName;               // pusta = czcionka domyślna
   int PanelFontSize = 0;
   bool SwappedPanels = false;
+  // Układ kolumn paneli ([Commander\LocalPanel|RemotePanel] DirViewParams, format WinSCP:
+  // "kolumna;rosnąco;0|szerokość,widoczna;…;@96|kolejność")
+  static QString defaultDirViewParams(bool local)   // ScpCommander*PanelDirViewParamsDefault
+  {
+    return local ? QStringLiteral("0;1;0|150,1;70,1;120,1;150,1;55,0;55,0;@96|5;0;1;2;3;4")
+                 : QStringLiteral("0;1;0|150,1;70,1;150,1;79,1;62,1;55,0;20,0;150,0;125,0;@96|6;7;8;0;1;2;3;4;5");
+  }
+  QString LocalPanelDirViewParams = defaultDirViewParams(true);
+  QString RemotePanelDirViewParams = defaultDirViewParams(false);
   bool PreserveLocalDirectory = false;
   int PathInCaption = 0;               // TPathInCaption: 0 krótka, 1 pełna, 2 bez ścieżki
   bool KeepOpenWhenNoSession = true;

@@ -297,6 +297,8 @@ void Configuration::load()
   PanelFontName = ini.value(Interface, "PanelFontName");
   PanelFontSize = n(ini, Interface, "PanelFontSize", 0);
   SwappedPanels = b(ini, Interface + "\\Commander", "SwappedPanels", false);
+  LocalPanelDirViewParams = ini.value(Interface + "\\Commander\\LocalPanel", "DirViewParams", LocalPanelDirViewParams);
+  RemotePanelDirViewParams = ini.value(Interface + "\\Commander\\RemotePanel", "DirViewParams", RemotePanelDirViewParams);
   PreserveLocalDirectory = b(ini, Interface + "\\Commander", "PreserveLocalDirectory", false);
   PathInCaption = n(ini, Interface, "PathInCaption", 0);
   KeepOpenWhenNoSession = b(ini, Interface, "KeepOpenWhenNoSession", true);
@@ -444,6 +446,8 @@ bool Configuration::save()
   ini.setValue(Interface, "PanelFontName", PanelFontName);
   sn(Interface, "PanelFontSize", PanelFontSize);
   sb(Interface + "\\Commander", "SwappedPanels", SwappedPanels);
+  ini.setValue(Interface + "\\Commander\\LocalPanel", "DirViewParams", LocalPanelDirViewParams);
+  ini.setValue(Interface + "\\Commander\\RemotePanel", "DirViewParams", RemotePanelDirViewParams);
   sb(Interface + "\\Commander", "PreserveLocalDirectory", PreserveLocalDirectory);
   sn(Interface, "PathInCaption", PathInCaption);
   sb(Interface, "KeepOpenWhenNoSession", KeepOpenWhenNoSession);
