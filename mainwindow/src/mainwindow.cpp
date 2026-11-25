@@ -3809,7 +3809,8 @@ void MainWindow::editRemote(const QString & remotePath, const QString & editor, 
                                                                 false, &root);
   if (dir.isEmpty())
   {
-    MessageDlg::operationError(this, tr("Cannot create temporary directory '%1'.").arg(config().expandedTemporaryDirectory()));
+    MessageDlg::operationError(this, tr("Cannot create temporary directory '%1'. You may change root directory to store temporary files in "
+                                        "Preferences.").arg(config().expandedTemporaryDirectory()));
     return;
   }
   if (!root.isEmpty())
