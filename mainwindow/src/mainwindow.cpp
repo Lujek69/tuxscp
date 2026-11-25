@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "mainwindow.h"
 #include "selectmask.h"
+#include "infodialogs.h"
 #include <cstdio>
 #include "bookmarkdialogs.h"
 #include "bookmarks.h"
@@ -620,7 +621,12 @@ void MainWindow::connectActions()
   };
   on("CloseApplicationAction2", [this] { close(); });
   on("QueueToggleShowAction", [this] { setQueueVisible(!FQueuePanel->isVisible()); });
-  on("AboutAction", [] {});
+  on("AboutAction", [this] { InfoDialogs::about(this); });
+  on("FileSystemInfoAction", [this] {
+    if (FSftp)
+      InfoDialogs::fileSystemInfo(this, FSftp, FRemote->model()->path());
+  });
+  on("ReconnectSessionAction", [this] { if (FCurrent) reconnectTab(FCurrent); });
   on("PreferencesAction", [this] { showPreferences(); });
   on("FullSynchronizeAction2", [this] { synchronize(); });
   on("CompareDirectoriesAction2", [this] { compareDirectories(); });
@@ -1918,6 +1924,11 @@ void MainWindow::debugCopy(const QString & spec)
     FRemote->view()->setCurrentIndex(FRemote->model()->index(row, 0));
   FRemote->view()->setFocus();
   setActivePanel(FRemote);
+  if (op == "fsinfo")
+  {
+    QTimer::singleShot(600, this, [this] { InfoDialogs::fileSystemInfo(this, FSftp, FRemote->model()->path()); });
+    return;
+  }
   if (op == "queue" || op == "queuepause" || op == "queuemenu")
   {
     // Panel kolejki z prawdziwym transferem: plik lokalny "name" wysyłany z limitem 64 KB/s,

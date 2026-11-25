@@ -6,6 +6,7 @@
 #include "editmask.h"
 #include "editorprefsdialog.h"
 #include "selectmask.h"
+#include "infodialogs.h"
 #include "customcommanddialogs.h"
 #include <QAbstractButton>
 #include <QPushButton>
@@ -185,6 +186,10 @@ int main(int argc, char ** argv)
         if (!LoginDialog::createDesktopShortcut(which.mid(8), error))
           qWarning("%s", qPrintable(error));
       }
+      else if (which == "about")
+        InfoDialogs::about(&w);
+      else if (which == "license")
+        InfoDialogs::license(&w);
       else if (which.startsWith("mark:"))
         QTimer::singleShot(700, &w, [&w, spec = which.mid(5)] { w.debugMark(spec); });
       else if (which == "filecolor" || which == "select")

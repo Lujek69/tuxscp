@@ -70,6 +70,7 @@ public slots:
   void syncExecute(int id, const QVector<SyncItem> & items, bool timestamp, const CopyParam & params);
   void findFiles(int id, const QString & directory, const QString & mask);
   void runCommand(int id, const RemoteCommandJob & job);
+  void spaceAvailable(int id, const QString & path);
 
 public:
   std::atomic<int> FCancelId{0};   // ustawiane bezpośrednio z wątku GUI
@@ -79,6 +80,8 @@ public:
 signals:
   void progress(const QString & message);
   void opened(const QString & home, const QString & protocolName, bool encrypted, bool canExecute);
+  void sessionInfo(const SessionInfo & info);
+  void spaceChecked(int id, const SpaceAvailable & space, const QString & error);
   void openFailed(const QString & message);
   void listed(const QString & path, const QVector<RemoteEntry> & entries);
   void failed(const QString & path, const QString & message);
@@ -191,6 +194,15 @@ void RemoteWorker::open(const SessionData & d)
     return;
   }
   emit opened(FB->homeDirectory(), FB->protocolName(), FB->isEncrypted(), FB->canExecute());
+  emit sessionInfo(FB->sessionInfo());
+}
+
+// Okno informacji o serwerze: "Sprawdź miejsce" (TTerminal::SpaceAvailable)
+void RemoteWorker::spaceAvailable(int id, const QString & path)
+{
+  SpaceAvailable s;
+  const bool ok = FB && FB->spaceAvailable(path, s);
+  emit spaceChecked(id, s, ok ? QString() : (FB ? FB->lastError() : tr("Not connected.")));
 }
 
 void RemoteWorker::list(const QString & path)
@@ -1353,6 +1365,8 @@ RemoteFileSystem::RemoteFileSystem(QWidget * dialogParent, QObject * parent)
   : FileSystem(parent), FDialogParent(dialogParent), FThread(new QThread(this)), FWorker(new RemoteWorker(this))
 {
   qRegisterMetaType<SessionData>();
+  qRegisterMetaType<SessionInfo>();
+  qRegisterMetaType<SpaceAvailable>();
   qRegisterMetaType<QVector<RemoteEntry>>();
   qRegisterMetaType<TransferProgress>();
   qRegisterMetaType<SyncParams>();
@@ -1370,6 +1384,8 @@ RemoteFileSystem::RemoteFileSystem(QWidget * dialogParent, QObject * parent)
     FEncrypted = encrypted;
     emit opened(home);
   });
+  connect(FWorker, &RemoteWorker::sessionInfo, this, [this](const SessionInfo & info) { FInfo = info; });
+  connect(FWorker, &RemoteWorker::spaceChecked, this, &RemoteFileSystem::spaceChecked);
   connect(FWorker, &RemoteWorker::openFailed, this, &RemoteFileSystem::openFailed);
   connect(FWorker, &RemoteWorker::listed, this, &RemoteFileSystem::onListed);
   connect(FWorker, &RemoteWorker::failed, this, &RemoteFileSystem::failed);
@@ -1488,6 +1504,13 @@ int RemoteFileSystem::findFiles(const QString & directory, const QString & mask)
   const int id = FNextTransferId++;
   QMetaObject::invokeMethod(FWorker, "findFiles", Qt::QueuedConnection, Q_ARG(int, id), Q_ARG(QString, directory),
                             Q_ARG(QString, mask));
+  return id;
+}
+
+int RemoteFileSystem::checkSpace(const QString & path)
+{
+  const int id = FNextTransferId++;
+  QMetaObject::invokeMethod(FWorker, "spaceAvailable", Qt::QueuedConnection, Q_ARG(int, id), Q_ARG(QString, path));
   return id;
 }
 

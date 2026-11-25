@@ -37,6 +37,7 @@ public:
   bool customShell() const { return !FShellCommand.isEmpty(); }
   // AnyCommand w powłoce: "cd" do katalogu, polecenie (stderr razem z stdout), potem "pwd"
   int anyCommand(QString & dir, const QString & command, QString & output);
+  const SessionInfo & info() const { return FInfo; }   // wersja serwera, szyfry, klucz hosta
 
 private:
   bool verifyHostKey(const SessionData & d, QString & error);
@@ -54,6 +55,7 @@ private:
   bool FClearAliases = true, FUnsetNationalVars = true;
   RemoteBackend::Callbacks FCb;
   std::unique_ptr<SshTunnel> FTunnel;
+  SessionInfo FInfo;
 };
 
 // Tunel SSH (strona Tunel, TTerminal::OpenTunnel): sesja do serwera pośredniego, kanał

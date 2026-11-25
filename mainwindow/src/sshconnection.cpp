@@ -173,6 +173,13 @@ bool SshConnection::open(const SessionData & d, const RemoteBackend::Callbacks &
                  .arg(QString::fromUtf8(ssh_get_cipher_out(FSsh)), QString::fromUtf8(ssh_get_hmac_out(FSsh))));
   Log::message(QString("Initialised %1 server->client encryption (MAC %2)")
                  .arg(QString::fromUtf8(ssh_get_cipher_in(FSsh)), QString::fromUtf8(ssh_get_hmac_in(FSsh))));
+  FInfo = SessionInfo();
+  FInfo.SecurityProtocol = "SSH-2";
+  FInfo.SshImplementation = QString::fromUtf8(ssh_get_serverbanner(FSsh)).remove(QRegularExpression("^SSH-[0-9.]+-"));
+  FInfo.CipherCS = QString::fromUtf8(ssh_get_cipher_out(FSsh));
+  FInfo.CipherSC = QString::fromUtf8(ssh_get_cipher_in(FSsh));
+  // libssh nie podaje wynegocjowanej kompresji – według ustawienia strony
+  FInfo.CompressionCS = FInfo.CompressionSC = d.option("Compression") == "1" ? QStringLiteral("zlib") : QString();
   if (!verifyHostKey(d, error) || !authenticate(d, error))
   {
     Log::exception(error);
@@ -199,6 +206,15 @@ bool SshConnection::verifyHostKey(const SessionData & d, QString & error)
   const QString keyType = QString::fromLatin1(ssh_key_type_to_char(ssh_key_type(key)));
   ssh_string_free_char(fp);
   ssh_clean_pubkey_hash(&hash);
+  FInfo.HostKeyAlgorithm = keyType;
+  FInfo.HostKeySha256 = fingerprint;
+  if (ssh_get_publickey_hash(key, SSH_PUBLICKEY_HASH_MD5, &hash, &hlen) == 0)
+  {
+    char * hex = ssh_get_hexa(hash, hlen);
+    FInfo.HostKeyMd5 = QString::fromLatin1(hex);
+    ssh_string_free_char(hex);
+    ssh_clean_pubkey_hash(&hash);
+  }
   ssh_key_free(key);
 
   Log::message("Host key fingerprint is:");

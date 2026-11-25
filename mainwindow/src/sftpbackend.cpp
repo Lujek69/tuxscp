@@ -74,6 +74,36 @@ public:
   }
 
   QString protocolName() const override { return QString("SFTP-%1").arg(sftp_server_version(FSftp)); }
+  SessionInfo sessionInfo() override
+  {
+    SessionInfo i = FSsh.info();
+    i.ModeChanging = i.AnyCommand = i.SymbolicLink = i.Checksum = true;
+    i.UserGroupListing = true;
+    i.CheckingSpace = sftp_extension_supported(FSftp, "statvfs@openssh.com", "2") != 0;
+    i.HardLink = sftp_extension_supported(FSftp, "hardlink@openssh.com", "1") != 0;
+    // FSINFO_SFTP_EXTENSIONS: rozszerzenia SFTP serwera
+    QStringList ext;
+    for (unsigned n = 0; n < sftp_extensions_get_count(FSftp); ++n)
+      ext << QString("  %1=%2").arg(QString::fromUtf8(sftp_extensions_get_name(FSftp, n)),
+                                    QString::fromUtf8(sftp_extensions_get_data(FSftp, n)));
+    if (!ext.isEmpty())
+      i.AdditionalInfo = QObject::tr("The server supports these SFTP extensions:") + "\n" + ext.join("\n");
+    return i;
+  }
+  bool spaceAvailable(const QString & path, SpaceAvailable & out) override
+  {
+    sftp_statvfs_t v = sftp_statvfs(FSftp, path.toUtf8().constData());
+    if (!v)
+      return false;
+    const qint64 unit = qint64(v->f_frsize ? v->f_frsize : v->f_bsize);
+    out.BytesOnDevice = qint64(v->f_blocks) * unit;
+    out.UnusedBytesOnDevice = qint64(v->f_bfree) * unit;
+    out.BytesAvailableToUser = 0;
+    out.UnusedBytesAvailableToUser = qint64(v->f_bavail) * unit;
+    out.BytesPerAllocationUnit = qint64(v->f_bsize);
+    sftp_statvfs_free(v);
+    return true;
+  }
 
   // WinSCP otwiera do poleceń osobną sesję SCP ("secondary shell"); tu powłoka w osobnym kanale
   // tej samej sesji SSH

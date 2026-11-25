@@ -84,6 +84,7 @@ public:
     {
       // Certyfikat niezaufany (np. samopodpisany): z pamięci (FtpsCertificates) albo okno z danymi
       const TlsCertificate c = certificate();
+      FCert = c;
       if (!TlsCert::confirm(TlsCert::FtpsStorage, QString("%1:%2").arg(d.HostName).arg(d.PortNumber), c, cb))
       {
         error = tr("Host key wasn't verified!");
@@ -112,6 +113,16 @@ public:
   bool isConnected() const override { return FConnected; }
   QString homeDirectory() override { return FHome; }
   QString protocolName() const override { return FTls ? "FTPS" : "FTP"; }
+  SessionInfo sessionInfo() override
+  {
+    SessionInfo i;
+    i.SecurityProtocol = FTls ? QStringLiteral("TLS") : QString();
+    i.ModeChanging = i.AnyCommand = i.NativeTextMode = true;
+    i.CertSha256 = FCert.Sha256;
+    i.CertSha1 = FCert.Sha1;
+    i.CertText = FCert.Sha256.isEmpty() ? QString() : TlsCert::text(FCert);
+    return i;
+  }
   bool isEncrypted() const override { return FTls; }
   QString lastError() const override { return FError; }
   void beginOperation() override { FCache.clear(); }
@@ -706,6 +717,7 @@ private:
   QStringList FResponses;
   QByteArray FUrl, FUser, FPass, FCustom, FPinned, FFtpPort;
   bool FTls = false, FImplicit = false, FInsecure = false, FConnected = false;
+  TlsCertificate FCert;   // certyfikat serwera, gdy był sprawdzany (okno informacji o serwerze)
   int FMlsd = -1;   // -1 nieznane, 0 brak, 1 obsługiwane
   int FMfmt = -1;   // jak wyżej, dla MFMT
   QString FPendingCommand;

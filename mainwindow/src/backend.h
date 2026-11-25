@@ -7,6 +7,7 @@
 
 #include "sessiondata.h"
 
+#include <QMetaType>
 #include <QString>
 #include <QVector>
 #include <functional>
@@ -37,6 +38,28 @@ struct RemoteStat
   quint32 Mode = 0;
 };
 
+// Okno "Informacje o serwerze/protokole" (TSessionInfo + TFileSystemInfo z rdzenia WinSCP)
+struct SessionInfo
+{
+  QString RemoteSystem, SecurityProtocol, SshImplementation;
+  QString CipherCS, CipherSC, CompressionCS, CompressionSC;
+  QString HostKeyAlgorithm, HostKeySha256, HostKeyMd5;
+  QString CertSha256, CertSha1, CertText;
+  QString AdditionalInfo;
+  // Możliwości protokołu (fc* w TFSCapability) – tak, jak je obsługuje ten port
+  bool ModeChanging = false, OwnerGroupChanging = false, AnyCommand = false, ShellAnyCommand = false;
+  bool SymbolicLink = false, HardLink = false, UserGroupListing = false, RemoteCopy = false;
+  bool CheckingSpace = false, Checksum = false, NativeTextMode = false;
+};
+Q_DECLARE_METATYPE(SessionInfo)
+
+struct SpaceAvailable   // TSpaceAvailable; 0 = nieznane
+{
+  qint64 BytesOnDevice = 0, UnusedBytesOnDevice = 0, BytesAvailableToUser = 0, UnusedBytesAvailableToUser = 0;
+  qint64 BytesPerAllocationUnit = 0;
+};
+Q_DECLARE_METATYPE(SpaceAvailable)
+
 class RemoteBackend
 {
 public:
@@ -61,6 +84,8 @@ public:
   virtual bool isConnected() const = 0;
   virtual QString homeDirectory() = 0;
   virtual QString protocolName() const = 0;   // pasek stanu: "SFTP-3", "SCP", "FTP", "FTPS"
+  virtual SessionInfo sessionInfo() { return {}; }
+  virtual bool spaceAvailable(const QString & path, SpaceAvailable & out) { Q_UNUSED(path); Q_UNUSED(out); return false; }
   virtual bool isEncrypted() const { return true; }
   // Początek operacji użytkownika (np. FTP czyści zapamiętane listingi katalogów)
   virtual void beginOperation() {}

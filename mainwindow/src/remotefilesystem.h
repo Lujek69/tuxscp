@@ -51,6 +51,8 @@ public:
 
   const SessionData & session() const { return FSession; }
   QString protocolName() const { return FProtocolName; }
+  const SessionInfo & sessionInfo() const { return FInfo; }   // po otwarciu (okno informacji o serwerze)
+  int checkSpace(const QString & path);                         // wynik sygnałem spaceChecked
   bool isEncrypted() const { return FEncrypted; }
 
   // Przesyłanie (upload = lokalne -> zdalne). Zwraca identyfikator; postęp i wynik sygnałami.
@@ -108,6 +110,7 @@ signals:
   void findFinished(int id, const QString & error, bool canceled);
   void commandOutput(int id, const QString & command, const QString & output);
   void commandFinished(int id, const QString & directory, const QString & error);
+  void spaceChecked(int id, const SpaceAvailable & space, const QString & error);
 
 private:
   void onListed(const QString & path, const QVector<RemoteEntry> & entries);
@@ -122,6 +125,7 @@ private:
   SessionData FSession;
   QString FHome;
   QString FProtocolName;
+  SessionInfo FInfo;
   bool FEncrypted = true;
   bool FCanExecute = false;
   Prompter FPrompter;

@@ -271,6 +271,17 @@ public:
   }
   bool isConnected() const override { return FSsh.isConnected(); }
   QString protocolName() const override { return "SCP"; }
+  SessionInfo sessionInfo() override
+  {
+    SessionInfo i = FSsh.info();
+    i.ModeChanging = i.AnyCommand = i.ShellAnyCommand = i.SymbolicLink = i.HardLink = i.Checksum = true;
+    i.UserGroupListing = i.RemoteCopy = true;
+    // TSCPFileSystem: system zdalny z "uname -a" (FSINFO_REMOTE_SYSTEM)
+    QByteArray out;
+    if (FSsh.shell("uname -a", &out, nullptr) == 0)
+      i.RemoteSystem = QString::fromUtf8(out).trimmed();
+    return i;
+  }
   QString lastError() const override { return FError; }
 
   QString homeDirectory() override

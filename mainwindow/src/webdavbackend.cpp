@@ -66,6 +66,7 @@ public:
     {
       // Certyfikat niezaufany: z pamięci (HttpsCertificates) albo okno z jego danymi, jak w WinSCP
       const TlsCertificate c = FHttp.certificate(FBase + "/", d.HostName);
+      FCert = c;
       if (!TlsCert::confirm(TlsCert::HttpsStorage, QString("%1:%2").arg(d.HostName).arg(d.PortNumber), c, cb))
       {
         error = tr("Host key wasn't verified!");
@@ -88,6 +89,15 @@ public:
   bool isConnected() const override { return FConnected; }
   QString homeDirectory() override { return FHome; }
   QString protocolName() const override { return "WebDAV"; }
+  SessionInfo sessionInfo() override
+  {
+    SessionInfo i;
+    i.SecurityProtocol = FBase.startsWith("https") ? QStringLiteral("TLS") : QString();
+    i.CertSha256 = FCert.Sha256;
+    i.CertSha1 = FCert.Sha1;
+    i.CertText = FCert.Sha256.isEmpty() ? QString() : TlsCert::text(FCert);
+    return i;
+  }
   bool isEncrypted() const override { return FTls; }
   QString lastError() const override { return FError; }
 
@@ -356,6 +366,7 @@ private:
   HttpSession FHttp;
   SessionData FData;
   QString FBase, FHome, FError;
+  TlsCertificate FCert;
   bool FTls = false, FConnected = false;
 };
 
