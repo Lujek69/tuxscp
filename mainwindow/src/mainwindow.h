@@ -98,7 +98,8 @@ private:
   bool FForceClose = false;          // zamknięcie programu bez pytania (po opróżnieniu kolejki)
   int queueSelected() const;          // id elementu pod kursorem w liście kolejki, 0 = brak
   void connectQueueActions();
-  void connectMiscActions();         // polecenia menu: schowek, karty, pomoc, ścieżki
+  void connectMiscActions();
+  void localLocalCopy(const QStringList & sources, const QString & targetDir, bool move);   // LocalLocalCopy         // polecenia menu: schowek, karty, pomoc, ścieżki
   void connectToolbarActions();      // Widok > Paski narzędzi, pasek stanu, karty, rozmiar ikon
   void applyToolbarLook();           // blokada, rozmiar ikon, etykiety tekstowe
   void saveToolbarsVisibility();
@@ -138,7 +139,8 @@ private:
     SessionData Session;   // z odszyfrowanymi hasłami – do ponownego połączenia
     int Protocol = 0;
     QDateTime Start;
-    QString LocalPath, RemotePath;
+    QString LocalPath, RemotePath;   // karta lokalna: RemotePath = katalog prawego panelu (OtherLocalDirectory)
+    bool Local = false;              // karta z dwoma panelami lokalnymi (LocalBrowser)
   };
   QList<SessionTab *> FSessions;
   SessionTab * FCurrent = nullptr;
@@ -146,6 +148,8 @@ private:
   void closeSessionTab(SessionTab * s);
   void onConnectionLost(SessionTab * s, const QString & message);
   void reconnectTab(SessionTab * s);
+  void newLocalTab(const QString & leftPath = QString(), const QString & rightPath = QString());
+  QString tabCaption(SessionTab * t) const;
   void onQueueEmpty(SessionTab * tab);   // akcja "Po opróżnieniu kolejki"
   void rebuildTabs();
   void applySessionLook();   // karta, kolory, pasek stanu dla bieżącej sesji (albo trybu lokalnego)

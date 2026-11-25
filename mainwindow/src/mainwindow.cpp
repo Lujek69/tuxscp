@@ -2,6 +2,7 @@
 #include "mainwindow.h"
 #include "selectmask.h"
 #include "infodialogs.h"
+#include "localcopy.h"
 #include "customdialog.h"
 #include "generateurl.h"
 #include "passworddialogs.h"
@@ -100,12 +101,19 @@ MainWindow::MainWindow(UiDef * ui, QWidget * parent) : QMainWindow(parent), FUi(
   FTabs->setMovable(false);
   rebuildTabs();
   // Ostatnia karta "Nowa karta" otwiera okno logowania; pozostałe przełączają sesje
+  // (NEW_LOCAL_TAB_HINT: kliknięcie – domyślny rodzaj karty, z Ctrl – drugi)
   connect(FTabs, &QTabBar::tabBarClicked, this, [this](int i) {
     if (i == FTabs->count() - 1)
-      QTimer::singleShot(0, this, [this] {
+    {
+      const bool remote = config().DefaultToNewRemoteTab != bool(QApplication::keyboardModifiers() & Qt::ControlModifier);
+      QTimer::singleShot(0, this, [this, remote] {
         rebuildTabs();
-        showLogin();
+        if (remote)
+          showLogin();
+        else
+          newLocalTab();
       });
+    }
   });
   connect(FTabs, &QTabBar::currentChanged, this, [this](int i) {
     if (i >= 0 && i < FSessions.size() && FSessions[i] != FCurrent)
@@ -669,8 +677,11 @@ void MainWindow::connectMiscActions()
 // UPD z TNonVisualDataModule: polecenia sesji tylko przy połączeniu; nieobsługiwane – wyszarzone
 void MainWindow::updateSessionActions()
 {
-  const bool session = FCurrent != nullptr;
-  for (const char * a : {"CloseTabAction", "DuplicateTabAction", "RenameTabAction", "DisconnectSessionAction",
+  const bool session = FCurrent != nullptr && !FCurrent->Local;
+  for (const char * a : {"CloseTabAction", "DuplicateTabAction", "RenameTabAction"})
+    if (QAction * act = FUi->action(a))
+      act->setEnabled(FCurrent != nullptr);
+  for (const char * a : {"DisconnectSessionAction",
                          "ReconnectSessionAction", "SaveCurrentSessionAction2", "FileSystemInfoAction", "PuttyAction",
                          "SessionGenerateUrlAction2", "FileGenerateUrlAction2", "SaveWorkspaceAction",
                          "SynchronizeBrowsingAction2", "RemotePathToClipboardAction2"})
@@ -679,7 +690,7 @@ void MainWindow::updateSessionActions()
   if (QMenu * color = FUi->runtimeMenu("ColorMenuAction2"))
     color->setEnabled(session);
   static const char * const notYet[] = {
-    "ChangePasswordAction", "PrivateKeyUploadAction", "NewLocalTabAction", "LockAction", "UnlockAction",
+    "ChangePasswordAction", "PrivateKeyUploadAction", "LockAction", "UnlockAction",
     "CommandLinePanelAction", "FileListToCommandLineAction", "LocalTreeAction", "RemoteTreeAction",
     "LocalThumbnailAction", "RemoteThumbnailAction", "LocalReportAction", "RemoteReportAction",
     "LocalOtherDirAction", "RemoteOtherDirAction", "QueueFileListAction"};
@@ -776,6 +787,8 @@ void MainWindow::saveWorkspace(const QString & presetName)
   int index = 0;
   for (SessionTab * t : std::as_const(FSessions))
   {
+    if (t->Local)
+      continue;   // przestrzeń robocza – tylko sesje zdalne
     SessionData d2 = t->Session;
     const QString siteName = t->Data.Name;
     d2.Name = ws + "/" + QString::number(index++, 16).toUpper().rightJustified(4, '0');
@@ -1040,6 +1053,29 @@ void MainWindow::pasteFromClipboard()
   transfer(toRemote, sources, target, false);
 }
 
+// TScpCommanderForm::LocalLocalCopy: okno CopyLocal (gdy ConfirmTransferring), kopia, odświeżenie paneli
+void MainWindow::localLocalCopy(const QStringList & sources, const QString & targetDir, bool move)
+{
+  QString dir = targetDir, mask = QStringLiteral("*.*");
+  if (config().ConfirmTransferring)
+  {
+    bool doNotShow = false;
+    if (!LocalCopy::dialog(this, move, sources, dir, mask, doNotShow))
+      return;
+    if (doNotShow)   // HandleDoNotShowCopyDialogAgain
+    {
+      config().ConfirmTransferring = false;
+      config().save();
+    }
+  }
+  for (FilePanel * p : {FLocal, FRemote})
+    if (sources.contains(FileSystem::join(p->model()->path(), sources.value(0).section('/', -1))))
+      p->saveSelectedNames();
+  LocalCopy::run(this, sources, dir, mask, move);
+  FLocal->refresh();
+  FRemote->refresh();
+}
+
 // QueuePopup z NonVisual.dfm
 void MainWindow::queueContextMenu(const QPoint & pos)
 {
@@ -1216,9 +1252,15 @@ void MainWindow::connectActions()
   on("DisconnectSessionAction", [this] { closeSession(); });
   on("CloseTabAction", [this] { closeSession(); });
   // Duplikat karty: ta sama strona w nowej karcie, w tym samym katalogu zdalnym
+  on("NewLocalTabAction", [this] { newLocalTab(); });
   on("DuplicateTabAction", [this] {
     if (!FCurrent)
       return;
+    if (FCurrent->Local)
+    {
+      newLocalTab(FLocal->model()->path(), FRemote->model()->path());
+      return;
+    }
     SessionData d = FCurrent->Data;
     d.RemoteDirectory = FRemote->model()->path();
     openSession(d);
@@ -1880,10 +1922,14 @@ void MainWindow::filterPanel(FilePanel * panel)
 // TCustomScpExplorerForm::FormCloseQuery: CLOSE_SESSION / CLOSE_SESSIONS (ConfirmClosingSession)
 void MainWindow::closeEvent(QCloseEvent * e)
 {
-  if (!FSessions.isEmpty() && config().ConfirmClosingSession && !FForceClose)
+  QList<SessionTab *> remote;
+  for (SessionTab * t : std::as_const(FSessions))
+    if (!t->Local)
+      remote << t;
+  if (!remote.isEmpty() && config().ConfirmClosingSession && !FForceClose)
   {
-    const QString text = FSessions.size() == 1
-                           ? tr("Terminate session '%1' and close application?").arg(FSessions.first()->Data.sessionName())
+    const QString text = remote.size() == 1
+                           ? tr("Terminate session '%1' and close application?").arg(remote.first()->Data.sessionName())
                            : tr("Terminate all sessions and close application?");
     QMessageBox box(QMessageBox::Question, AppName, text, QMessageBox::Ok | QMessageBox::Cancel, this);
     auto * never = new QCheckBox(tr("Never ask me a&gain"));   // NEVER_ASK_AGAIN
@@ -1947,6 +1993,12 @@ void MainWindow::setActivePanel(FilePanel * panel)
 
 void MainWindow::updateTitle()
 {
+  if (FCurrent && FCurrent->Local && FTabs)
+  {
+    const int i = int(FSessions.indexOf(FCurrent));
+    if (i >= 0 && i < FTabs->count())
+      FTabs->setTabText(i, tabCaption(FCurrent));
+  }
   // WinSCP: "<katalog> - <sesja> - WinSCP"
   if (!FActive)
     return;
@@ -2120,9 +2172,9 @@ void MainWindow::rebuildTabs()
   for (SessionTab * t : std::as_const(FSessions))
   {
     const int color = t->Data.optionInt("Color", 0);
-    const QString caption = t->Data.option("TabName").isEmpty() ? t->Data.sessionName() : t->Data.option("TabName");
-    const int i = FTabs->addTab(color ? SessionColor::icon(color) : QIcon::fromTheme("network-server"), caption);
-    FTabs->setTabToolTip(i, t->Data.sessionName());
+    const int i = FTabs->addTab(color ? SessionColor::icon(color)
+                                      : QIcon::fromTheme(t->Local ? "computer" : "network-server"), tabCaption(t));
+    FTabs->setTabToolTip(i, t->Local ? tabCaption(t) : t->Data.sessionName());
   }
   if (FSessions.isEmpty())
   {
@@ -2146,7 +2198,15 @@ void MainWindow::switchToSession(SessionTab * s)
   FCurrent = s;
   if (FFindDialog)
     FFindDialog->hide();   // okno wyszukiwania dotyczy jednej sesji
-  if (s)
+  if (s && s->Local)
+  {
+    FSftp = nullptr;
+    FQueue = nullptr;
+    FRemote->setFileSystem(FOtherLocalFs, s->RemotePath.isEmpty() ? QDir::homePath() : s->RemotePath);
+    if (!s->LocalPath.isEmpty() && s->LocalPath != FLocal->model()->path())
+      FLocal->navigate(s->LocalPath, false);
+  }
+  else if (s)
   {
     FSftp = s->Fs;
     FQueue = s->Queue;
@@ -2328,9 +2388,42 @@ void MainWindow::closeSessionTab(SessionTab * s)
   else
     rebuildTabs();
   delete s->Queue;
-  disconnect(s->Fs, nullptr, this, nullptr);
-  s->Fs->deleteLater();
+  if (s->Fs)
+  {
+    disconnect(s->Fs, nullptr, this, nullptr);
+    s->Fs->deleteLater();
+  }
   delete s;
+}
+
+// Karta lokalna (NewLocalTabAction): dwa panele lokalne, tytuł z nazw katalogów
+// (GetLocalBrowserSessionTitle: "lewy - prawy")
+void MainWindow::newLocalTab(const QString & leftPath, const QString & rightPath)
+{
+  auto * tab = new SessionTab;
+  tab->Local = true;
+  tab->LocalPath = leftPath.isEmpty() ? FLocal->model()->path() : leftPath;
+  tab->RemotePath = !rightPath.isEmpty() ? rightPath
+                    : (FRemote->fileSystem() && FRemote->fileSystem()->isLocal()) ? FRemote->model()->path()
+                                                                                  : QDir::homePath();
+  tab->Start = QDateTime::currentDateTime();
+  FSessions << tab;
+  switchToSession(tab);
+}
+
+QString MainWindow::tabCaption(SessionTab * t) const
+{
+  if (!t->Data.option("TabName").isEmpty())
+    return t->Data.option("TabName");
+  if (!t->Local)
+    return t->Data.sessionName();
+  const QString left = t == FCurrent ? FLocal->model()->path() : t->LocalPath;
+  const QString right = t == FCurrent ? FRemote->model()->path() : t->RemotePath;
+  auto shortName = [](const QString & p) {
+    const QString n = p.section('/', -1);
+    return n.isEmpty() ? QStringLiteral("/") : n;
+  };
+  return shortName(left) + " - " + shortName(right);
 }
 
 // Upload / Download: okno Copy, potem kolejka (w tle) albo okno postępu (na pierwszym planie)
@@ -2351,12 +2444,14 @@ void MainWindow::transfer(bool upload, const QStringList & sources, const QStrin
 {
   if (sources.isEmpty())
     return;
-  if (!FSftp || !FQueue)
+  // Oba panele lokalne (bez sesji albo karta lokalna): kopiowanie lokalne
+  if (FRemote->fileSystem() && FRemote->fileSystem()->isLocal())
   {
-    QMessageBox::information(this, AppName, tr("Copying between two local panels is not supported yet. "
-                                               "Connect to a server first."));
+    localLocalCopy(sources, targetDir, move);
     return;
   }
+  if (!FSftp || !FQueue)
+    return;
   QStringList names;
   for (const QString & p : sources)
     names << p.mid(p.lastIndexOf('/') + 1);
@@ -2498,6 +2593,8 @@ void MainWindow::debugMark(const QString & spec)
       FLocal->navigate(FLocal->model()->path().section('/', 0, -2).isEmpty() ? "/" : FLocal->model()->path().section('/', 0, -2));
     else if (cmd == "wsopen") openWorkspace(arg);
     else if (cmd == "link") FLocal->addEditLink(false, false);
+    else if (cmd == "rcd") FRemote->navigate(arg);
+    else if (cmd == "wait") { QEventLoop l; QTimer::singleShot(arg.toInt(), &l, &QEventLoop::quit); l.exec(); }
     else if (cmd == "dialog") selectByMask(FLocal, true);
     else if (cmd == "filterdialog") filterPanel(FLocal);
   }
@@ -2534,6 +2631,11 @@ void MainWindow::debugCopy(const QString & spec)
       if (QAction * a = FUi->action("SessionGenerateUrlAction2"))
         a->trigger();
     });
+    return;
+  }
+  if (op == "localtab")
+  {
+    newLocalTab(QString(), name);
     return;
   }
   if (op == "wssave")
