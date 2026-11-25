@@ -58,6 +58,7 @@ public:
   void setMask(const QString & mask);
   QString mask() const { return FMask; }
   int filteredCount() const { return FFilteredCount; }
+  void setTextColor(const QColor & c) { FTextColor = c; }   // kolor tekstu przy kolorze strony
 
   const DirEntry & entry(int row) const { return FEntries[row]; }
   int rowOf(const QString & name) const;
@@ -98,6 +99,7 @@ private:
   bool FShowHidden = false;
   int FHiddenCount = 0;
   int FFilteredCount = 0;
+  QColor FTextColor;
   QString FMask;
   QVector<Column> FColumns;
   QVector<DirEntry> FAll;      // pełny listing z systemu plików

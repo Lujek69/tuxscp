@@ -80,6 +80,8 @@ Skrypt można uruchamiać wielokrotnie – `~/dane` jest odtwarzany od zera.
   `~/.cache/LinuxSCP/edit` i odsyłane po każdym zapisie. Shift+F4 – nowy plik.
 - Okno Preferences zbudowane w całości z `Preferences.dfm` (wszystkie 24 strony,
   drzewo nawigacji z `Items.NodeData`). Działające strony i opcje:
+  - Interfejs: motyw Automatyczny/Jasny/Ciemny (`DarkTheme` jak w WinSCP 6; automatyczny śledzi
+    jasny/ciemny tryb systemu na żywo, kolory ciemnego motywu jak DarkOfficeXP w WinSCP);
   - Środowisko: potwierdzenia (także zamknięcie sesji przy wyjściu, okno kopiowania, wznawianie,
     kontynuowanie po błędzie), dźwięk po długiej operacji, miganie na pasku zadań; Okno: ścieżka
     w tytule, zachowanie po zamknięciu ostatniej sesji, przycinanie tytułów kart, cicha utrata
@@ -99,7 +101,7 @@ Skrypt można uruchamiać wielokrotnie – `~/dane` jest odtwarzany od zera.
   - Sieć: zewnętrzny adres IP i zakres portów lokalnych (FTP aktywny); Bezpieczeństwo: hasło główne;
     Dziennik; Polecenia; Języki.
   Opcje bez odpowiednika w Linuksie albo jeszcze nieobsługiwane są widoczne, ale wyszarzone
-  (np. rozszerzenie powłoki „fałszywy plik”, motywy, integracja z PuTTY, aktualizacje).
+  (np. rozszerzenie powłoki „fałszywy plik”, integracja z PuTTY, aktualizacje).
 - Konfiguracja w `~/.config/LinuxSCP/WinSCP.ini` w sekcjach i kluczach WinSCP.
 - `tools/gen_form.py` + `DfmForm`: dowolne okno `.dfm` → okno Qt
   (pozycje, kotwice, wyrównania, strony, drzewa, listy).

@@ -105,12 +105,7 @@ MainWindow::MainWindow(UiDef * ui, QWidget * parent) : QMainWindow(parent), FUi(
     if (i >= 0 && i < FSessions.size())
       closeSessionTab(FSessions[i]);
   });
-  FTabs->setStyleSheet(
-    "QTabBar { background: #f0f0f0; }"
-    "QTabBar::tab { background: #f0f0f0; border: 1px solid transparent; border-bottom: 1px solid #d9d9d9;"
-    "  padding: 3px 10px; margin-right: 1px; }"
-    "QTabBar::tab:selected { background: white; border-color: #d9d9d9; border-bottom-color: white; }"
-    "QTabBar::tab:hover:!selected { background: #e5f3ff; }");
+  FTabs->setObjectName("SessionTabs");   // wygląd kart: arkusz WinLook
   v->addWidget(FTabs);
 
   // LocalPanel | Splitter | RemotePanel (LocalPanelWidth = 0.5)
@@ -291,9 +286,7 @@ QWidget * MainWindow::buildQueue(QWidget * parent)
   const int widths[] = {70, 170, 170, 80, 80, 80, 80};
   for (int i = 0; i < 7; ++i)
     FQueueView->header()->resizeSection(i, widths[i]);
-  FQueueView->setStyleSheet(
-    "QHeaderView::section { background: white; border: none; border-right: 1px solid #e5e5e5;"
-    "  padding: 2px 5px; height: 21px; }");
+  FQueueView->setProperty("winlist", true);
   v->addWidget(FQueueView, 1);
   return panel;
 }
@@ -330,7 +323,6 @@ void MainWindow::buildStatusBar()
   // StatusBar: komunikat | protokół | szyfrowanie | czas sesji
   QStatusBar * sb = statusBar();
   sb->setSizeGripEnabled(true);
-  sb->setStyleSheet("QStatusBar::item { border: none; border-left: 1px solid #d7d7d7; }");
   auto addPanel = [sb](const QString & text, int width, const QString & tip) {
     auto * l = new QLabel(text);
     l->setAlignment(Qt::AlignCenter);

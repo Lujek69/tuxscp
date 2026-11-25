@@ -10,6 +10,7 @@
 #include "editorprefsdialog.h"
 #include "selectmask.h"
 #include "sessioncolor.h"
+#include "winlook.h"
 
 #include <QAbstractButton>
 #include <QCheckBox>
@@ -20,6 +21,7 @@
 #include <QColorDialog>
 #include <QFontDatabase>
 #include <QFontDialog>
+#include <QFontInfo>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QLabel>
@@ -83,7 +85,7 @@ PreferencesDialog::PreferencesDialog(QWidget * parent, const QString & startShee
     "RefreshRemotePanelCheck", "RefreshRemotePanelIntervalEdit", "PreserveLocalDirectoryCheck",
     "QueueTransferLimitEdit", "QueueKeepDoneItemsForCombo", "QueueCheck", "QueueNoConfirmationCheck",
     "EditorListView3", "AddEditorButton", "EditEditorButton", "UpEditorButton", "DownEditorButton", "RemoveEditorButton",
-    "DDFakeFileDisabledButton", "DDWarnLackOfTempSpaceCheck",
+    "DDFakeFileDisabledButton", "DDWarnLackOfTempSpaceCheck", "ThemeCombo",
     "FileColorsView", "AddFileColorButton", "EditFileColorButton", "RemoveFileColorButton", "UpFileColorButton",
     "DownFileColorButton",
   };
@@ -446,7 +448,11 @@ void PreferencesDialog::loadConfiguration()
     if (lcid == current)
       languages->setCurrentItem(item);
   }
-  c<QComboBox>("ThemeCombo")->addItem(tr("Light"));
+  // Motyw (ComboAutoSwitchLoad: indeks = 2 - DarkTheme)
+  auto * theme = c<QComboBox>("ThemeCombo");
+  theme->clear();
+  theme->addItems({tr("Automatic"), tr("Light"), tr("Dark")});
+  theme->setCurrentIndex(2 - cfg.DarkTheme);
 }
 
 void PreferencesDialog::saveConfiguration()
@@ -566,6 +572,12 @@ void PreferencesDialog::saveConfiguration()
       cfg.setFileColors(FFileColors);
   }
   cfg.DDWarnLackOfTempSpace = c<QCheckBox>("DDWarnLackOfTempSpaceCheck")->isChecked();
+  const int darkTheme = 2 - qMax(0, c<QComboBox>("ThemeCombo")->currentIndex());
+  if (darkTheme != cfg.DarkTheme)
+  {
+    cfg.DarkTheme = darkTheme;
+    WinLook::setMode(darkTheme);   // SetDarkTheme → ConfigureInterface: od razu
+  }
   bool currentExists = cfg.CopyParamCurrent.isEmpty();
   for (const CopyParamPreset & p : std::as_const(FCopyParamList))
     currentExists = currentExists || p.Name == cfg.CopyParamCurrent;
@@ -858,5 +870,6 @@ void PreferencesDialog::updatePanelFontLabel()
   const bool custom = c<QCheckBox>("PanelFontCheck")->isChecked() && !FPanelFont.isEmpty();
   QFont f = custom ? QFont(FPanelFont, FPanelFontSize) : QApplication::font();
   label->setFont(f);
-  label->setText(QString("%1, %2 pt").arg(f.family()).arg(f.pointSize()));
+  const QFontInfo info(f);   // czcionka programu ma rozmiar w pikselach (pointSize = -1)
+  label->setText(QString("%1, %2 pt").arg(info.family()).arg(qRound(info.pointSizeF())));
 }

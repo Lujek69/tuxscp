@@ -65,9 +65,7 @@ QToolButton * splitButton(const QString & text, QMenu * menu)
   b->setPopupMode(QToolButton::MenuButtonPopup);
   b->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
   // Przyciski VCL, nie płaskie przyciski paska narzędzi
-  b->setStyleSheet("QToolButton { border: 1px solid #adadad; background: #e1e1e1; padding: 2px 14px 2px 4px; }"
-                   "QToolButton:hover { background: #e5f1fb; border-color: #0078d7; }"
-                   "QToolButton::menu-button { border-left: 1px solid #adadad; width: 12px; }");
+  b->setProperty("vclbutton", true);   // wygląd: arkusz WinLook (motyw jasny/ciemny)
   return b;
 }
 
@@ -298,8 +296,7 @@ void LoginDialog::buildButtonPanel(QWidget * p)
           &QAction::triggered, this, &QDialog::accept);
   LoginButton = a->place(splitButton(tr("Login"), loginMenu), 113, 3, 108, 25, akRight | akBottom);
   LoginButton->setIcon(icon("network-connect", QStyle::SP_DialogOkButton));
-  LoginButton->setStyleSheet(LoginButton->styleSheet() +
-                             "QToolButton { border-color: #0078d7; }");  // Default = True
+  LoginButton->setProperty("defaultbutton", true);   // Default = True
   connect(LoginButton, &QToolButton::clicked, this, &QDialog::accept);
 
   auto * CloseButton = a->place(new QPushButton(tr("Close")), 227, 3, 80, 25, akRight | akBottom);

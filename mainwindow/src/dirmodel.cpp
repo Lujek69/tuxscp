@@ -2,6 +2,7 @@
 #include "dirmodel.h"
 #include "filemasks.h"
 #include "config.h"
+#include "winlook.h"
 
 #include <QCollator>
 #include <QFileIconProvider>
@@ -232,8 +233,8 @@ QVariant DirModel::data(const QModelIndex & index, int role) const
     if (const QColor c = fileColor(e); c.isValid())
       return c;
     if (e.IsHidden)
-      return QColor(0x6d, 0x6d, 0x6d);  // ukryte pliki wyszarzone jak w WinSCP
-    return {};
+      return WinLook::colors().GrayText;  // ukryte pliki wyszarzone jak w WinSCP
+    return FTextColor.isValid() ? QVariant(FTextColor) : QVariant();
   }
   if (role == Qt::ToolTipRole && col == Name && e.IsLink)
     return QString("%1 → %2").arg(e.Name, e.LinkTarget);

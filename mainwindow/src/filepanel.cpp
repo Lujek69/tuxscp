@@ -44,8 +44,9 @@ PathLabel::PathLabel(QWidget * parent) : QWidget(parent)
 void PathLabel::paintEvent(QPaintEvent *)
 {
   QPainter p(this);
-  p.fillRect(rect(), FActive ? WinLook::ActiveCaption : WinLook::InactiveCaption);
-  p.setPen(Qt::black);
+  const WinLook::Colors & c = WinLook::colors();
+  p.fillRect(rect(), FActive ? c.ActiveCaption : c.InactiveCaption);
+  p.setPen(c.CaptionText);
   const QRect r = rect().adjusted(5, 0, -5, 0);
   // TCustomPathLabel: maska dopisana do ścieżki ("*.*" tylko pod kursorem myszy, bez filtra),
   // na maskę przypada najwyżej 1/3 szerokości; ścieżka skracana od środka
@@ -64,7 +65,7 @@ void PathLabel::paintEvent(QPaintEvent *)
     const int x = r.left() + fm.horizontalAdvance(shownPath);
     FMaskRect = QRect(x, 0, qMin(maskWidth, r.right() - x), height());
     if (FMask.isEmpty())
-      p.setPen(QColor(0x6d, 0x6d, 0x6d));   // maska wirtualna
+      p.setPen(c.Dark ? QColor(0xb0, 0xb0, 0xb0) : QColor(0x50, 0x50, 0x50));   // maska wirtualna
     p.drawText(FMaskRect, Qt::AlignVCenter | Qt::AlignLeft, fm.elidedText(mask, Qt::ElideRight, FMaskRect.width()));
   }
 }
@@ -218,13 +219,7 @@ FilePanel::FilePanel(Side side, UiDef * ui, QWidget * parent)
   FView->header()->setStretchLastSection(false);
   FView->header()->setSectionsMovable(true);
   FView->header()->setDefaultAlignment(Qt::AlignLeft | Qt::AlignVCenter);
-  FView->setStyleSheet(
-    "QTreeView { selection-background-color: #cce8ff; selection-color: black; }"
-    "QTreeView::item { height: 19px; }"
-    "QTreeView::item:selected:!active { background: #d9d9d9; }"
-    "QHeaderView::section { background: white; border: none; border-right: 1px solid #e5e5e5;"
-    "  padding: 2px 5px; height: 21px; }"
-    "QHeaderView::section:hover { background: #d9ebf9; }");
+  FView->setProperty("filelist", true);   // kolory zaznaczenia i nagłówka: arkusz WinLook (motyw jasny/ciemny)
   FView->installEventFilter(this);
   FView->setItemDelegate(new RenameDelegate(FView));
   FView->setDragEnabled(true);
@@ -523,6 +518,8 @@ void FilePanel::setSessionColor(const QColor & color)
   // Arkusz stylu aplikacji (WinLook) pomija paletę widoku – kolor przez arkusz tej listy
   // (tylko obszar listy – arkusz na całym widoku zmieniłby nagłówek i wysokość wierszy)
   FView->viewport()->setStyleSheet(color.isValid() ? QString("background: %1;").arg(color.name()) : QString());
+  // GetWindowTextColor: tekst kontrastowy do koloru strony (np. jasne tło w ciemnym motywie)
+  FModel->setTextColor(color.isValid() ? (color.lightness() > 128 ? QColor(Qt::black) : QColor(Qt::white)) : QColor());
 }
 
 void FilePanel::setActive(bool active)

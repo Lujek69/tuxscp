@@ -164,8 +164,7 @@ SynchronizeChecklistDialog::SynchronizeChecklistDialog(const QVector<SyncItem> &
   FList->setFrameShape(QFrame::NoFrame);
   FList->header()->resizeSection(0, 150);
   FList->setIconSize(QSize(16, 16));
-  FList->setStyleSheet("QHeaderView::section { background: white; border: none; border-right: 1px solid #e5e5e5;"
-                       "  padding: 2px 5px; height: 21px; }");
+  FList->setProperty("winlist", true);
 
   // StatusBar2: ogółem + po jednym panelu na rodzaj akcji
   if (QWidget * bar = findChild<QWidget *>("StatusBar2"))

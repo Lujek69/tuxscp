@@ -89,6 +89,7 @@ int main(int argc, char ** argv)
   cli.process(args);
 
   config().load();
+  WinLook::setMode(config().DarkTheme);   // Motyw z WinSCP.ini (DarkTheme)
   // Język: LocaleSafe z WinSCP.ini albo język systemu; LINUXSCP_LANG=en/pl nadpisuje (testy, zrzuty)
   int lcid = config().LocaleSafe ? config().LocaleSafe : DictTranslator::systemLcid();
   if (qEnvironmentVariable("LINUXSCP_LANG") == "en") lcid = 1033;

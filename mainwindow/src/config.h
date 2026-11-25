@@ -129,6 +129,7 @@ public:
   int PathInCaption = 0;               // TPathInCaption: 0 krótka, 1 pełna, 2 bez ścieżki
   bool KeepOpenWhenNoSession = true;
   bool SessionTabCaptionTruncation = true;
+  int DarkTheme = 2;                   // Motyw: TAutoSwitch 0 ciemny (asOn), 1 jasny (asOff), 2 automatyczny
   bool SessionSilentDisconnect = false;
   bool RefreshRemotePanel = false;
   int RefreshRemotePanelInterval = 60; // sekundy
