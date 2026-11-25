@@ -100,6 +100,7 @@
  "Select private key file": "Wybierz plik klucza prywatnego",
  "Server offered these authentication methods: %1": "Serwer oferuje następujące metody uwierzytelniania: %1",
  "Session time": "Czas sesji",
+ "Shell script": "Skrypt powłoki",
  "Speed:": "Prędkość:",
  "TLS certificate": "certyfikatu TLS",
  "Target must be a directory.": "Cel musi być katalogiem.",

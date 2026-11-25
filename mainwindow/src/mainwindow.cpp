@@ -2,6 +2,7 @@
 #include "mainwindow.h"
 #include "selectmask.h"
 #include "infodialogs.h"
+#include "generateurl.h"
 #include "passworddialogs.h"
 #include "sessiondata.h"
 #include <cstdio>
@@ -521,6 +522,19 @@ void MainWindow::connectMiscActions()
   });
   on("CalculateDirectorySizesAction", [this] { if (FActive) FActive->calculateDirectorySizes(); });
   on("PuttyAction", [this] { openInTerminal(); });
+  // Generuj adres URL/kod sesji; adresy zaznaczonych plików (panel zdalny)
+  auto hostKey = [this] {
+    const SessionInfo & i = FSftp ? FSftp->sessionInfo() : SessionInfo();
+    return i.HostKeySha256.isEmpty() ? QString() : i.HostKeyAlgorithm + " SHA256:" + i.HostKeySha256;
+  };
+  on("SessionGenerateUrlAction2", [this, hostKey] {
+    if (FCurrent)
+      GenerateUrl::execute(this, FCurrent->Session, FRemote->model()->path(), {}, hostKey());
+  });
+  on("FileGenerateUrlAction2", [this, hostKey] {
+    if (FCurrent)
+      GenerateUrl::execute(this, FCurrent->Session, FRemote->model()->path(), FRemote->selectedPaths(), hostKey());
+  });
   if (QAction * a = FUi->action("PuttyAction"))   // zamiast PuTTY – ssh w emulatorze terminala
   {
     a->setText(tr("Open in SSH &Client"));
@@ -2211,6 +2225,21 @@ void MainWindow::debugCopy(const QString & spec)
     FRemote->view()->setCurrentIndex(FRemote->model()->index(row, 0));
   FRemote->view()->setFocus();
   setActivePanel(FRemote);
+  if (op == "genurl" || op == "genscript")
+  {
+    QTimer::singleShot(600, this, [this, op] {
+      if (op == "genscript")
+        QTimer::singleShot(300, [] {
+          QWidget * d = QApplication::activeModalWidget();
+          auto * t = d ? d->findChild<QTabWidget *>("OptionsPageControl") : nullptr;
+          if (t)
+            t->setCurrentIndex(1);
+        });
+      if (QAction * a = FUi->action("SessionGenerateUrlAction2"))
+        a->trigger();
+    });
+    return;
+  }
   if (op == "fsinfo")
   {
     QTimer::singleShot(600, this, [this] { InfoDialogs::fileSystemInfo(this, FSftp, FRemote->model()->path()); });

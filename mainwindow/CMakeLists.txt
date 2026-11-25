@@ -42,7 +42,7 @@ add_custom_command(
   COMMENT "Generowanie słownika tłumaczeń")
 
 # Okna budowane w całości z .dfm przez DfmForm (tools/gen_form.py)
-set(DFM_FORMS Preferences FullSynchronize SynchronizeChecklist Synchronize SiteAdvanced ImportSessions CopyParams CopyParamCustom CopyParamPreset OpenDirectory LocationProfiles FileFind EditMask CustomCommand Console EditorPreferences SelectMask FileSystemInfo About License)
+set(DFM_FORMS Preferences FullSynchronize SynchronizeChecklist Synchronize SiteAdvanced ImportSessions CopyParams CopyParamCustom CopyParamPreset OpenDirectory LocationProfiles FileFind EditMask CustomCommand Console EditorPreferences SelectMask FileSystemInfo About License GenerateUrl)
 set(DFM_FORM_JSON)
 foreach(form ${DFM_FORMS})
   list(APPEND DFM_FORM_JSON res/forms/${form}.json)
@@ -69,7 +69,7 @@ qt_add_executable(linuxscp
   src/httpsession.cpp src/httpsession.h src/tlscert.cpp src/tlscert.h src/webdavbackend.cpp src/s3backend.cpp
   src/sessiondata.cpp src/sessiondata.h src/passwords.cpp src/passwords.h src/passworddialogs.cpp src/passworddialogs.h src/customdialog.h
   src/bookmarks.cpp src/bookmarks.h src/bookmarkdialogs.cpp src/bookmarkdialogs.h
-  src/findfiles.cpp src/findfiles.h src/editmask.cpp src/editmask.h src/selectmask.cpp src/selectmask.h src/infodialogs.cpp src/infodialogs.h
+  src/findfiles.cpp src/findfiles.h src/editmask.cpp src/editmask.h src/selectmask.cpp src/selectmask.h src/infodialogs.cpp src/infodialogs.h src/generateurl.cpp src/generateurl.h
   src/customcommand.cpp src/customcommand.h src/customcommanddialogs.cpp src/customcommanddialogs.h
   src/sessioncolor.cpp src/sessioncolor.h
   src/script.cpp src/script.h
