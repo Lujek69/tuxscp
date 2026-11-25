@@ -2,6 +2,7 @@
 #include "mainwindow.h"
 #include "selectmask.h"
 #include "infodialogs.h"
+#include "customdialog.h"
 #include "generateurl.h"
 #include "passworddialogs.h"
 #include "sessiondata.h"
@@ -522,6 +523,26 @@ void MainWindow::connectMiscActions()
   });
   on("CalculateDirectorySizesAction", [this] { if (FActive) FActive->calculateDirectorySizes(); });
   on("PuttyAction", [this] { openInTerminal(); });
+  // Dowiązania: Alt+F6 (CurrentAddEditLinkAction) edytuje dowiązanie pod kursorem, "Nowe > Dowiązanie" – zawsze nowe
+  auto hardLinks = [this](FilePanel * p) { return p == FRemote && FSftp && FSftp->sessionInfo().HardLink; };
+  on("CurrentAddEditLinkAction", [this, hardLinks] { if (FActive) FActive->addEditLink(false, hardLinks(FActive)); });
+  on("NewLinkAction", [this, hardLinks] { if (FActive) FActive->addEditLink(true, hardLinks(FActive)); });
+  on("LocalAddEditLinkAction", [this] { FLocal->addEditLink(false, false); });
+  on("RemoteAddEditLinkAction", [this, hardLinks] { FRemote->addEditLink(false, hardLinks(FRemote)); });
+  on("SaveWorkspaceAction", [this] { saveWorkspace(); });
+  if (QMenu * ws = FUi->runtimeMenu("WorkspacesAction"))
+    connect(ws, &QMenu::aboutToShow, this, [this, ws] {
+      ws->clear();
+      const QStringList names = workspaceNames();
+      for (const QString & n : names)
+      {
+        QAction * a = ws->addAction(QIcon::fromTheme("preferences-desktop"), n);
+        a->setToolTip(tr("Open workspace"));
+        connect(a, &QAction::triggered, this, [this, n] { openWorkspace(n); });
+      }
+      if (names.isEmpty())
+        ws->addAction(tr("(empty)"))->setEnabled(false);
+    });
   // Generuj adres URL/kod sesji; adresy zaznaczonych plików (panel zdalny)
   auto hostKey = [this] {
     const SessionInfo & i = FSftp ? FSftp->sessionInfo() : SessionInfo();
@@ -674,6 +695,98 @@ void MainWindow::syncBrowse(FilePanel * from)
   other->navigate(target);
   FLastPath[other == FLocal ? 0 : 1] = target;
   QTimer::singleShot(0, this, [this] { FSyncing = false; });
+}
+
+// Przestrzenie robocze w WinSCP.ini: strony "Nazwa/0000", "Nazwa/0001"… z IsWorkspace=1;
+// strona zapisana jako strona ma też Link (jej nazwa), katalogi z karty
+QStringList MainWindow::workspaceNames()
+{
+  QStringList out;
+  for (const SessionData & s : SiteStore::load())
+    if (s.optionBool("IsWorkspace", false) && s.Name.contains('/'))
+    {
+      const QString ws = s.Name.section('/', 0, -2);
+      if (!out.contains(ws))
+        out << ws;
+    }
+  out.sort(Qt::CaseInsensitive);
+  return out;
+}
+
+void MainWindow::saveWorkspace(const QString & presetName)
+{
+  if (FSessions.isEmpty())
+    return;
+  QString ws = presetName;
+  bool savePasswords = false;
+  if (ws.isEmpty())
+  {
+  CustomDialog d(this, tr("Save workspace as"));
+  QComboBox * name = d.addCombo(tr("&Save workspace as:"));
+  name->setEditable(true);
+  name->addItems(workspaceNames());
+  name->setEditText(tr("My Workspace"));   // NEW_WORKSPACE
+  QCheckBox * passwords = d.addCheck(config().UseMasterPassword ? tr("Save &passwords (protected by master password)")
+                                                                : tr("Save &passwords (not recommended)"));
+  if (d.exec() != QDialog::Accepted || name->currentText().trimmed().isEmpty())
+    return;
+  ws = name->currentText().trimmed();
+  savePasswords = passwords->isChecked();
+  }
+  if (savePasswords && config().UseMasterPassword && config().masterPassword(true).isEmpty())
+    return;
+  // Zastąpienie istniejącej przestrzeni o tej nazwie
+  for (const SessionData & s : SiteStore::load())
+    if (s.Name.startsWith(ws + "/") && s.optionBool("IsWorkspace", false))
+      SiteStore::removeSite(s.Name);
+  if (FCurrent)
+  {
+    FCurrent->LocalPath = FLocal->model()->path();
+    FCurrent->RemotePath = FRemote->model()->path();
+  }
+  int index = 0;
+  for (SessionTab * t : std::as_const(FSessions))
+  {
+    SessionData d2 = t->Session;
+    const QString siteName = t->Data.Name;
+    d2.Name = ws + "/" + QString::number(index++, 16).toUpper().rightJustified(4, '0');
+    d2.RemoteDirectory = t->RemotePath;
+    d2.LocalDirectory = t->LocalPath;
+    d2.setOption("IsWorkspace", "1");
+    d2.setOption("NameOverride", t->Data.sessionName());
+    if (!siteName.isEmpty())
+      d2.setOption("Link", siteName);
+    d2.storePasswords(savePasswords, savePasswords && config().UseMasterPassword ? config().masterPassword(false) : QString());
+    if (!SiteStore::saveSite(d2))
+    {
+      QMessageBox::critical(this, tr("Error"), tr("Cannot write to \"%1\".").arg(SiteStore::path()));
+      return;
+    }
+  }
+}
+
+void MainWindow::openWorkspace(const QString & ws)
+{
+  const QList<SessionData> sites = SiteStore::load();
+  for (const SessionData & s : sites)
+  {
+    if (!s.Name.startsWith(ws + "/") || !s.optionBool("IsWorkspace", false))
+      continue;
+    SessionData d = s;
+    // Link: aktualne ustawienia zapisanej strony, katalogi z przestrzeni roboczej
+    const QString link = s.option("Link");
+    for (const SessionData & site : sites)
+      if (!link.isEmpty() && site.Name == link && !site.optionBool("IsWorkspace", false))
+      {
+        d = site;
+        d.RemoteDirectory = s.RemoteDirectory;
+        d.LocalDirectory = s.LocalDirectory;
+        break;
+      }
+    if (d.Name == s.Name)
+      d.Name = s.option("NameOverride");   // karta z nazwą sesji, nie "0000"
+    openSession(d);
+  }
 }
 
 // "Otwórz w PuTTY": w Linuksie ssh w emulatorze terminala w bieżącym katalogu zdalnym
@@ -2203,6 +2316,8 @@ void MainWindow::debugMark(const QString & spec)
     else if (cmd == "cd") FLocal->navigate(arg.isEmpty() ? QString() : FileSystem::join(FLocal->model()->path(), arg));
     else if (cmd == "cdup")
       FLocal->navigate(FLocal->model()->path().section('/', 0, -2).isEmpty() ? "/" : FLocal->model()->path().section('/', 0, -2));
+    else if (cmd == "wsopen") openWorkspace(arg);
+    else if (cmd == "link") FLocal->addEditLink(false, false);
     else if (cmd == "dialog") selectByMask(FLocal, true);
     else if (cmd == "filterdialog") filterPanel(FLocal);
   }
@@ -2238,6 +2353,11 @@ void MainWindow::debugCopy(const QString & spec)
       if (QAction * a = FUi->action("SessionGenerateUrlAction2"))
         a->trigger();
     });
+    return;
+  }
+  if (op == "wssave")
+  {
+    saveWorkspace(name);
     return;
   }
   if (op == "fsinfo")

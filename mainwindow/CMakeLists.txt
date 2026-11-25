@@ -42,7 +42,7 @@ add_custom_command(
   COMMENT "Generowanie słownika tłumaczeń")
 
 # Okna budowane w całości z .dfm przez DfmForm (tools/gen_form.py)
-set(DFM_FORMS Preferences FullSynchronize SynchronizeChecklist Synchronize SiteAdvanced ImportSessions CopyParams CopyParamCustom CopyParamPreset OpenDirectory LocationProfiles FileFind EditMask CustomCommand Console EditorPreferences SelectMask FileSystemInfo About License GenerateUrl)
+set(DFM_FORMS Preferences FullSynchronize SynchronizeChecklist Synchronize SiteAdvanced ImportSessions CopyParams CopyParamCustom CopyParamPreset OpenDirectory LocationProfiles FileFind EditMask CustomCommand Console EditorPreferences SelectMask FileSystemInfo About License GenerateUrl Symlink)
 set(DFM_FORM_JSON)
 foreach(form ${DFM_FORMS})
   list(APPEND DFM_FORM_JSON res/forms/${form}.json)

@@ -11,6 +11,7 @@
 #include <cerrno>
 #include <cstring>
 #include <sys/stat.h>
+#include <unistd.h>
 
 QString FileSystem::parentOf(const QString & path)
 {
@@ -116,6 +117,14 @@ int LocalFileSystem::createDirectory(const QString & path, int mode)
     return finish(tr("Cannot create folder '%1'.").arg(path) + "\n\n" + QString::fromLocal8Bit(strerror(errno)));
   if (mode >= 0)
     ::chmod(n.constData(), mode_t(mode));   // bez wpływu umask, jak przy jawnym ustawieniu w WinSCP
+  return finish(QString());
+}
+
+int LocalFileSystem::createLink(const QString & link, const QString & target, bool hard)
+{
+  const QByteArray l = QFile::encodeName(link), t = QFile::encodeName(target);
+  if ((hard ? ::link(t.constData(), l.constData()) : ::symlink(t.constData(), l.constData())) != 0)
+    return finish(tr("Cannot create link '%1'.").arg(link) + "\n\n" + QString::fromLocal8Bit(strerror(errno)));
   return finish(QString());
 }
 

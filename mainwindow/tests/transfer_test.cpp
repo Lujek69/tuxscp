@@ -421,6 +421,17 @@ int main(int argc, char ** argv)
       l.exec();
       CHECK(bytes == 3 && files == 2 && dirs == 5, QString("Calculate: %1 B, %2 pliki, %3 katalogi").arg(bytes).arg(files).arg(dirs));
     }
+    // Dowiązania (Symlink.dfm): symboliczne na SFTP/SCP, twarde przez hardlink@openssh.com / ln
+    if (s.Protocol == fsSFTP || s.Protocol == fsSFTPonly || s.Protocol == fsSCPonly)
+    {
+      CHECK(wait(fs.createLink(base + "/dowiązanie", "zmieniony ż.txt", false)).isEmpty() &&
+              remote(QString("readlink '%1/dowiązanie'").arg(srv(base))) == "zmieniony ż.txt",
+            "dowiązanie symboliczne");
+      CHECK(wait(fs.createLink(base + "/twarde", base + "/zmieniony ż.txt", true)).isEmpty() &&
+              remote(QString("stat -c %h '%1/twarde'").arg(srv(base))) == "2",
+            "dowiązanie twarde");
+      CHECK(!wait(fs.createLink(base + "/dowiązanie", "inny", false)).isEmpty(), "dowiązanie na istniejącą nazwę = błąd");
+    }
     CHECK(wait(fs.rename(base + "/drzewo", base + "/drzewo ą")).isEmpty() &&
             remote(QString("test -f '%1/drzewo ą/a/b/x' && test ! -e '%1/drzewo' && echo tak").arg(srv(base))) == "tak",
           "Rename katalogu z zawartością");

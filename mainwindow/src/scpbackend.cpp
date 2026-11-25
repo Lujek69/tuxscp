@@ -396,6 +396,10 @@ public:
     return runAllowFail(QString("readlink %1").arg(shellQuote(path)), &o) ? QString::fromUtf8(o).trimmed() : QString();
   }
 
+  bool createLink(const QString & link, const QString & target, bool hard) override
+  {
+    return run(QString("ln %1%2 %3").arg(hard ? "" : "-s ", shellQuote(target), shellQuote(link)));
+  }
   bool mkdir(const QString & path, int mode) override
   {
     const bool ok = run(mode < 0 ? QString("mkdir %1").arg(shellQuote(path))

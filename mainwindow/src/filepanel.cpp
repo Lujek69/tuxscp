@@ -5,11 +5,15 @@
 #include "filesystem.h"
 #include "opdialogs.h"
 #include "config.h"
+#include "dfmform.h"
 #include "uidef.h"
 #include "winlook.h"
 
 #include <QAction>
 #include <QComboBox>
+#include <QDialog>
+#include <QPushButton>
+#include <QCheckBox>
 #include <QDir>
 #include <QEvent>
 #include <QHeaderView>
@@ -738,6 +742,72 @@ void FilePanel::createDirectory()
   if (dlg.exec() != QDialog::Accepted)
     return;
   runOperation(FFs->createDirectory(FileSystem::join(FModel->path(), dlg.name()), dlg.mode()), dlg.name());
+}
+
+void FilePanel::addEditLink(bool add, bool allowHardLink)
+{
+  if (!FFs)
+    return;
+  QString fileName, pointTo;
+  bool edit = false;
+  const QModelIndex cur = FView->currentIndex();
+  if (cur.isValid())
+  {
+    const DirEntry & e = FModel->entry(cur.row());
+    edit = !add && e.IsLink;
+    if (edit)
+    {
+      fileName = e.Name;
+      pointTo = e.LinkTarget;
+    }
+    else if (!e.IsParent)
+      pointTo = e.Name;
+  }
+  QDialog d(this);
+  DfmForm::build(&d, ":/forms/Symlink.json");
+  d.setWindowTitle(edit ? tr("Edit link/shortcut") : tr("Add link/shortcut"));
+  d.findChild<QWidget *>("HelpButton")->setEnabled(false);
+  auto * nameEdit = d.findChild<QLineEdit *>("FileNameEdit");
+  auto * pointEdit = d.findChild<QLineEdit *>("PointToEdit");
+  auto * hard = d.findChild<QCheckBox *>("HardLinkCheck");
+  auto * ok = d.findChild<QPushButton *>("OkButton");
+  nameEdit->setText(fileName);
+  nameEdit->setReadOnly(edit);
+  if (edit)
+    nameEdit->setBackgroundRole(QPalette::Window);   // clBtnFace
+  pointEdit->setText(pointTo);
+  hard->setEnabled(FSide == Remote && !edit && allowHardLink);
+  auto update = [&] { ok->setEnabled(!nameEdit->text().isEmpty() && !pointEdit->text().isEmpty()); };
+  connect(nameEdit, &QLineEdit::textChanged, &d, update);
+  connect(pointEdit, &QLineEdit::textChanged, &d, update);
+  update();
+  (edit ? pointEdit : nameEdit)->setFocus();
+  if (d.exec() != QDialog::Accepted)
+    return;
+  const QString link = FileSystem::join(FModel->path(), nameEdit->text());
+  const QString target = pointEdit->text();
+  const bool hardLink = hard->isEnabled() && hard->isChecked();
+  const QString focus = nameEdit->text();
+  if (!edit)
+  {
+    runOperation(FFs->createLink(link, target, hardLink), focus);
+    return;
+  }
+  // Edycja: usunięcie starego dowiązania (bez rekurencji), potem nowe
+  const int removeId = FFs->remove({link});
+  auto * c = new QMetaObject::Connection;
+  *c = connect(FFs, &FileSystem::operationFinished, this, [this, removeId, link, target, focus, c](int id, const QString & error) {
+    if (id != removeId)
+      return;
+    disconnect(*c);
+    delete c;
+    if (!error.isEmpty())
+    {
+      QMessageBox::critical(this, tr("Error"), error);
+      return;
+    }
+    runOperation(FFs->createLink(link, target, false), focus);
+  });
 }
 
 void FilePanel::showProperties()

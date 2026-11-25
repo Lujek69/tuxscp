@@ -236,6 +236,12 @@ public:
     return r;
   }
 
+  bool createLink(const QString & link, const QString & target, bool hard) override
+  {
+    // OpenSSH zamienia argumenty SSH_FXP_SYMLINK – libssh wysyła je w kolejności oczekiwanej przez serwer
+    return (hard ? sftp_hardlink(FSftp, target.toUtf8().constData(), link.toUtf8().constData())
+                 : sftp_symlink(FSftp, target.toUtf8().constData(), link.toUtf8().constData())) == 0;
+  }
   bool mkdir(const QString & path, int mode) override
   {
     FLocalError.clear();

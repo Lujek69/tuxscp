@@ -97,6 +97,9 @@ public:
   void deleteSelected();
   void renameCurrent();
   void createDirectory();
+  // Dowiązanie (TCustomScpExplorerForm::AddEditLink, Symlink.dfm): add – zawsze nowe,
+  // inaczej na dowiązaniu edycja jego celu; allowHardLink – serwer obsługuje dowiązania twarde
+  void addEditLink(bool add, bool allowHardLink);
   void showProperties();
   void applyConfiguration();
 

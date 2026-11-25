@@ -64,6 +64,7 @@ public slots:
   void remove(int id, const QStringList & paths);
   void rename(int id, const QString & from, const QString & to);
   void mkdir(int id, const QString & path, int mode);
+  void createLink(int id, const QString & link, const QString & target, bool hard);
   void chmod(int id, const QStringList & paths, quint32 setBits, quint32 clearBits, bool recursive, bool addX);
   void calcSize(int id, const QStringList & paths);
   void syncCollect(int id, const SyncParams & params, const QString & localDir, const QString & remoteDir);
@@ -971,6 +972,16 @@ void RemoteWorker::mkdir(int id, const QString & path, int mode)
   emit operationFinished(id, error);
 }
 
+void RemoteWorker::createLink(int id, const QString & link, const QString & target, bool hard)
+{
+  Log::message(QString("Creating %1 link \"%2\" -> \"%3\".").arg(hard ? "hard" : "symbolic", link, target));
+  const bool ok = FB && FB->createLink(link, target, hard);
+  const QString error = ok ? QString() : errorText(tr("Error creating link to '%1'."), target);
+  if (!ok)
+    Log::exception(error);
+  emit operationFinished(id, error);
+}
+
 RemoteWorker::OpResult RemoteWorker::chmodRecursive(const QString & path, quint32 setBits, quint32 clearBits,
                                                     bool recursive, bool addX, int depth)
 {
@@ -1456,6 +1467,14 @@ int RemoteFileSystem::createDirectory(const QString & path, int mode)
   const int id = nextOperationId();
   QMetaObject::invokeMethod(FWorker, "mkdir", Qt::QueuedConnection, Q_ARG(int, id), Q_ARG(QString, path),
                             Q_ARG(int, mode));
+  return id;
+}
+
+int RemoteFileSystem::createLink(const QString & link, const QString & target, bool hard)
+{
+  const int id = nextOperationId();
+  QMetaObject::invokeMethod(FWorker, "createLink", Qt::QueuedConnection, Q_ARG(int, id), Q_ARG(QString, link),
+                            Q_ARG(QString, target), Q_ARG(bool, hard));
   return id;
 }
 

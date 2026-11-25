@@ -29,6 +29,8 @@ public:
                          bool addXToDirectories) = 0;
   // Rozmiar katalogów (przycisk "Calculate" w Properties) – wynik sygnałem sizeCalculated
   virtual int calculateSize(const QStringList & paths) = 0;
+  // Dowiązanie (Symlink.dfm): link wskazuje na target; hard – dowiązanie twarde
+  virtual int createLink(const QString & link, const QString & target, bool hard) = 0;
   virtual bool usesTrash() const { return false; }
 
   static QString parentOf(const QString & path);
@@ -61,6 +63,7 @@ public:
   int changeMode(const QStringList & paths, quint32 setBits, quint32 clearBits, bool recursive,
                  bool addXToDirectories) override;
   int calculateSize(const QStringList & paths) override;
+  int createLink(const QString & link, const QString & target, bool hard) override;
   bool usesTrash() const override;   // DeleteToRecycleBin
 
 private:

@@ -45,6 +45,7 @@ public:
   int remove(const QStringList & paths) override;
   int rename(const QString & from, const QString & to) override;
   int createDirectory(const QString & path, int mode) override;
+  int createLink(const QString & link, const QString & target, bool hard) override;
   int changeMode(const QStringList & paths, quint32 setBits, quint32 clearBits, bool recursive,
                  bool addXToDirectories) override;
   int calculateSize(const QStringList & paths) override;

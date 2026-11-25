@@ -103,6 +103,9 @@ private:
   void fillOpenedTabsMenu(QMenu * menu);
   void updateSessionActions();       // UPD: polecenia zależne od połączenia
   void openInTerminal();             // PuttyAction: sesja ssh w emulatorze terminala
+  void saveWorkspace(const QString & presetName = QString());   // SaveWorkspaceAction; nazwa podana – bez okna
+  void openWorkspace(const QString & name);
+  static QStringList workspaceNames();
   void syncBrowse(FilePanel * from); // SynchronizeBrowsingAction2
   bool FSyncBrowsing = false, FSyncing = false;
   QString FLastPath[2];              // poprzednia ścieżka paneli (lokalny, zdalny) dla synchronizacji przeglądania
