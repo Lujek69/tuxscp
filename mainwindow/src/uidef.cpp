@@ -141,6 +141,16 @@ void UiDef::fillMenu(QMenu * menu, const QJsonArray & items) const
       lastSeparator = true;
       continue;
     }
+    if (type == "color" && menu)
+    {
+      // TTBXColorItem w menu (Karty > Kolor): podmenu z paletą wypełniane w czasie działania
+      QAction * a = action(item.value("action").toString());
+      QMenu * sub = menu->addMenu(a ? a->icon() : QIcon(), a ? a->text() : itemText(item));
+      if (a)
+        FRuntimeMenus.insert(a->objectName(), sub);
+      lastSeparator = false;
+      continue;
+    }
     if (type == "label" || type == "combo" || type == "color")
       continue;
     lastSeparator = false;

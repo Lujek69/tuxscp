@@ -2,6 +2,8 @@
 #include "mainwindow.h"
 #include "selectmask.h"
 #include "infodialogs.h"
+#include "passworddialogs.h"
+#include "sessiondata.h"
 #include <cstdio>
 #include "bookmarkdialogs.h"
 #include "bookmarks.h"
@@ -47,6 +49,8 @@
 #include <QInputDialog>
 #include <QDragEnterEvent>
 #include <QMimeData>
+#include <QActionGroup>
+#include <QJsonDocument>
 #include <QHBoxLayout>
 #include <QLineEdit>
 #include <QWidgetAction>
@@ -132,6 +136,7 @@ MainWindow::MainWindow(UiDef * ui, QWidget * parent) : QMainWindow(parent), FUi(
   connect(FLocal, &FilePanel::activated, this, &MainWindow::setActivePanel);
   connect(FRemote, &FilePanel::activated, this, &MainWindow::setActivePanel);
   connect(FLocal, &FilePanel::pathChanged, this, &MainWindow::updateTitle);
+  connect(FLocal, &FilePanel::pathChanged, this, &MainWindow::syncBrowse);
   connect(FLocal, &FilePanel::pathChanged, this, &MainWindow::transferPresetAutoSelect);
   connect(FLocal, &FilePanel::fileOpenRequested, this, &MainWindow::openFile);
   connect(FRemote, &FilePanel::fileOpenRequested, this, &MainWindow::openFile);
@@ -145,6 +150,7 @@ MainWindow::MainWindow(UiDef * ui, QWidget * parent) : QMainWindow(parent), FUi(
   }
   FRemote->setDragDownloader([this](const QStringList & paths) { return downloadForDrag(paths); });
   connect(FRemote, &FilePanel::pathChanged, this, &MainWindow::updateTitle);
+  connect(FRemote, &FilePanel::pathChanged, this, &MainWindow::syncBrowse);
   connect(FRemote, &FilePanel::pathChanged, this, &MainWindow::transferPresetAutoSelect);
 
   FQueuePanel = buildQueue(central);
@@ -162,6 +168,7 @@ MainWindow::MainWindow(UiDef * ui, QWidget * parent) : QMainWindow(parent), FUi(
   });
   connectActions();
   connectQueueActions();
+  connectMiscActions();
   updateCustomCommandShortcuts();
   applyConfiguration();
   updateBookmarkShortcuts();
@@ -459,6 +466,272 @@ void MainWindow::updateQueueActions()
   set("QueueHideWhenEmptyAction", true, -1, config().QueueViewShow == 1);
   set("QueueHideAction", true, -1, config().QueueViewShow == 2);
   set("QueueToolbarAction", FQueuePanel && FQueuePanel->isVisible(), -1, config().QueueViewToolBar);
+}
+
+// ---------------------------------------------------------------------------
+// Polecenia menu (TNonVisualDataModule::ExplorerActionsExecute): schowek, karty, pomoc, ścieżki
+
+void MainWindow::connectMiscActions()
+{
+  auto on = [this](const char * name, auto fn) {
+    if (QAction * a = FUi->action(name))
+      connect(a, &QAction::triggered, this, fn);
+  };
+  auto url = [](const char * u) { return [u] { QDesktopServices::openUrl(QUrl(QString::fromLatin1(u))); }; };
+  // Pomoc: dokumentacja i strony WinSCP (interfejs jest ten sam)
+  on("TableOfContentsAction", url("https://winscp.net/eng/docs/start"));
+  on("HomepageAction", url("https://winscp.net/"));
+  on("ForumPageAction", url("https://winscp.net/forum/"));
+  on("HistoryPageAction", url("https://winscp.net/eng/docs/history"));
+  // Bez odpowiednika w porcie: darowizny, aktualizacje i porady WinSCP
+  for (const char * a : {"DonatePageAction", "CheckForUpdatesAction", "TipsAction"})
+    if (QAction * act = FUi->action(a))
+      act->setVisible(false);
+
+  // Schowek
+  auto toClipboard = [](const QString & text) { QApplication::clipboard()->setText(text); };
+  on("LocalPathToClipboardAction2", [this, toClipboard] { toClipboard(FLocal->model()->path()); });
+  on("RemotePathToClipboardAction2", [this, toClipboard] { toClipboard(FRemote->model()->path()); });
+  // FileListToClipboard: nazwy (Ctrl+Shift+C) albo pełne ścieżki (Ctrl+Alt+C), każda w osobnym wierszu
+  on("FileListToClipboardAction", [this, toClipboard] { if (FActive) toClipboard(FActive->selectedNames().join('\n')); });
+  on("FullFileListToClipboardAction", [this, toClipboard] { if (FActive) toClipboard(FActive->selectedPaths().join('\n')); });
+  // Kopiuj do schowka: pliki jak przy przeciąganiu (zdalne pobierane dopiero przy wklejeniu w innym programie)
+  on("CurrentCopyToClipboardAction2", [this] {
+    if (!FActive)
+      return;
+    QModelIndexList rows;
+    for (const QString & n : FActive->selectedNames())
+      if (const int r = FActive->model()->rowOf(n); r >= 0)
+        rows << FActive->model()->index(r, 0);
+    if (QMimeData * mime = FActive->model()->mimeData(rows))
+      QApplication::clipboard()->setMimeData(mime);
+  });
+  on("PasteAction3", [this] { pasteFromClipboard(); });
+  on("CurrentOpenAction", [this] {
+    if (!FActive) return;
+    for (const DirEntry & e : FActive->selectedEntries())
+      if (!e.IsDir)
+      {
+        const QString path = FileSystem::join(FActive->model()->path(), e.Name);
+        if (FActive->fileSystem() && FActive->fileSystem()->isLocal())
+          launchExternal("open", path);
+        else
+          editRemote(path, "open", false);
+      }
+  });
+  on("CalculateDirectorySizesAction", [this] { if (FActive) FActive->calculateDirectorySizes(); });
+  on("PuttyAction", [this] { openInTerminal(); });
+  if (QAction * a = FUi->action("PuttyAction"))   // zamiast PuTTY – ssh w emulatorze terminala
+  {
+    a->setText(tr("Open in SSH &Client"));
+    a->setToolTip(tr("Open session in SSH client in a terminal"));
+    a->setStatusTip(a->toolTip());
+  }
+  if (QAction * a = FUi->action("SynchronizeBrowsingAction2"))
+  {
+    a->setCheckable(true);
+    connect(a, &QAction::toggled, this, [this](bool on) {
+      FSyncBrowsing = on;
+      FLastPath[0] = FLocal->model()->path();
+      FLastPath[1] = FRemote->model()->path();
+    });
+  }
+  updateSessionActions();
+  on("LocalChangePathAction2", [this] { FLocal->showPathMenu(); });
+  on("RemoteChangePathAction2", [this] { FRemote->showPathMenu(); });
+  on("LocalExploreDirectoryAction", [this] { QDesktopServices::openUrl(QUrl::fromLocalFile(FLocal->model()->path())); });
+  if (QAction * a = FUi->action("RemoteExploreDirectoryAction"))
+    a->setVisible(false);   // tylko z powłoką Windows
+
+  // Karty
+  on("RenameTabAction", [this] {
+    if (!FCurrent) return;
+    bool ok = false;
+    const QString name = QInputDialog::getText(this, tr("Rename Tab"), tr("&New name:"), QLineEdit::Normal,
+                                               FCurrent->Data.sessionName(), &ok);
+    if (ok && !name.trimmed().isEmpty())
+    {
+      FCurrent->Data.setOption("TabName", name.trimmed());   // tylko ta karta, nie strona
+      FTabs->setTabText(int(FSessions.indexOf(FCurrent)), name.trimmed());
+    }
+  });
+  if (QMenu * opened = FUi->runtimeMenu("OpenedTabsAction"))
+    connect(opened, &QMenu::aboutToShow, this, [this, opened] { fillOpenedTabsMenu(opened); });
+  on("SaveCurrentSessionAction2", [this] {
+    if (!FCurrent) return;
+    SessionData d = FCurrent->Session;
+    d.RemoteDirectory = FRemote->model()->path();
+    d.LocalDirectory = FLocal->model()->path();
+    QStringList folders;
+    for (const SessionData & s : SiteStore::load())
+      if (s.Name.contains('/') && !folders.contains(s.Name.section('/', 0, -2)))
+        folders << s.Name.section('/', 0, -2);
+    folders.sort(Qt::CaseInsensitive);
+    QString name = d.Name.isEmpty() ? d.defaultName() : d.Name;
+    const bool notRecommended = !config().UseMasterPassword;
+    bool savePassword = !notRecommended;
+    if (!PasswordDialogs::saveSession(this, name, savePassword, d.hasPassword(), notRecommended, folders))
+      return;
+    if (savePassword && config().UseMasterPassword && config().masterPassword(true).isEmpty())
+      return;
+    d.Name = name;
+    d.storePasswords(savePassword, savePassword && config().UseMasterPassword ? config().masterPassword(false) : QString());
+    if (!SiteStore::saveSite(d))
+      QMessageBox::critical(this, tr("Error"), tr("Cannot write to \"%1\".").arg(SiteStore::path()));
+    else
+      FCurrent->Data.Name = name;
+  });
+  if (QAction * a = FUi->action("DefaultToNewRemoteTabAction"))
+  {
+    a->setCheckable(true);
+    a->setChecked(config().DefaultToNewRemoteTab);
+    connect(a, &QAction::toggled, this, [](bool on) { config().DefaultToNewRemoteTab = on; config().save(); });
+  }
+  // Karty > Kolor: kolor bieżącej karty (ColorMenuAction, CreateSessionColorMenu)
+  if (QMenu * color = FUi->runtimeMenu("ColorMenuAction2"))
+    connect(color, &QMenu::aboutToShow, this, [this, color] {
+      color->clear();
+      if (!FCurrent) return;
+      QMenu * m = SessionColor::createMenu(color, FCurrent->Data.optionInt("Color", 0), [this](int c) {
+        if (!FCurrent) return;
+        FCurrent->Data.setOption("Color", c ? QString::number(c) : QString());
+        applySessionLook();
+        rebuildTabs();
+      });
+      color->addActions(m->actions());
+    });
+}
+
+// UPD z TNonVisualDataModule: polecenia sesji tylko przy połączeniu; nieobsługiwane – wyszarzone
+void MainWindow::updateSessionActions()
+{
+  const bool session = FCurrent != nullptr;
+  for (const char * a : {"CloseTabAction", "DuplicateTabAction", "RenameTabAction", "DisconnectSessionAction",
+                         "ReconnectSessionAction", "SaveCurrentSessionAction2", "FileSystemInfoAction", "PuttyAction",
+                         "SessionGenerateUrlAction2", "FileGenerateUrlAction2", "SaveWorkspaceAction",
+                         "SynchronizeBrowsingAction2", "RemotePathToClipboardAction2"})
+    if (QAction * act = FUi->action(a))
+      act->setEnabled(session);
+  if (QMenu * color = FUi->runtimeMenu("ColorMenuAction2"))
+    color->setEnabled(session);
+  static const char * const notYet[] = {
+    "ChangePasswordAction", "PrivateKeyUploadAction", "NewLocalTabAction", "LockAction", "UnlockAction",
+    "CommandLinePanelAction", "FileListToCommandLineAction", "LocalTreeAction", "RemoteTreeAction",
+    "LocalThumbnailAction", "RemoteThumbnailAction", "LocalReportAction", "RemoteReportAction",
+    "LocalOtherDirAction", "RemoteOtherDirAction", "QueueFileListAction"};
+  for (const char * a : notYet)
+    if (QAction * act = FUi->action(a))
+    {
+      act->setEnabled(false);
+      act->setToolTip(tr("Not supported yet"));
+    }
+  if (!session && FSyncBrowsing)
+  {
+    FSyncBrowsing = false;
+    if (QAction * a = FUi->action("SynchronizeBrowsingAction2"))
+      a->setChecked(false);
+  }
+}
+
+// TCustomScpExplorerForm::SynchronizeBrowsing: wejście do podkatalogu albo do nadrzędnego
+// w jednym panelu powtarzane w drugim
+void MainWindow::syncBrowse(FilePanel * from)
+{
+  const int side = from == FLocal ? 0 : 1;
+  const QString previous = FLastPath[side];
+  const QString now = from->model()->path();
+  FLastPath[side] = now;
+  if (!FSyncBrowsing || FSyncing || previous.isEmpty() || previous == now)
+    return;
+  FilePanel * other = from == FLocal ? FRemote : FLocal;
+  const QString otherPath = other->model()->path();
+  QString target;
+  auto parentOf = [](const QString & p) {
+    const int slash = int(p.lastIndexOf('/'));
+    return slash <= 0 ? QStringLiteral("/") : p.left(slash);
+  };
+  if (parentOf(now) == previous)
+    target = FileSystem::join(otherPath, now.mid(now.lastIndexOf('/') + 1));
+  else if (parentOf(previous) == now)
+    target = parentOf(otherPath);
+  else
+    return;   // inny skok – bez zmiany drugiego panelu
+  FSyncing = true;
+  other->navigate(target);
+  FLastPath[other == FLocal ? 0 : 1] = target;
+  QTimer::singleShot(0, this, [this] { FSyncing = false; });
+}
+
+// "Otwórz w PuTTY": w Linuksie ssh w emulatorze terminala w bieżącym katalogu zdalnym
+void MainWindow::openInTerminal()
+{
+  if (!FCurrent)
+    return;
+  const SessionData & d = FCurrent->Data;
+  QStringList ssh = {"ssh", "-p", QString::number(d.PortNumber)};
+  if (!d.PublicKeyFile.isEmpty())
+    ssh << "-i" << d.PublicKeyFile;
+  ssh << (d.UserName.isEmpty() ? d.HostName : d.UserName + "@" + d.HostName);
+  const QString dir = FRemote->model()->path();
+  if (FProtocol == fsSFTP || FProtocol == fsSFTPonly || FProtocol == fsSCPonly)
+    ssh << "-t" << QString("cd '%1' 2>/dev/null; exec \"$SHELL\" -l").arg(QString(dir).replace("'", "'\\''"));
+  // Emulator terminala: $TERMINAL, xdg-terminal-exec, potem znane (z ich sposobem przekazania polecenia)
+  QList<QPair<QString, QStringList>> terminals;
+  if (!qEnvironmentVariable("TERMINAL").isEmpty())
+    terminals << qMakePair(qEnvironmentVariable("TERMINAL"), QStringList{"-e"});
+  terminals << qMakePair(QString("xdg-terminal-exec"), QStringList{}) << qMakePair(QString("ptyxis"), QStringList{"--"})
+            << qMakePair(QString("kgx"), QStringList{"--"}) << qMakePair(QString("gnome-terminal"), QStringList{"--"})
+            << qMakePair(QString("konsole"), QStringList{"-e"}) << qMakePair(QString("xfce4-terminal"), QStringList{"-x"})
+            << qMakePair(QString("x-terminal-emulator"), QStringList{"-e"}) << qMakePair(QString("xterm"), QStringList{"-e"});
+  for (const auto & [program, sep] : terminals)
+    if (!QStandardPaths::findExecutable(program).isEmpty() && QProcess::startDetached(program, sep + ssh))
+      return;
+  QMessageBox::warning(this, AppName, tr("Cannot find a terminal emulator. Set the TERMINAL environment variable."));
+}
+
+// Karty > Otwarte karty: lista kart z zaznaczoną bieżącą
+void MainWindow::fillOpenedTabsMenu(QMenu * menu)
+{
+  menu->clear();
+  auto * group = new QActionGroup(menu);
+  for (SessionTab * t : std::as_const(FSessions))
+  {
+    QAction * a = menu->addAction(FTabs->tabIcon(int(FSessions.indexOf(t))), FTabs->tabText(int(FSessions.indexOf(t))));
+    a->setCheckable(true);
+    a->setChecked(t == FCurrent);
+    group->addAction(a);
+    connect(a, &QAction::triggered, this, [this, t] { if (FSessions.contains(t)) switchToSession(t); });
+  }
+}
+
+// Wklejanie plików: z panelu tego programu (format wewnętrzny) albo pliki lokalne (text/uri-list)
+void MainWindow::pasteFromClipboard()
+{
+  if (!FActive)
+    return;
+  const QMimeData * mime = QApplication::clipboard()->mimeData();
+  if (!mime)
+    return;
+  const QString target = FActive->model()->path();
+  QStringList sources;
+  bool fromRemote = false;
+  if (mime->hasFormat(FilePanel::MimeType))
+  {
+    const QJsonObject o = QJsonDocument::fromJson(mime->data(FilePanel::MimeType)).object();
+    fromRemote = o["side"].toInt() == FilePanel::Remote;
+    for (const QJsonValue & n : o["names"].toArray())
+      sources << FileSystem::join(o["dir"].toString(), n.toString());
+  }
+  else if (mime->hasUrls())
+    for (const QUrl & u : mime->urls())
+      if (u.isLocalFile())
+        sources << u.toLocalFile();
+  if (sources.isEmpty())
+    return;
+  const bool toRemote = FActive == FRemote && FSftp;
+  if (fromRemote && toRemote)
+    return;   // zdalne → zdalne: kopiowanie na serwerze (jeszcze nie)
+  transfer(toRemote, sources, target, false);
 }
 
 // QueuePopup z NonVisual.dfm
@@ -1540,7 +1813,8 @@ void MainWindow::rebuildTabs()
   for (SessionTab * t : std::as_const(FSessions))
   {
     const int color = t->Data.optionInt("Color", 0);
-    const int i = FTabs->addTab(color ? SessionColor::icon(color) : QIcon::fromTheme("network-server"), t->Data.sessionName());
+    const QString caption = t->Data.option("TabName").isEmpty() ? t->Data.sessionName() : t->Data.option("TabName");
+    const int i = FTabs->addTab(color ? SessionColor::icon(color) : QIcon::fromTheme("network-server"), caption);
     FTabs->setTabToolTip(i, t->Data.sessionName());
   }
   if (FSessions.isEmpty())
@@ -1584,6 +1858,7 @@ void MainWindow::switchToSession(SessionTab * s)
   applySessionLook();
   rebuildTabs();
   rebuildQueueView();
+  updateSessionActions();
   if (FQueue)
     setQueueVisible(config().QueueViewShow == 0 || (config().QueueViewShow == 1 && !FQueue->isEmpty()));
   transferPresetAutoSelect();
@@ -1905,10 +2180,22 @@ void MainWindow::debugMark(const QString & spec)
         }
       }
     }
+    else if (cmd == "syncbrowse")
+    {
+      FSyncBrowsing = true;
+      FLastPath[0] = FLocal->model()->path();
+      FLastPath[1] = FRemote->model()->path();
+    }
+    else if (cmd == "cd") FLocal->navigate(arg.isEmpty() ? QString() : FileSystem::join(FLocal->model()->path(), arg));
+    else if (cmd == "cdup")
+      FLocal->navigate(FLocal->model()->path().section('/', 0, -2).isEmpty() ? "/" : FLocal->model()->path().section('/', 0, -2));
     else if (cmd == "dialog") selectByMask(FLocal, true);
     else if (cmd == "filterdialog") filterPanel(FLocal);
   }
   std::fprintf(stderr, "katalog: %s\n", qPrintable(FLocal->model()->path()));
+  QTimer::singleShot(400, this, [this] {
+    std::fprintf(stderr, "po chwili: lewy %s | prawy %s\n", qPrintable(FLocal->model()->path()), qPrintable(FRemote->model()->path()));
+  });
   std::fprintf(stderr, "zaznaczone: %s\n", qPrintable(FLocal->explicitlySelectedNames().join(",")));
   QStringList shown;
   for (int r = 0; r < FLocal->model()->rowCount(); ++r) shown << FLocal->model()->entry(r).Name;

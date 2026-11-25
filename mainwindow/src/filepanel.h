@@ -88,6 +88,9 @@ public:
   void restoreSelectedNames();
   bool selectedNamesSaved() const { return !FSavedNames.isEmpty(); }
   void setFilterMask(const QString & mask);   // filtr panelu (Mask), "" = brak
+  void calculateDirectorySizes();             // CalculateDirectorySizesAction: rozmiar w kolumnie Rozmiar
+  void showPathMenu();                        // Local/RemoteChangePathAction (Alt+F1/F2): lista ścieżek
+  QStringList selectedPaths() const;          // pełne ścieżki zaznaczonych (lista do schowka)
   QString filterMask() const;
 
   // Operacje na plikach (Current*/Local*/Remote* akcje z WinSCP)

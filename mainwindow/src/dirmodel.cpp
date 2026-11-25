@@ -117,6 +117,23 @@ void DirModel::setListing(const QString & path, const QVector<DirEntry> & entrie
   rebuild();
 }
 
+void DirModel::setEntrySize(const QString & name, qint64 size)
+{
+  for (DirEntry & e : FAll)
+    if (e.Name == name)
+    {
+      e.Size = size;
+      e.SizeCalculated = true;
+    }
+  const int r = rowOf(name);
+  if (r >= 0)
+  {
+    FEntries[r].Size = size;
+    FEntries[r].SizeCalculated = true;
+    emit dataChanged(index(r, 0), index(r, columnCount() - 1));
+  }
+}
+
 void DirModel::clear()
 {
   FPath.clear();
@@ -247,7 +264,7 @@ QVariant DirModel::data(const QModelIndex & index, int role) const
   {
     case Name: return e.Name;
     case Size:
-      if (e.IsDir) return QString();
+      if (e.IsDir && !e.SizeCalculated) return QString();
       switch (config().FormatSizeBytes)   // TFormatBytesStyle: fbNone, fbKilobytes, fbShort
       {
         case 0: return QLocale().toString(e.Size);

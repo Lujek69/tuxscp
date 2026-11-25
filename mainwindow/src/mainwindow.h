@@ -98,6 +98,14 @@ private:
   bool FForceClose = false;          // zamknięcie programu bez pytania (po opróżnieniu kolejki)
   int queueSelected() const;          // id elementu pod kursorem w liście kolejki, 0 = brak
   void connectQueueActions();
+  void connectMiscActions();         // polecenia menu: schowek, karty, pomoc, ścieżki
+  void pasteFromClipboard();         // PasteAction3: pliki ze schowka do aktywnego panelu
+  void fillOpenedTabsMenu(QMenu * menu);
+  void updateSessionActions();       // UPD: polecenia zależne od połączenia
+  void openInTerminal();             // PuttyAction: sesja ssh w emulatorze terminala
+  void syncBrowse(FilePanel * from); // SynchronizeBrowsingAction2
+  bool FSyncBrowsing = false, FSyncing = false;
+  QString FLastPath[2];              // poprzednia ścieżka paneli (lokalny, zdalny) dla synchronizacji przeglądania
   void updateQueueActions();
   void queueContextMenu(const QPoint & pos);
   void setOnceEmpty(int op);

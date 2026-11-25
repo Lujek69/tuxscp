@@ -301,6 +301,7 @@ void Configuration::load()
   PathInCaption = n(ini, Interface, "PathInCaption", 0);
   KeepOpenWhenNoSession = b(ini, Interface, "KeepOpenWhenNoSession", true);
   SessionTabCaptionTruncation = b(ini, Interface, "SessionTabCaptionTruncation", true);
+  DefaultToNewRemoteTab = b(ini, Interface, "DefaultToNewRemoteTab", true);
   DarkTheme = qBound(0, n(ini, Interface, "DarkTheme", 2), 2);
   SessionSilentDisconnect = b(ini, Interface, "SessionSilentDisconnect", false);
   RefreshRemotePanel = b(ini, Interface, "RefreshRemotePanel", false);
@@ -447,6 +448,7 @@ bool Configuration::save()
   sn(Interface, "PathInCaption", PathInCaption);
   sb(Interface, "KeepOpenWhenNoSession", KeepOpenWhenNoSession);
   sb(Interface, "SessionTabCaptionTruncation", SessionTabCaptionTruncation);
+  sb(Interface, "DefaultToNewRemoteTab", DefaultToNewRemoteTab);
   sn(Interface, "DarkTheme", DarkTheme);
   sb(Interface, "SessionSilentDisconnect", SessionSilentDisconnect);
   sb(Interface, "RefreshRemotePanel", RefreshRemotePanel);

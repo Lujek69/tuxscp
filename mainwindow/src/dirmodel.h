@@ -31,6 +31,7 @@ struct DirEntry
   QString Group;
   QString LinkTarget;
   QIcon Icon;
+  bool SizeCalculated = false;   // katalog z obliczonym rozmiarem (CalculateDirectorySizes)
   // Pamięć podręczna koloru z Preferencje > Kolory plików (ważna dla Configuration::FileColorsVersion)
   mutable int ColorVersion = -1;
   mutable QColor Color;
@@ -59,6 +60,7 @@ public:
   QString mask() const { return FMask; }
   int filteredCount() const { return FFilteredCount; }
   void setTextColor(const QColor & c) { FTextColor = c; }   // kolor tekstu przy kolorze strony
+  void setEntrySize(const QString & name, qint64 size);      // "Oblicz rozmiary katalogów"
 
   const DirEntry & entry(int row) const { return FEntries[row]; }
   int rowOf(const QString & name) const;

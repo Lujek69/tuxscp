@@ -1000,6 +1000,51 @@ void FilePanel::setFilterMask(const QString & mask)
   selectNames(selected);   // ukryte filtrem przestają być zaznaczone
 }
 
+// TCustomDirView: rozmiary zaznaczonych katalogów (każdy osobno), wpisane do kolumny Rozmiar
+void FilePanel::calculateDirectorySizes()
+{
+  if (!FFs)
+    return;
+  QStringList dirs;
+  for (const DirEntry & e : selectedEntries())
+    if (e.IsDir && !e.IsParent)
+      dirs << e.Name;
+  const QString base = FModel->path();
+  for (const QString & name : dirs)
+  {
+    const int id = FFs->calculateSize({FileSystem::join(base, name)});
+    auto * c = new QMetaObject::Connection;
+    *c = connect(FFs, &FileSystem::sizeCalculated, this, [this, id, name, base, c](int i, qint64 bytes, int, int) {
+      if (i != id)
+        return;
+      disconnect(*c);
+      delete c;
+      if (FModel->path() == base)
+      {
+        FModel->setEntrySize(name, bytes);
+        updateStatus();
+      }
+    });
+  }
+}
+
+void FilePanel::showPathMenu()
+{
+  if (FPathCombo)
+  {
+    FPathCombo->setFocus();
+    FPathCombo->showPopup();
+  }
+}
+
+QStringList FilePanel::selectedPaths() const
+{
+  QStringList out;
+  for (const QString & n : selectedNames())
+    out << FileSystem::join(FModel->path(), n);
+  return out;
+}
+
 QString FilePanel::filterMask() const
 {
   return FModel->mask();
