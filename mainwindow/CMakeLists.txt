@@ -12,7 +12,7 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 
-find_package(Qt6 REQUIRED COMPONENTS Widgets)
+find_package(Qt6 REQUIRED COMPONENTS Widgets DBus)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(LIBSSH REQUIRED IMPORTED_TARGET libssh>=0.10)
 pkg_check_modules(OPENSSL REQUIRED IMPORTED_TARGET openssl>=3.2)   # klucze .ppk (AES, Argon2)
@@ -92,7 +92,7 @@ qt_add_executable(linuxscp
   src/syncdialogs.cpp src/syncdialogs.h
   src/keepuptodate.cpp src/keepuptodate.h
   src/anchors.h
-  src/winlook.h
+  src/winlook.h src/systemtheme.cpp src/systemtheme.h
 )
 qt_add_resources(linuxscp ui_data
   PREFIX "/"
@@ -110,7 +110,7 @@ qt_add_resources(linuxscp icon_theme
   PREFIX "/icons"
   BASE res/icons
   FILES ${ICON_THEME_FILES})
-target_link_libraries(linuxscp PRIVATE Qt6::Widgets PkgConfig::LIBSSH PkgConfig::OPENSSL)
+target_link_libraries(linuxscp PRIVATE Qt6::Widgets Qt6::DBus PkgConfig::LIBSSH PkgConfig::OPENSSL)
 if(LIBCURL_FOUND)
   target_link_libraries(linuxscp PRIVATE PkgConfig::LIBCURL)
   target_compile_definitions(linuxscp PRIVATE HAVE_LIBCURL)

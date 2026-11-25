@@ -18,6 +18,11 @@
 #include <QTreeWidget>
 #include "uidef.h"
 #include "winlook.h"
+#include "systemtheme.h"
+
+// WinLook (nagłówek używany też w testach bez QtDBus) – portal XDG przez SystemTheme
+int WinLook::systemPortalColorScheme() { return SystemTheme::portalColorScheme(); }
+void WinLook::watchSystemColorScheme(void (*onChange)()) { SystemTheme::watch(onChange); }
 #include "config.h"
 #include "translator.h"
 

@@ -117,11 +117,18 @@ public:
   }
 };
 
-// Motyw systemu (GNOME/KDE przez portal XDG – Qt::ColorScheme)
+// Motyw systemu: portal XDG (org.freedesktop.appearance color-scheme, GNOME/KDE/…), a bez
+// portalu – Qt::ColorScheme z wtyczki motywu platformy. Portal ma pierwszeństwo, bo starsze Qt
+// (np. 6.8 w AppImage) nie odczytują go na GNOME. Definicja: main.cpp (SystemTheme)
+int systemPortalColorScheme();
 inline bool systemDark()
 {
+  const int portal = systemPortalColorScheme();
+  if (portal != 0)
+    return portal == 1;
   return QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark;
 }
+void watchSystemColorScheme(void (*onChange)());
 
 inline QString styleSheet(const Colors & c)
 {
@@ -228,6 +235,10 @@ inline void setMode(int m)
   {
     connected = true;
     QObject::connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, qApp, [] {
+      if (mode() == DarkAuto)
+        setMode(DarkAuto);
+    });
+    watchSystemColorScheme([] {
       if (mode() == DarkAuto)
         setMode(DarkAuto);
     });
