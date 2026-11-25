@@ -10,4 +10,5 @@ udostępniane na tej samej licencji co projekt (GPL-3.0-or-later). Nie pochodzą
   freedesktop używanych w kodzie, mapa `imageindex.json` dla ImageIndex z WinSCP) i `contact-sheet.png`.
 - `python3 -I art/icons/make_logo.py` – ikony programu 16–512 px (`mainwindow/packaging/tuxscp-N.png`)
   z `atlas/logo.png` (warianty logo obok siebie): 16–24 px z uproszczonego wariantu (głowa pingwina
-  i strzałki), większe z pełnego (pingwin za folderami). Prompt: „Logo programu” w `PROMPTS.md`.
+  i strzałki), większe z pełnego (pingwin za folderami) – z `atlas/logo-full.png` (ten wariant
+  w 1024×1024), jeśli jest. Prompt: „Logo programu” w `PROMPTS.md`.
