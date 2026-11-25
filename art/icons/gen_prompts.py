@@ -132,6 +132,17 @@ GROUPS = [
     ("download-new", "a white document with a blue star badge and a blue left arrow", "Synchronizacja: nowy plik do pobrania", [], ["go-previous"]),
     ("download-update", "a white document with a blue left arrow and a small circular refresh badge", "Synchronizacja: zaktualizuj lokalny", [], ["go-first"]),
   ]),
+  ("Edytor wbudowany", [
+    ("cut", "a pair of open scissors with red handles", "Wytnij", [], ["edit-cut"]),
+    ("undo", "a bold yellow curved arrow turning back to the left", "Cofnij", [], ["edit-undo"]),
+    ("redo", "a bold yellow curved arrow turning forward to the right", "Ponów", [], ["edit-redo"]),
+    ("select-all-text", "a white document whose text lines are all highlighted in blue", "Zaznacz wszystko (tekst)", [], ["edit-select-all"]),
+    ("find-replace", "a magnifying glass with a small blue two-way arrow badge", "Zamień", [], ["edit-find-replace"]),
+    ("find-next", "a magnifying glass with a small blue down arrow badge", "Znajdź następny", [], ["go-down"]),
+    ("go-to-line", "a white document with a blue right arrow pointing at one highlighted line", "Idź do wiersza", [], ["go-jump"]),
+    ("save-as", "a blue floppy disk with a small yellow pencil", "Zapisz jako", [], ["document-save-as"]),
+    ("help-browser", "a blue circle with a white question mark", "Pomoc", [], ["help-browser"]),
+  ]),
 ]
 
 STYLE = (

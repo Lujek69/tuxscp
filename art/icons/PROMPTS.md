@@ -325,6 +325,39 @@ Icons, in order:
 9. a white document with a blue left arrow and a small circular refresh badge
 ```
 
+## Atlas 8: Edytor wbudowany (9 ikon, siatka 4×3)
+
+| # | nazwa | co przedstawia | w programie |
+|---|---|---|---|
+| 1 | `cut` | a pair of open scissors with red handles | Wytnij |
+| 2 | `undo` | a bold yellow curved arrow turning back to the left | Cofnij |
+| 3 | `redo` | a bold yellow curved arrow turning forward to the right | Ponów |
+| 4 | `select-all-text` | a white document whose text lines are all highlighted in blue | Zaznacz wszystko (tekst) |
+| 5 | `find-replace` | a magnifying glass with a small blue two-way arrow badge | Zamień |
+| 6 | `find-next` | a magnifying glass with a small blue down arrow badge | Znajdź następny |
+| 7 | `go-to-line` | a white document with a blue right arrow pointing at one highlighted line | Idź do wiersza |
+| 8 | `save-as` | a blue floppy disk with a small yellow pencil | Zapisz jako |
+| 9 | `help-browser` | a blue circle with a white question mark | Pomoc |
+
+Prompt:
+
+```
+Create a single square image (1024x1024) containing exactly 9 icons arranged in a regular grid of 4 columns and 3 rows, read left to right, top to bottom. Each icon is centered in its own equal-sized cell with generous empty padding around it; icons must not touch or overlap each other or the image edge. Leave the remaining 3 cell(s) at the end empty.
+
+A cohesive set of original desktop application toolbar icons for a two-panel file transfer program. Style: clean semi-flat icons in the spirit of classic desktop office/file-manager toolbars, bright friendly colors, subtle vertical gradient allowed, a thin darker outline around every shape, simple bold silhouettes that stay readable when scaled down to 16x16 pixels, minimal detail, front view (no perspective), consistent line weight and lighting across all icons. Fixed palette: folders warm yellow, documents white with gray outline, servers and network blue, positive/upload/play green, delete/stop/error red, navigation arrows blue. Background: fully transparent (or plain pure white if transparency is impossible). No text, no captions, no numbers, no letters (unless the description explicitly asks for a letter), no grid lines, no frames, no drop shadows.
+
+Icons, in order:
+1. a pair of open scissors with red handles
+2. a bold yellow curved arrow turning back to the left
+3. a bold yellow curved arrow turning forward to the right
+4. a white document whose text lines are all highlighted in blue
+5. a magnifying glass with a small blue two-way arrow badge
+6. a magnifying glass with a small blue down arrow badge
+7. a white document with a blue right arrow pointing at one highlighted line
+8. a blue floppy disk with a small yellow pencil
+9. a blue circle with a white question mark
+```
+
 ## Pojedyncza ikona (poprawki)
 
 ```

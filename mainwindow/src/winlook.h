@@ -54,17 +54,18 @@ inline void apply(QApplication & app)
   f.setPixelSize(12);
   app.setFont(f);
 
-  // Kolorowe ikony w klasycznym stylu – najbliżej wyglądu ikon WinSCP
-  // (oryginalne ikony WinSCP nie są na licencji GPL).
+  // Własny motyw ikon „LinuxSCP” w zasobach (art/icons: wygenerowane atlasy, GPL), dziedziczy
+  // z AdwaitaLegacy (np. ikony typów plików). Oryginalne ikony WinSCP nie są na licencji GPL.
   // Bez wtyczki platformy (np. offscreen) Qt nie zna katalogów XDG – dodaj je jawnie
   QStringList paths = QIcon::themeSearchPaths();
   const QString xdg = qEnvironmentVariable("XDG_DATA_DIRS", "/usr/local/share:/usr/share");
+  paths.prepend(QStringLiteral(":/icons"));
   paths << share + "/icons" << QDir::homePath() + "/.local/share/icons";
   for (const QString & d : xdg.split(':', Qt::SkipEmptyParts))
     paths << d + "/icons";
   paths.removeDuplicates();
   QIcon::setThemeSearchPaths(paths);
-  QIcon::setThemeName("AdwaitaLegacy");
+  QIcon::setThemeName("LinuxSCP");
   QIcon::setFallbackThemeName("hicolor");
 
   // Płaskie paski narzędzi i menu jak w motywie Windows 10 (TBX "Office XP"-like)

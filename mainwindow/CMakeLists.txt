@@ -98,12 +98,18 @@ qt_add_resources(linuxscp ui_data
   PREFIX "/"
   BASE res
   FILES res/mainwindow.json ${DFM_FORM_JSON} res/i18n/pl.json res/script_help.json)
-# Ikona programu (własna, packaging/linuxscp.svg) – także jako ikona okien
+# Ikona programu (logo z art/icons/atlas/logo.png, rozmiary w packaging/) – także jako ikona okien
 qt_add_resources(linuxscp app_icons
   PREFIX "/icons"
   BASE packaging
   FILES packaging/linuxscp-16.png packaging/linuxscp-32.png packaging/linuxscp-48.png
         packaging/linuxscp-64.png packaging/linuxscp-128.png packaging/linuxscp-256.png)
+# Motyw ikon LinuxSCP (art/icons/slice.py z atlasów art/icons/atlas): :/icons/LinuxSCP/...
+file(GLOB_RECURSE ICON_THEME_FILES RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} CONFIGURE_DEPENDS res/icons/LinuxSCP/*)
+qt_add_resources(linuxscp icon_theme
+  PREFIX "/icons"
+  BASE res/icons
+  FILES ${ICON_THEME_FILES})
 target_link_libraries(linuxscp PRIVATE Qt6::Widgets PkgConfig::LIBSSH PkgConfig::OPENSSL)
 if(LIBCURL_FOUND)
   target_link_libraries(linuxscp PRIVATE PkgConfig::LIBCURL)
@@ -143,8 +149,7 @@ include(GNUInstallDirs)
 install(TARGETS linuxscp RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES packaging/linuxscp.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 install(FILES packaging/linuxscp.metainfo.xml DESTINATION ${CMAKE_INSTALL_DATADIR}/metainfo)
-install(FILES packaging/linuxscp.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
-foreach(size 16 22 24 32 48 64 128 256)
+foreach(size 16 22 24 32 48 64 128 256 512)
   install(FILES packaging/linuxscp-${size}.png DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/${size}x${size}/apps
           RENAME linuxscp.png)
 endforeach()
@@ -169,7 +174,7 @@ set(CPACK_RPM_PACKAGE_DESCRIPTION "${CPACK_PACKAGE_DESCRIPTION}")
 set(CPACK_RPM_EXCLUDE_FROM_AUTO_FILELIST_ADDITION
     /usr/share/applications /usr/share/metainfo /usr/share/icons /usr/share/icons/hicolor
     /usr/share/icons/hicolor/scalable /usr/share/icons/hicolor/scalable/apps)
-foreach(size 16 22 24 32 48 64 128 256)
+foreach(size 16 22 24 32 48 64 128 256 512)
   list(APPEND CPACK_RPM_EXCLUDE_FROM_AUTO_FILELIST_ADDITION
        /usr/share/icons/hicolor/${size}x${size} /usr/share/icons/hicolor/${size}x${size}/apps)
 endforeach()

@@ -1288,5 +1288,104 @@
   "themeNames": [
    "go-first"
   ]
+ },
+ {
+  "atlas": 8,
+  "cell": 1,
+  "name": "cut",
+  "motif": "a pair of open scissors with red handles",
+  "label": "Wytnij",
+  "imageIndex": [],
+  "themeNames": [
+   "edit-cut"
+  ]
+ },
+ {
+  "atlas": 8,
+  "cell": 2,
+  "name": "undo",
+  "motif": "a bold yellow curved arrow turning back to the left",
+  "label": "Cofnij",
+  "imageIndex": [],
+  "themeNames": [
+   "edit-undo"
+  ]
+ },
+ {
+  "atlas": 8,
+  "cell": 3,
+  "name": "redo",
+  "motif": "a bold yellow curved arrow turning forward to the right",
+  "label": "Ponów",
+  "imageIndex": [],
+  "themeNames": [
+   "edit-redo"
+  ]
+ },
+ {
+  "atlas": 8,
+  "cell": 4,
+  "name": "select-all-text",
+  "motif": "a white document whose text lines are all highlighted in blue",
+  "label": "Zaznacz wszystko (tekst)",
+  "imageIndex": [],
+  "themeNames": [
+   "edit-select-all"
+  ]
+ },
+ {
+  "atlas": 8,
+  "cell": 5,
+  "name": "find-replace",
+  "motif": "a magnifying glass with a small blue two-way arrow badge",
+  "label": "Zamień",
+  "imageIndex": [],
+  "themeNames": [
+   "edit-find-replace"
+  ]
+ },
+ {
+  "atlas": 8,
+  "cell": 6,
+  "name": "find-next",
+  "motif": "a magnifying glass with a small blue down arrow badge",
+  "label": "Znajdź następny",
+  "imageIndex": [],
+  "themeNames": [
+   "go-down"
+  ]
+ },
+ {
+  "atlas": 8,
+  "cell": 7,
+  "name": "go-to-line",
+  "motif": "a white document with a blue right arrow pointing at one highlighted line",
+  "label": "Idź do wiersza",
+  "imageIndex": [],
+  "themeNames": [
+   "go-jump"
+  ]
+ },
+ {
+  "atlas": 8,
+  "cell": 8,
+  "name": "save-as",
+  "motif": "a blue floppy disk with a small yellow pencil",
+  "label": "Zapisz jako",
+  "imageIndex": [],
+  "themeNames": [
+   "document-save-as"
+  ]
+ },
+ {
+  "atlas": 8,
+  "cell": 9,
+  "name": "help-browser",
+  "motif": "a blue circle with a white question mark",
+  "label": "Pomoc",
+  "imageIndex": [],
+  "themeNames": [
+   "help-browser"
+  ]
  }
 ]

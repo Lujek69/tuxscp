@@ -7,6 +7,7 @@
 #include <QComboBox>
 #include <QFile>
 #include <QJsonDocument>
+#include <QJsonObject>
 #include <QKeySequence>
 #include <QLabel>
 #include <QMenu>
@@ -24,40 +25,23 @@ QString UiDef::cleanCaption(QString c)
   return trText(c);
 }
 
-// ImageIndex z GlyphsModule.ExplorerImages -> ikona z motywu (AdwaitaLegacy/hicolor).
+// ImageIndex z GlyphsModule.ExplorerImages -> ikona z motywu LinuxSCP
+// (mapa z art/icons/icons.json, zapisana przez art/icons/slice.py w :/icons/LinuxSCP/imageindex.json)
 QIcon UiDef::imageIcon(int i)
 {
-  static const QHash<int, const char *> map = {
-    {2, "edit-delete"}, {3, "insert-text"}, {4, "document-properties"}, {5, "folder-new"},
-    {6, "go-previous"}, {7, "go-next"}, {11, "format-justify-fill"}, {12, "go-up"},
-    {13, "go-top"}, {14, "go-top"}, {15, "go-home"}, {16, "view-refresh"},
-    {17, "dialog-information"}, {18, "folder-open"}, {19, "list-add"}, {20, "list-remove"},
-    {21, "edit-select-all"}, {22, "edit-select-all"}, {23, "edit-clear"}, {25, "network-server"},
-    {26, "window-close"}, {27, "folder-remote"}, {28, "preferences-system"}, {29, "folder"},
-    {30, "drive-harddisk"}, {31, "view-sort-ascending"}, {32, "view-sort-ascending"},
-    {33, "view-sort-ascending"}, {34, "view-sort-ascending"}, {35, "view-sort-ascending"},
-    {36, "view-sort-ascending"}, {37, "view-sort-ascending"}, {38, "view-sort-ascending"},
-    {39, "view-sort-ascending"}, {42, "applications-internet"}, {43, "document-save"},
-    {52, "edit-find-replace"}, {53, "appointment-soon"}, {54, "bookmark-new"},
-    {55, "utilities-terminal"}, {56, "system-file-manager"}, {57, "accessories-text-editor"},
-    {58, "document-open"}, {59, "network-transmit-receive"}, {60, "insert-link"},
-    {61, "system-log-out"}, {62, "window-new"}, {63, "system-software-update"},
-    {64, "utilities-terminal"}, {65, "help-about"}, {66, "media-playlist-repeat"},
-    {67, "dialog-question"}, {68, "dialog-error"}, {69, "dialog-password"},
-    {70, "media-playback-start"}, {71, "process-stop"}, {72, "go-up"}, {73, "go-down"},
-    {74, "network-transmit"}, {75, "edit-paste"}, {76, "view-restore"}, {77, "document-new"},
-    {78, "edit-copy"}, {79, "help-contents"}, {82, "insert-link"}, {83, "media-playback-pause"},
-    {84, "media-playback-pause"}, {85, "media-playback-start"}, {86, "edit-undo"},
-    {87, "network-offline"}, {88, "document-send"}, {89, "emblem-downloads"},
-    {91, "window-new"}, {92, "edit-find"}, {93, "system-shutdown"}, {94, "appointment-soon"},
-    {95, "system-search"}, {96, "media-playback-start"}, {97, "edit-cut"}, {98, "edit-cut"},
-    {99, "edit-clear-all"}, {100, "edit-cut"}, {101, "preferences-desktop"},
-    {102, "document-save-as"}, {105, "system-shutdown"}, {106, "process-stop"},
-    {107, "emblem-downloads"}, {108, "document-send"}, {110, "dialog-information"},
-    {111, "edit-copy"}, {115, "tab-new"}, {116, "network-offline"},
-  };
-  const char * name = map.value(i);
-  return name ? QIcon::fromTheme(QString::fromLatin1(name)) : QIcon();
+  static const QHash<int, QString> map = [] {
+    QHash<int, QString> m;
+    QFile f(QStringLiteral(":/icons/LinuxSCP/imageindex.json"));
+    if (f.open(QIODevice::ReadOnly))
+    {
+      const QJsonObject o = QJsonDocument::fromJson(f.readAll()).object();
+      for (auto it = o.begin(); it != o.end(); ++it)
+        m.insert(it.key().toInt(), it.value().toString());
+    }
+    return m;
+  }();
+  const QString name = map.value(i);
+  return name.isEmpty() ? QIcon() : QIcon::fromTheme(name);
 }
 
 bool UiDef::load(const QString & path)
