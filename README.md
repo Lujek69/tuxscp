@@ -246,10 +246,18 @@ Skrypt można uruchamiać wielokrotnie – `~/dane` jest odtwarzany od zera.
 - Interfejs Explorer (Preferencje > Interfejs, przełączany od razu jak w WinSCP – sesje i karty zostają): menu
   i paski z `ScpExplorer.dfm`, pasek adresu, jeden panel zdalny z drzewem po lewej; widoczność pasków zapisywana
   osobno dla Commandera i Explorera.
-- Do zrobienia: `keepuptodate` w skryptach, grupy użytkowników i pełny czas `ls`
-  na stronie SCP, pasek przycisków poleceń własnych, rozszerzenia WinSCP (polecenia z opcjami), suma
-  kontrolna przy porównaniu, strona Miejsce zapisu (katalog tymczasowy), pozostałe okna z `.dfm`,
-  docelowo przeniesiony rdzeń WinSCP.
+- Widoki listy (Lokalny/Zdalny > Widok, w Explorerze także przycisk cyklu): ikony, małe ikony, lista, szczegóły
+  i miniatury obrazów (lokalnie w tle, zdalnie pobierane pliki graficzne do 50 MB, bez blokowania nawigacji);
+  ścieżka z drugiego panelu w trybie dwóch paneli lokalnych.
+- Pasek poleceń własnych (Widok > Paski narzędzi), lista plików pod kolejką (Widok > Kolejka > Lista plików),
+  blokowanie plików na serwerach WebDAV (Pliki > Blokowanie; tokeny współdzielone z połączeniami kolejki).
+- Preferencje > Miejsce zapisu: katalog tymczasowy systemowy albo własny, katalogi `scpXXXXX` z nazwą sesji
+  i ścieżką zdalną, tryb deterministyczny, czyszczenie pozostawionych katalogów przy starcie (z pytaniem).
+- Okno logowania > Narzędzia: eksport/kopia i import/przywracanie konfiguracji, czyszczenie danych programu,
+  O programie.
+- Do zrobienia: `keepuptodate` w skryptach, grupy użytkowników i pełny czas `ls` na stronie SCP, suma
+  kontrolna przy porównaniu, pozostałe opcje Preferencji, rozszerzenia WinSCP (oficjalne są skryptami
+  PowerShell dla .NET WinSCP – na Linuksie nie zadziałają), docelowo przeniesiony rdzeń WinSCP.
 
 ## Instalacja
 
