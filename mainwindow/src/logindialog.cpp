@@ -3,6 +3,8 @@
 // z upstream/source/forms/Login.dfm (nazwy obiektów zachowane), a logika
 // widoczności z TLoginDialog::UpdateControls() w Login.cpp.
 #include "logindialog.h"
+#include "infodialogs.h"
+#include "configtools.h"
 #include "msgdlg.h"
 #include <QFile>
 #include <QDir>
@@ -159,15 +161,23 @@ void LoginDialog::buildSitesPanel(QWidget * p)
     populateTree(last);
   });
   toolsMenu->addSeparator();
-  toolsMenu->addAction(tr("Import/&Restore Configuration..."))->setEnabled(false);
-  toolsMenu->addAction(tr("&Export/Backup Configuration..."))->setEnabled(false);
-  toolsMenu->addAction(tr("&Clean Up..."))->setEnabled(false);
+  // ImportActionExecute / ExportActionExecute / CleanUpActionExecute
+  connect(toolsMenu->addAction(tr("Import/&Restore Configuration...")), &QAction::triggered, this, [this] {
+    if (ConfigTools::importConfiguration(this))
+      reject();
+  });
+  connect(toolsMenu->addAction(tr("&Export/Backup Configuration...")), &QAction::triggered, this,
+          [this] { ConfigTools::exportConfiguration(this); });
+  connect(toolsMenu->addAction(tr("&Clean Up...")), &QAction::triggered, this, [this] {
+    if (ConfigTools::cleanup(this))
+      populateTree(QString());
+  });
   toolsMenu->addSeparator();
   connect(toolsMenu->addAction(tr("&Preferences...")), &QAction::triggered, this, [this] {
     PreferencesDialog dlg(this);
     dlg.exec();
   });
-  toolsMenu->addAction(tr("A&bout..."))->setEnabled(false);
+  connect(toolsMenu->addAction(tr("A&bout...")), &QAction::triggered, this, [this] { InfoDialogs::about(this); });
   ToolsMenuButton = a->place(new QPushButton(tr("&Tools")), 8, 356, 108, 25, akLeft | akBottom);
   ToolsMenuButton->setMenu(toolsMenu);
 

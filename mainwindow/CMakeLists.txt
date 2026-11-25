@@ -42,7 +42,7 @@ add_custom_command(
   COMMENT "Generowanie słownika tłumaczeń")
 
 # Okna budowane w całości z .dfm przez DfmForm (tools/gen_form.py)
-set(DFM_FORMS Preferences FullSynchronize SynchronizeChecklist Synchronize SiteAdvanced ImportSessions CopyParams CopyParamCustom CopyParamPreset OpenDirectory LocationProfiles FileFind EditMask CustomCommand Console EditorPreferences SelectMask FileSystemInfo About License GenerateUrl Symlink CopyLocal RemoteTransfer)
+set(DFM_FORMS Preferences FullSynchronize SynchronizeChecklist Synchronize SiteAdvanced ImportSessions CopyParams CopyParamCustom CopyParamPreset OpenDirectory LocationProfiles FileFind EditMask CustomCommand Console EditorPreferences SelectMask FileSystemInfo About License GenerateUrl Symlink CopyLocal RemoteTransfer Cleanup)
 set(DFM_FORM_JSON)
 foreach(form ${DFM_FORMS})
   list(APPEND DFM_FORM_JSON res/forms/${form}.json)
@@ -66,6 +66,7 @@ qt_add_executable(linuxscp
   src/authenticate.cpp src/authenticate.h
   src/publickey.cpp src/publickey.h
   src/dirtree.cpp src/dirtree.h
+  src/configtools.cpp src/configtools.h
   src/sshconnection.cpp src/sshconnection.h
   src/ppkkey.cpp src/ppkkey.h src/netconnect.cpp src/netconnect.h
   src/sftpbackend.cpp src/scpbackend.cpp src/ftpbackend.cpp

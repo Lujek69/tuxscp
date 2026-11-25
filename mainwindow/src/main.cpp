@@ -10,6 +10,7 @@
 #include "msgdlg.h"
 #include "authenticate.h"
 #include "publickey.h"
+#include "configtools.h"
 #include "remotefilesystem.h"
 #include "customcommanddialogs.h"
 #include <QAbstractButton>
@@ -245,6 +246,8 @@ int main(int argc, char ** argv)
       }
       else if (which.startsWith("pubkey:"))
         PublicKey::display(&w, which.mid(7));
+      else if (which == "cleanupdlg")
+        ConfigTools::cleanup(&w);
       else if (which == "cleanup")
         w.cleanupTemporaryFolders();
       else if (which == "about")
