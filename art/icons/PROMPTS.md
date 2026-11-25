@@ -414,7 +414,17 @@ Match the style of the attached icon atlas exactly.
 ## Logo programu
 
 ```
-Design an original application logo icon for 'TuxSCP', a desktop file transfer program (SFTP/FTP) with two file panels. Concept: two side-by-side panels or folders exchanging files, with a pair of opposite arrows (one green up/right, one blue down/left) between them; optionally a subtle hint of a server. Style: modern, friendly, slightly glossy semi-flat app icon, rounded square or no background shape, strong simple silhouette that is still recognizable at 16x16 pixels and looks rich at 256x256. Transparent background. No text, no letters. Do not imitate any existing product's logo.
+Design an original application logo icon for "TuxSCP", a desktop file transfer program (SFTP, SCP, FTP, WebDAV, S3) with two side-by-side file panels.
+
+Concept: a friendly, original cartoon penguin character holding or standing beside two folders (or two small file panels) that exchange files, with a pair of opposite curved arrows between them — one green arrow pointing up/right (upload) and one blue arrow pointing down/left (download). Optionally a very subtle hint of a server or network behind them. The penguin should be the main recognizable element; the folders and arrows explain what the program does.
+
+Important: the penguin must be my own original character design. Do NOT copy or closely imitate Larry Ewing's classic Linux "Tux" artwork (no identical pose, proportions, yellow feet/beak shapes traced from it), and do not imitate the WinSCP logo or any other existing product logo.
+
+Style: modern, friendly, slightly glossy semi-flat desktop app icon, clean vector look, soft shading, consistent light source from top-left, limited palette (black/dark navy and white penguin, warm orange beak and feet, yellow folders, green and blue arrows). Strong simple silhouette with thick, clear shapes so it stays recognizable at 16×16 and 32×32 pixels, while looking rich and detailed at 256×256 and 512×512.
+
+Composition: centered, fills about 90% of the canvas, no background shape (or an optional soft rounded-square backdrop as a separate variant), transparent background, square 1024×1024 PNG. No text, no letters, no watermark.
+
+Generate 4 variants side by side in one image: (1) penguin peeking from behind two folders with arrows, (2) penguin holding a folder while arrows circle around it, (3) minimal version: penguin head + two arrows only (for very small sizes), (4) same as (1) on a soft rounded-square backdrop.
 ```
 
 Wygeneruj 3–4 warianty, wybierz najlepszy i zapisz jako `art/icons/atlas/logo.png`.
