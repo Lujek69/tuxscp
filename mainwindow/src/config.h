@@ -142,6 +142,7 @@ public:
   }
   QString LocalPanelDirViewParams = defaultDirViewParams(true);
   QString RemotePanelDirViewParams = defaultDirViewParams(false);
+  QString OtherLocalPanelDirViewParams = defaultDirViewParams(true);   // prawy panel karty lokalnej
   bool PreserveLocalDirectory = false;
   int PathInCaption = 0;               // TPathInCaption: 0 krótka, 1 pełna, 2 bez ścieżki
   bool KeepOpenWhenNoSession = true;

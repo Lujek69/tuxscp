@@ -47,6 +47,8 @@ public:
   enum Style { LocalStyle, RemoteStyle };
 
   DirModel(Style style, QObject * parent = nullptr);
+  void setStyle(Style style);   // panel zdalny w karcie lokalnej: kolumny lokalne (OtherLocalDirView)
+  Style style() const { return FStyle; }
 
   void setListing(const QString & path, const QVector<DirEntry> & entries);
   void clear();

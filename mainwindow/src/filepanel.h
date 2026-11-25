@@ -148,6 +148,9 @@ private:
   void updateColumnActions();
   void columnMenu(const QPoint & pos);
   bool FLoadingLayout = false;
+  bool FLocalBrowser = false;   // panel zdalny z lokalnym systemem plików (karta lokalna)
+  DirModel::Style modelStyle() const { return FModel->style(); }
+  QString & layoutParams() const;   // DirViewParams: LocalPanel / RemotePanel / OtherLocalPanel
   QHash<int, int> FColumnWidths;   // ostatnia szerokość kolumn (także ukrytych)
   QString prefix() const { return FSide == Local ? "Local" : "Remote"; }
 

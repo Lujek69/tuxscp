@@ -544,6 +544,13 @@ void MainWindow::connectMiscActions()
   });
   on("CalculateDirectorySizesAction", [this] { if (FActive) FActive->calculateDirectorySizes(); });
   on("PuttyAction", [this] { openInTerminal(); });
+  // Karta lokalna: Kopiuj/Przenieś z lewego (LocalLocal*) i prawego (LocalOther*) panelu
+  on("LocalLocalCopyAction", [this] { copyFiles(FLocal); });
+  on("LocalLocalMoveAction", [this] { copyFiles(FLocal, true); });
+  on("LocalLocalCopyFocusedAction", [this] { copyFiles(FLocal); });
+  on("LocalLocalMoveFocusedAction", [this] { copyFiles(FLocal, true); });
+  on("LocalOtherCopyAction", [this] { copyFiles(FRemote); });
+  on("LocalOtherMoveAction", [this] { copyFiles(FRemote, true); });
   // Duplikuj / Przenieś na serwerze (Shift+F5 / Shift+F6, menu Zdalny i kontekstowe)
   on("RemoteCopyToAction", [this] { remoteTransferFiles(FRemote->selectedPaths(), false); });
   on("RemoteMoveToAction", [this] { remoteTransferFiles(FRemote->selectedPaths(), true); });
@@ -1062,6 +1069,42 @@ void MainWindow::pasteFromClipboard()
     return;
   }
   transfer(toRemote, sources, target, false);
+}
+
+// TScpCommanderForm::UpdateControls przy IsLocalBrowserMode: przyciski Wyślij/Pobierz (i z usunięciem)
+// dostają podpis i ikonę LocalLocalCopy/Move (lewy panel) i LocalOtherCopy/Move (prawy), kolejka ukryta
+void MainWindow::applyLocalBrowserMode(bool on)
+{
+  static const QList<QPair<const char *, const char *>> swaps = {
+    {"LocalCopyAction", "LocalLocalCopyAction"}, {"LocalMoveAction", "LocalLocalMoveAction"},
+    {"RemoteCopyAction", "LocalOtherCopyAction"}, {"RemoteMoveAction", "LocalOtherMoveAction"},
+    {"LocalCopyFocusedAction", "LocalLocalCopyFocusedAction"}, {"LocalMoveFocusedAction", "LocalLocalMoveFocusedAction"},
+    {"RemoteCopyFocusedAction", "LocalOtherCopyAction"}, {"RemoteMoveFocusedAction", "LocalOtherMoveAction"}};
+  for (const auto & [name, local] : swaps)
+  {
+    QAction * a = FUi->action(name);
+    QAction * l = FUi->action(local);
+    if (!a || !l)
+      continue;
+    if (!FRemoteModeLook.contains(name))
+      FRemoteModeLook.insert(name, {a->text(), a->toolTip(), a->statusTip(), a->icon()});
+    const ActionLook look = on ? ActionLook{l->text(), l->toolTip(), l->statusTip(), l->icon()} : FRemoteModeLook.value(name);
+    a->setText(look.Text);
+    a->setToolTip(look.ToolTip);
+    a->setStatusTip(look.StatusTip);
+    a->setIcon(look.Icon);
+  }
+  // Kopiowanie w tle / na pierwszym planie – tylko z sesją
+  for (const char * n : {"LocalCopyNonQueueAction", "LocalCopyQueueAction", "RemoteCopyNonQueueAction",
+                         "RemoteCopyQueueAction", "LocalCopyFocusedNonQueueAction", "LocalCopyFocusedQueueAction",
+                         "RemoteCopyFocusedNonQueueAction", "RemoteCopyFocusedQueueAction"})
+    if (QAction * a = FUi->action(n))
+      a->setVisible(!on);
+  for (const char * n : {"QueueToggleShowAction", "QueueShowAction", "QueueHideWhenEmptyAction", "QueueHideAction"})
+    if (QAction * a = FUi->action(n))
+      a->setEnabled(!on);
+  if (on)
+    setQueueVisible(false);
 }
 
 // TScpCommanderForm::LocalLocalCopy: okno CopyLocal (gdy ConfirmTransferring), kopia, odświeżenie paneli
@@ -2323,6 +2366,7 @@ void MainWindow::switchToSession(SessionTab * s)
   rebuildTabs();
   rebuildQueueView();
   updateSessionActions();
+  applyLocalBrowserMode(!FSftp);
   if (FQueue)
     setQueueVisible(config().QueueViewShow == 0 || (config().QueueViewShow == 1 && !FQueue->isEmpty()));
   transferPresetAutoSelect();
@@ -2737,9 +2781,12 @@ void MainWindow::debugCopy(const QString & spec)
     });
     return;
   }
-  if (op == "localtab")
+  if (op == "localtab" || op == "localtabback")
   {
+    SessionTab * remote = FCurrent;
     newLocalTab(QString(), name);
+    if (op == "localtabback")
+      QTimer::singleShot(500, this, [this, remote] { switchToSession(remote); });
     return;
   }
   if (op == "wssave")

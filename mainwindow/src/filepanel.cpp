@@ -371,11 +371,18 @@ FilePanel::FilePanel(Side side, UiDef * ui, QWidget * parent)
 
 void FilePanel::applyColumnWidths()
 {
-  loadColumnLayout(FSide == Local ? config().LocalPanelDirViewParams : config().RemotePanelDirViewParams);
+  loadColumnLayout(layoutParams());
 }
 
 // "0;1;0|150,1;70,1;…;@96|5;0;1;2;3;4": kolumna i kierunek sortowania, szerokość i widoczność
 // każdej kolumny (w kolejności modelu), kolejność wyświetlania
+QString & FilePanel::layoutParams() const
+{
+  if (FSide == Local)
+    return config().LocalPanelDirViewParams;
+  return FLocalBrowser ? config().OtherLocalPanelDirViewParams : config().RemotePanelDirViewParams;
+}
+
 void FilePanel::loadColumnLayout(const QString & params)
 {
   FLoadingLayout = true;
@@ -390,8 +397,7 @@ void FilePanel::loadColumnLayout(const QString & params)
     const QStringList wv = cols.value(i).split(',');
     bool ok = false;
     const int w = wv.value(0).toInt(&ok);
-    const int width = ok && w > 0 ? w : DirModel::defaultWidth(FSide == Local ? DirModel::LocalStyle : DirModel::RemoteStyle,
-                                                               columns[i]);
+    const int width = ok && w > 0 ? w : DirModel::defaultWidth(modelStyle(), columns[i]);
     FColumnWidths[i] = width;
     h->resizeSection(i, width);
     h->setSectionHidden(i, wv.size() > 1 ? wv[1] == "0" : false);
@@ -426,7 +432,7 @@ void FilePanel::saveColumnLayout()
   const QString params = QString("%1;%2;0|%3;@96|%4")
                            .arg(h->sortIndicatorSection()).arg(h->sortIndicatorOrder() == Qt::AscendingOrder ? 1 : 0)
                            .arg(cols.join(';'), order.join(';'));
-  (FSide == Local ? config().LocalPanelDirViewParams : config().RemotePanelDirViewParams) = params;
+  layoutParams() = params;
   updateColumnActions();
 }
 
@@ -454,7 +460,7 @@ void FilePanel::setSortOrder(Qt::SortOrder order)
 
 void FilePanel::resetColumnLayout()
 {
-  loadColumnLayout(Configuration::defaultDirViewParams(FSide == Local));
+  loadColumnLayout(Configuration::defaultDirViewParams(modelStyle() == DirModel::LocalStyle));
   saveColumnLayout();
 }
 
@@ -553,9 +559,7 @@ void FilePanel::columnMenu(const QPoint & pos)
     connect(a, &QAction::toggled, this, [this, h, i](bool on) {
       h->setSectionHidden(i, !on);
       if (on && h->sectionSize(i) < 20)
-        h->resizeSection(i, FColumnWidths.value(i, DirModel::defaultWidth(FSide == Local ? DirModel::LocalStyle
-                                                                                         : DirModel::RemoteStyle,
-                                                                          FModel->columns()[i])));
+        h->resizeSection(i, FColumnWidths.value(i, DirModel::defaultWidth(modelStyle(), FModel->columns()[i])));
       saveColumnLayout();
     });
   }
@@ -591,6 +595,15 @@ void FilePanel::setFileSystem(FileSystem * fs, const QString & startPath)
   if (FFs)
     disconnect(FFs, nullptr, this, nullptr);
   FFs = fs;
+  // Panel zdalny z lokalnym systemem plików (bez sesji, karta lokalna): kolumny i układ panelu lokalnego
+  if (FSide == Remote && fs && fs->isLocal() != FLocalBrowser)
+  {
+    FLocalBrowser = fs->isLocal();
+    FLoadingLayout = true;
+    FModel->setStyle(FLocalBrowser ? DirModel::LocalStyle : DirModel::RemoteStyle);
+    FLoadingLayout = false;
+    loadColumnLayout(layoutParams());
+  }
   FBack.clear();
   FForward.clear();
   FModel->clear();
@@ -767,8 +780,7 @@ void FilePanel::connectActions()
             return;
           FView->header()->setSectionHidden(idx, !on);
           if (on && FView->header()->sectionSize(idx) < 20)
-            FView->header()->resizeSection(idx, FColumnWidths.value(idx, DirModel::defaultWidth(
-                                                  FSide == Local ? DirModel::LocalStyle : DirModel::RemoteStyle, col)));
+            FView->header()->resizeSection(idx, FColumnWidths.value(idx, DirModel::defaultWidth(modelStyle(), col)));
           saveColumnLayout();
         });
   }

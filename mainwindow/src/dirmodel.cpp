@@ -22,6 +22,19 @@ DirModel::DirModel(Style style, QObject * parent) : QAbstractTableModel(parent),
     FColumns = {Name, Size, Changed, Rights, Owner, Group, Ext, LinkTarget, Type};
 }
 
+void DirModel::setStyle(Style style)
+{
+  if (style == FStyle)
+    return;
+  beginResetModel();
+  FStyle = style;
+  if (style == LocalStyle)
+    FColumns = {Name, Size, Type, Changed, Attr, Ext};
+  else
+    FColumns = {Name, Size, Changed, Rights, Owner, Group, Ext, LinkTarget, Type};
+  endResetModel();
+}
+
 int DirModel::defaultWidth(Style style, Column c)
 {
   switch (c)

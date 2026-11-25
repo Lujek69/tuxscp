@@ -100,6 +100,10 @@ private:
   void connectQueueActions();
   void connectMiscActions();
   void localLocalCopy(const QStringList & sources, const QString & targetDir, bool move);   // LocalLocalCopy
+  // Tryb karty lokalnej (IsLocalBrowserMode): przyciski kopiowania jak LocalLocal*/LocalOther*, bez kolejki
+  void applyLocalBrowserMode(bool on);
+  struct ActionLook { QString Text, ToolTip, StatusTip; QIcon Icon; };
+  QHash<QString, ActionLook> FRemoteModeLook;
   // RemoteTransferFiles: duplikowanie (Shift+F5) albo przenoszenie (Shift+F6) plików zdalnych
   void remoteTransferFiles(const QStringList & sources, bool move);
   bool waitQueueItem(TransferQueue * queue, int id);   // okno postępu do końca elementu; true = sukces         // polecenia menu: schowek, karty, pomoc, ścieżki

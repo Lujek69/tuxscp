@@ -307,6 +307,8 @@ void Configuration::load()
   LargerToolbar = qBound(0, n(ini, Interface, "LargerToolbar", 0), 2);
   LocalPanelDirViewParams = ini.value(Interface + "\\Commander\\LocalPanel", "DirViewParams", LocalPanelDirViewParams);
   RemotePanelDirViewParams = ini.value(Interface + "\\Commander\\RemotePanel", "DirViewParams", RemotePanelDirViewParams);
+  OtherLocalPanelDirViewParams = ini.value(Interface + "\\Commander\\OtherLocalPanel", "DirViewParams",
+                                           OtherLocalPanelDirViewParams);
   PreserveLocalDirectory = b(ini, Interface + "\\Commander", "PreserveLocalDirectory", false);
   PathInCaption = n(ini, Interface, "PathInCaption", 0);
   KeepOpenWhenNoSession = b(ini, Interface, "KeepOpenWhenNoSession", true);
@@ -464,6 +466,7 @@ bool Configuration::save()
   sn(Interface, "LargerToolbar", LargerToolbar);
   ini.setValue(Interface + "\\Commander\\LocalPanel", "DirViewParams", LocalPanelDirViewParams);
   ini.setValue(Interface + "\\Commander\\RemotePanel", "DirViewParams", RemotePanelDirViewParams);
+  ini.setValue(Interface + "\\Commander\\OtherLocalPanel", "DirViewParams", OtherLocalPanelDirViewParams);
   sb(Interface + "\\Commander", "PreserveLocalDirectory", PreserveLocalDirectory);
   sn(Interface, "PathInCaption", PathInCaption);
   sb(Interface, "KeepOpenWhenNoSession", KeepOpenWhenNoSession);
