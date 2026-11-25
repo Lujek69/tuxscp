@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "config.h"
 #include <QCryptographicHash>
+#include <QRandomGenerator>
 #include <QCoreApplication>
 #include <QProcess>
 #include "filemasks.h"
@@ -357,6 +358,11 @@ void Configuration::load()
     Banners.insert(IniFile::unmungeName(kv.first), kv.second);
   DDWarnLackOfTempSpaceRatio = floatValue(ini, Interface, "DDWarnLackOfTempSpaceRatio", 1.1);
   DDTemporaryDirectory = ini.value(Interface, "DDTemporaryDirectory");
+  TemporaryDirectoryAppendSession = b(ini, Interface, "TemporaryDirectoryAppendSession", false);
+  TemporaryDirectoryAppendPath = b(ini, Interface, "TemporaryDirectoryAppendPath", true);
+  TemporaryDirectoryDeterministic = b(ini, Interface, "TemporaryDirectoryDeterministic", false);
+  TemporaryDirectoryCleanup = b(ini, Interface, "TemporaryDirectoryCleanup", true);
+  ConfirmTemporaryDirectoryCleanup = b(ini, Interface, "ConfirmTemporaryDirectoryCleanup", true);
   {
     // TFileColorData::LoadList: kolor szesnastkowo (RestoreColor), ":" i maska
     QList<FileColor> colors;
@@ -516,6 +522,12 @@ bool Configuration::save()
   sb(Interface, "RefreshRemotePanel", RefreshRemotePanel);
   ini.setValue(Interface, "RefreshRemotePanelInterval", dateTimeHex(RefreshRemotePanelInterval));
   sb(Interface, "DDWarnLackOfTempSpace", DDWarnLackOfTempSpace);
+  ini.setValue(Interface, "DDTemporaryDirectory", DDTemporaryDirectory);
+  sb(Interface, "TemporaryDirectoryAppendSession", TemporaryDirectoryAppendSession);
+  sb(Interface, "TemporaryDirectoryAppendPath", TemporaryDirectoryAppendPath);
+  sb(Interface, "TemporaryDirectoryDeterministic", TemporaryDirectoryDeterministic);
+  sb(Interface, "TemporaryDirectoryCleanup", TemporaryDirectoryCleanup);
+  sb(Interface, "ConfirmTemporaryDirectoryCleanup", ConfirmTemporaryDirectoryCleanup);
   {
     const QString commander = Interface + "\\Commander\\";
     const QList<QPair<QString, const PanelTree *>> trees = {
@@ -727,4 +739,73 @@ void Configuration::addToHistory(const QString & name, const QString & value, in
   list.prepend(value);
   while (list.size() > max)
     list.removeLast();
+}
+
+QString Configuration::systemTemporaryDirectory()
+{
+  return QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
+}
+
+QString Configuration::expandedTemporaryDirectory() const
+{
+  QString dir = DDTemporaryDirectory.trimmed();
+  if (dir.startsWith("~/"))
+    dir = QDir::homePath() + dir.mid(1);
+  return dir.isEmpty() ? systemTemporaryDirectory() : QDir::cleanPath(dir);
+}
+
+QString Configuration::uniqueTemporaryDir() const
+{
+  const QString base = expandedTemporaryDirectory();
+  static const char chars[] = "abcdefghijklmnopqrstuvwxyz0123456789";
+  for (int attempt = 0; attempt < 100; ++attempt)
+  {
+    QString name = "scp";
+    for (int i = 0; i < 5; ++i)
+      name += QLatin1Char(chars[QRandomGenerator::global()->bounded(36)]);
+    const QString dir = base + "/" + name;
+    if (!QFileInfo::exists(dir) && QDir().mkpath(dir))
+      return dir;
+  }
+  return QString();
+}
+
+QString Configuration::temporaryDirectoryForRemoteFiles(const QString & remoteDir, const QString & sessionName, bool simple,
+                                                        QString * root) const
+{
+  QString result;
+  if (!TemporaryDirectoryDeterministic || simple)
+  {
+    result = uniqueTemporaryDir();
+    if (root)
+      *root = result;
+  }
+  else
+  {
+    result = expandedTemporaryDirectory();
+    if (root)
+      root->clear();
+  }
+  if (result.isEmpty())
+    return result;
+  auto valid = [](QString s) { return s.replace('/', '_').replace(QChar(0), '_'); };   // MakeValidFileName
+  if (TemporaryDirectoryAppendSession && !simple)
+    result += "/" + valid(sessionName);
+  if (TemporaryDirectoryAppendPath && !simple)
+  {
+    for (const QString & part : remoteDir.split('/', Qt::SkipEmptyParts))
+      if (part != "." && part != "..")
+        result += "/" + part;
+  }
+  QDir().mkpath(result);
+  return result;
+}
+
+QStringList Configuration::findTemporaryFolders() const
+{
+  QStringList out;
+  const QDir base(expandedTemporaryDirectory());
+  for (const QFileInfo & fi : base.entryInfoList({"scp*"}, QDir::Dirs | QDir::NoDotAndDotDot | QDir::Hidden))
+    out << fi.absoluteFilePath();
+  return out;
 }

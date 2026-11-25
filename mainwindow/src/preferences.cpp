@@ -88,6 +88,10 @@ PreferencesDialog::PreferencesDialog(QWidget * parent, const QString & startShee
     "QueueTransferLimitEdit", "QueueKeepDoneItemsForCombo", "QueueCheck", "QueueNoConfirmationCheck",
     "EditorListView3", "AddEditorButton", "EditEditorButton", "UpEditorButton", "DownEditorButton", "RemoveEditorButton",
     "DDFakeFileDisabledButton", "DDWarnLackOfTempSpaceCheck", "ThemeCombo",
+    // Miejsce zapisu: katalog tymczasowy
+    "AutomaticIniFileStorageButton", "DDSystemTemporaryDirectoryButton", "DDCustomTemporaryDirectoryButton",
+    "DDTemporaryDirectoryEdit", "TemporaryDirectoryCleanupCheck", "ConfirmTemporaryDirectoryCleanupCheck",
+    "TemporaryDirectoryAppendSessionCheck", "TemporaryDirectoryAppendPathCheck", "TemporaryDirectoryDeterministicCheck",
     "FileColorsView", "AddFileColorButton", "EditFileColorButton", "RemoveFileColorButton", "UpFileColorButton",
     "DownFileColorButton",
   };
@@ -439,7 +443,36 @@ void PreferencesDialog::loadConfiguration()
   // Stan, który w tym porcie jest stały – pokazany jak w WinSCP, ale wyłączony
   c<QRadioButton>(cfg.UiInterface == 1 ? "ExplorerInterfaceButton2" : "CommanderInterfaceButton2")->setChecked(true);
   c<QRadioButton>("AutomaticIniFileStorageButton")->setChecked(true);
-  c<QRadioButton>("DDSystemTemporaryDirectoryButton")->setChecked(true);
+  // Miejsce zapisu: konfiguracja zawsze w pliku INI (rejestru nie ma), ścieżka pod przyciskiem
+  {
+    // TPathLabel: ścieżka za podpisem przycisku, skrócona w środku do szerokości grupy
+    auto * radio = c<QRadioButton>("AutomaticIniFileStorageButton");
+    auto * label = c<QLabel>("AutomaticIniFileStorageLabel");
+    const int x = radio->x() + radio->sizeHint().width() + 12;
+    const int width = qMax(60, label->parentWidget()->width() - x - 10);
+    label->setGeometry(x, radio->y() + (radio->height() - label->sizeHint().height()) / 2, width, label->sizeHint().height());
+    label->setText(label->fontMetrics().elidedText(Configuration::iniPath(), Qt::ElideMiddle, width));
+    label->setToolTip(Configuration::iniPath());
+  }
+  // Plik ziarna losowego – w WinSCP tylko w trybie eksperta (a libssh go nie używa): cała grupa ukryta
+  c<QWidget>("OtherStorageGroup")->hide();
+  if (cfg.DDTemporaryDirectory.isEmpty())
+  {
+    c<QRadioButton>("DDSystemTemporaryDirectoryButton")->setChecked(true);
+    c<BrowseEdit>("DDTemporaryDirectoryEdit")->setText(Configuration::systemTemporaryDirectory());
+  }
+  else
+  {
+    c<QRadioButton>("DDCustomTemporaryDirectoryButton")->setChecked(true);
+    c<BrowseEdit>("DDTemporaryDirectoryEdit")->setText(cfg.DDTemporaryDirectory);
+  }
+  c<QCheckBox>("TemporaryDirectoryCleanupCheck")->setChecked(cfg.TemporaryDirectoryCleanup);
+  c<QCheckBox>("ConfirmTemporaryDirectoryCleanupCheck")->setChecked(cfg.ConfirmTemporaryDirectoryCleanup);
+  c<QCheckBox>("TemporaryDirectoryAppendSessionCheck")->setChecked(cfg.TemporaryDirectoryAppendSession);
+  c<QCheckBox>("TemporaryDirectoryAppendPathCheck")->setChecked(cfg.TemporaryDirectoryAppendPath);
+  c<QCheckBox>("TemporaryDirectoryDeterministicCheck")->setChecked(cfg.TemporaryDirectoryDeterministic);
+  for (const char * n : {"DDSystemTemporaryDirectoryButton", "DDCustomTemporaryDirectoryButton", "TemporaryDirectoryCleanupCheck"})
+    connect(c<QAbstractButton>(n), &QAbstractButton::toggled, this, &PreferencesDialog::updateControls);
   // Języki: angielski (wbudowany) i tłumaczenia z upstream/translations
   auto * languages = c<QTreeWidget>("LanguagesView");
   const int current = cfg.LocaleSafe ? cfg.LocaleSafe : DictTranslator::systemLcid();
@@ -574,6 +607,13 @@ void PreferencesDialog::saveConfiguration()
       cfg.setFileColors(FFileColors);
   }
   cfg.DDWarnLackOfTempSpace = c<QCheckBox>("DDWarnLackOfTempSpaceCheck")->isChecked();
+  cfg.DDTemporaryDirectory = c<QRadioButton>("DDSystemTemporaryDirectoryButton")->isChecked()
+                               ? QString() : c<BrowseEdit>("DDTemporaryDirectoryEdit")->text().trimmed();
+  cfg.TemporaryDirectoryCleanup = c<QCheckBox>("TemporaryDirectoryCleanupCheck")->isChecked();
+  cfg.ConfirmTemporaryDirectoryCleanup = c<QCheckBox>("ConfirmTemporaryDirectoryCleanupCheck")->isChecked();
+  cfg.TemporaryDirectoryAppendSession = c<QCheckBox>("TemporaryDirectoryAppendSessionCheck")->isChecked();
+  cfg.TemporaryDirectoryAppendPath = c<QCheckBox>("TemporaryDirectoryAppendPathCheck")->isChecked();
+  cfg.TemporaryDirectoryDeterministic = c<QCheckBox>("TemporaryDirectoryDeterministicCheck")->isChecked();
   // GetInterface: Commander/Explorer – okno główne przebudowuje się od razu (Configuration::changed)
   cfg.UiInterface = c<QRadioButton>("ExplorerInterfaceButton2")->isChecked() ? 1 : 0;
   const int darkTheme = 2 - qMax(0, c<QComboBox>("ThemeCombo")->currentIndex());
@@ -621,6 +661,9 @@ void PreferencesDialog::disableUnsupported()
 
 void PreferencesDialog::updateControls()
 {
+  // Miejsce zapisu (UpdateControls): pole katalogu przy własnym katalogu, pytanie przy czyszczeniu
+  c<QWidget>("DDTemporaryDirectoryEdit")->setEnabled(c<QRadioButton>("DDCustomTemporaryDirectoryButton")->isChecked());
+  c<QWidget>("ConfirmTemporaryDirectoryCleanupCheck")->setEnabled(c<QCheckBox>("TemporaryDirectoryCleanupCheck")->isChecked());
   c<QWidget>("BeepOnFinishAfterEdit")->setEnabled(c<QCheckBox>("BeepOnFinishCheck")->isChecked());
   c<QWidget>("CopyOnDoubleClickConfirmationCheck")->setEnabled(c<QComboBox>("DoubleClickActionCombo")->currentIndex() == 1);
   c<QWidget>("PanelFontButton")->setEnabled(c<QCheckBox>("PanelFontCheck")->isChecked());

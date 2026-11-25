@@ -205,8 +205,11 @@ MainWindow::MainWindow(UiDef * ui, QWidget * parent) : QMainWindow(parent), FUi(
   applyInterfaceLayout();
   applyInterfaceShortcuts();
   // Pozostałości przeciągania z poprzednich uruchomień
+  // Katalogi tymczasowe starszych wersji (edycja i przeciąganie w osobnych podkatalogach)
   QDir(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/drag").removeRecursively();
   QDir(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/edit").removeRecursively();
+  QDir(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/command").removeRecursively();
+  QDir(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/duplicate").removeRecursively();
 
   // Edytor zewnętrzny: obserwuj kopie i odsyłaj po każdym zapisie
   FEditWatcher = new QFileSystemWatcher(this);
@@ -859,6 +862,52 @@ void MainWindow::applyInterface(bool explorer)
   updateSessionActions();
 }
 
+// TemporaryDirectoryCleanup (Setup.cpp): przy starcie katalogi "scp*" pozostawione przez wcześniejsze
+// uruchomienia – z pytaniem (Tak / Nie / Otwórz, "Nie pytaj więcej") albo bez, wg Preferencji
+void MainWindow::cleanupTemporaryFolders()
+{
+  if (!config().TemporaryDirectoryCleanup)
+    return;
+  const QStringList folders = config().findTemporaryFolders();
+  if (folders.isEmpty())
+    return;
+  bool remove = true;
+  if (config().ConfirmTemporaryDirectoryCleanup)
+  {
+    QString text = tr("Do you want to delete past temporary folders?\n\nWinSCP has found %1 temporary folders, which it "
+                      "has probably created in past. These folders may contain files previously edited or downloaded."
+                      "\n\nYou may also open the folders to review their content and to delete them yourself.")
+                     .arg(folders.size());
+    text.replace("WinSCP", AppName);
+    bool never = false;
+    MessageDlg::Params p;
+    p.MoreMessages = folders.join('\n');
+    p.NeverAskAgainCheck = true;
+    p.NeverAskAgain = &never;
+    p.Aliases = {{MessageDlg::Retry, tr("&Open"), [folders] {
+                    for (const QString & f : folders)
+                      QDesktopServices::openUrl(QUrl::fromLocalFile(f));
+                  }}};
+    const unsigned a = MessageDlg::show(this, MessageDlg::mainInstruction(text.section("\n\n", 0, 0)) + "\n\n" +
+                                                text.section("\n\n", 1),
+                                        MessageDlg::Confirmation, MessageDlg::Yes | MessageDlg::No | MessageDlg::Retry, p);
+    if (never && a == MessageDlg::Yes)
+    {
+      config().ConfirmTemporaryDirectoryCleanup = false;
+      config().save();
+    }
+    remove = a == MessageDlg::Yes;
+  }
+  if (!remove)
+    return;
+  bool ok = true;
+  for (const QString & f : folders)
+    ok = QDir(f).removeRecursively() && ok;
+  if (!ok)
+    MessageDlg::error(this, tr("Some of the temporary folders have not been deleted. If you have some files stored in "
+                               "them still opened, close them and try again."));   // CLEANUP_TEMP_ERROR
+}
+
 // Podmenu wypełniane w czasie działania (UiDef::runtimeMenu) – po każdym zbudowaniu menu i pasków
 void MainWindow::connectRuntimeMenus()
 {
@@ -1481,9 +1530,7 @@ void MainWindow::remoteTransferFiles(const QStringList & sources, bool move)
     return;
   }
   // Kopia tymczasowa: pobranie bieżącą kolejką, wysłanie kolejką sesji docelowej (TemporarilyDownloadFiles)
-  const QString temp = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/duplicate/" +
-                       QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss-zzz");
-  QDir().mkpath(temp);
+  const QString temp = config().uniqueTemporaryDir();
   CopyParam params = config().currentCopyParam();
   params.OperationMask.clear();
   if (waitQueueItem(FQueue, FQueue->add(false, sources, temp, false, true, &params)))
@@ -2257,9 +2304,7 @@ void MainWindow::runCustomCommand(const CustomCommandType & command)
       QStringList remoteFiles;
       for (const DirEntry & e : entries)
         remoteFiles << FileSystem::join(remotePath, e.Name);
-      tempDir = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) +
-                QString("/command/%1-%2").arg(QCoreApplication::applicationPid()).arg(++FEditCounter);
-      QDir().mkpath(tempDir);
+      tempDir = config().uniqueTemporaryDir();   // TemporaryDirectoryForRemoteFiles(…, Simple = true)
       const CopyParam params = editCopyParam();
       if (!remoteFiles.isEmpty() && !runModal(FQueue->add(false, remoteFiles, tempDir, false, true, &params)))
       {
@@ -2407,6 +2452,9 @@ void MainWindow::closeEvent(QCloseEvent * e)
     }
   }
   config().save();   // układ kolumn paneli i inne ustawienia zmieniane w oknie
+  // Katalogi tymczasowe tej sesji programu (edytowane i przeciągnięte pliki)
+  for (const QString & dir : std::as_const(FTemporaryRoots))
+    QDir(dir).removeRecursively();
   QMainWindow::closeEvent(e);
 }
 
@@ -3534,12 +3582,11 @@ QList<QUrl> MainWindow::downloadForDrag(const QStringList & remotePaths)
   QList<QUrl> urls;
   if (!FQueue)
     return urls;
-  const QString base = !config().DDTemporaryDirectory.isEmpty()
-                         ? config().DDTemporaryDirectory
-                         : QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/drag";
-  const QString dir = base + "/" + QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss-zzz");
-  if (!QDir().mkpath(dir))
+  const QString base = config().expandedTemporaryDirectory();
+  const QString dir = config().uniqueTemporaryDir();
+  if (dir.isEmpty())
     return urls;
+  FTemporaryRoots << dir;   // usuwany przy zamknięciu (menedżer plików kopiuje go od razu)
   // DoWarnLackOfTempSpace: za mało miejsca na pliki (z zapasem DDWarnLackOfTempSpaceRatio)
   if (config().DDWarnLackOfTempSpace)
   {
@@ -3753,12 +3800,20 @@ void MainWindow::editRemote(const QString & remotePath, const QString & editor, 
 {
   if (!FQueue || !FSftp)
     return;
-  // Jak WinSCP: osobny katalog tymczasowy dla każdego edytowanego pliku
-  const QString dir = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) +
-                      QString("/edit/%1-%2").arg(QCoreApplication::applicationPid()).arg(++FEditCounter);
-  QDir().mkpath(dir);
+  // TemporaryDirectoryForRemoteFiles: osobny katalog "scpXXXXX" dla każdego edytowanego pliku (albo stała
+  // ścieżka), z nazwą sesji i ścieżką zdalną wg Preferencji > Miejsce zapisu
   const QString name = remotePath.mid(remotePath.lastIndexOf('/') + 1);
   const QString remoteDir = FileSystem::parentOf(remotePath);
+  QString root;
+  const QString dir = config().temporaryDirectoryForRemoteFiles(remoteDir, FCurrent ? FCurrent->Data.sessionName() : QString(),
+                                                                false, &root);
+  if (dir.isEmpty())
+  {
+    MessageDlg::operationError(this, tr("Cannot create temporary directory '%1'.").arg(config().expandedTemporaryDirectory()));
+    return;
+  }
+  if (!root.isEmpty())
+    FTemporaryRoots << root;
   const QString local = dir + "/" + name;
   FEditQueues.insert(local, FQueue);
   if (text)

@@ -40,6 +40,7 @@ public:
   void openDirectory(FilePanel * panel, bool addBookmark);
   void findFiles();
   // Polecenia własne i konsola
+  void cleanupTemporaryFolders();   // przy starcie (TemporaryDirectoryCleanup)
   void openConsole(const QString & log = QString(), const QString & command = QString());
   void runCustomCommand(const CustomCommandType & command);
   int customCommandState(const CustomCommandType & command, int listType) const;   // -1 ukryte, 0 wyłączone, 1
@@ -119,6 +120,7 @@ private:
   void applyInterfaceLayout();
   class QShortcut * FTabShortcut = nullptr;
   void buildCommandLine();
+  QStringList FTemporaryRoots;   // katalogi tymczasowe tego uruchomienia (usuwane przy zamknięciu)
   void updateQueueFileList();
   class QListWidget * FQueueFileList = nullptr;
   void updateCustomCommandsToolbar();

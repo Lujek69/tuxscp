@@ -147,6 +147,8 @@ int main(int argc, char ** argv)
     qWarning("Nieprawidłowy adres sesji: %s", qPrintable(pos.first()));
   if (!privateKey.isEmpty())
     startSession.PublicKeyFile = privateKey;
+  if (!cli.isSet(shot))
+    QTimer::singleShot(0, &w, [&w] { w.cleanupTemporaryFolders(); });
   if (haveUrl)
     QTimer::singleShot(0, &w, [&] { w.openSession(startSession); });
   else if (cli.isSet(pwDialog))
@@ -243,6 +245,8 @@ int main(int argc, char ** argv)
       }
       else if (which.startsWith("pubkey:"))
         PublicKey::display(&w, which.mid(7));
+      else if (which == "cleanup")
+        w.cleanupTemporaryFolders();
       else if (which == "about")
         InfoDialogs::about(&w);
       else if (which == "license")

@@ -174,7 +174,21 @@ public:
   void neverShowBanner(const QString & sessionKey, const QString & banner);
   bool DDWarnLackOfTempSpace = true;
   double DDWarnLackOfTempSpaceRatio = 1.1;
-  QString DDTemporaryDirectory;        // pusty = ~/.cache/LinuxSCP/drag
+  QString DDTemporaryDirectory;        // pusty = katalog tymczasowy systemu (~/.cache/LinuxSCP)
+  // Preferencje > Miejsce zapisu: katalog tymczasowy (TWinConfiguration::TemporaryDir…)
+  bool TemporaryDirectoryAppendSession = false;
+  bool TemporaryDirectoryAppendPath = true;
+  bool TemporaryDirectoryDeterministic = false;
+  bool TemporaryDirectoryCleanup = true;
+  bool ConfirmTemporaryDirectoryCleanup = true;
+  static QString systemTemporaryDirectory();     // SystemTemporaryDirectory (tu: ~/.cache/LinuxSCP)
+  QString expandedTemporaryDirectory() const;    // DDTemporaryDirectory albo systemowy
+  QString uniqueTemporaryDir() const;            // UniqTempDir(…, "scp"): nowy katalog "scpXXXXX" (utworzony)
+  // TemporaryDirectoryForRemoteFiles: katalog kopii plików z remoteDir (edycja); root – do usunięcia po
+  // zakończeniu (pusty w trybie deterministycznym); simple – bez sesji/ścieżki (polecenia, przeciąganie)
+  QString temporaryDirectoryForRemoteFiles(const QString & remoteDir, const QString & sessionName, bool simple,
+                                           QString * root = nullptr) const;
+  QStringList findTemporaryFolders() const;      // pozostałe katalogi "scp*" (FindTemporaryFolders)
   QList<FileColor> FileColors;         // "FileColors": CommaText elementów "BBGGRR:maska"
   int FileColorsVersion = 0;           // zwiększany przy każdej zmianie listy (pamięć podręczna kolorów w panelach)
   void setFileColors(const QList<FileColor> & list) { FileColors = list; ++FileColorsVersion; }

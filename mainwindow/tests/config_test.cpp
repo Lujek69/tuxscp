@@ -366,6 +366,37 @@ int main(int argc, char ** argv)
     CHECK(t.contains("[Configuration\\History\\Commands]\n0=ls -la\n1=pwd\n"), "historia: format WinSCP");
     CHECK(t.contains("Interface=1\n"), "Interface=1 w [Configuration\\Interface]");
   }
+  // Katalog tymczasowy (Preferencje > Miejsce zapisu, TemporaryDirectoryForRemoteFiles)
+  {
+    Configuration & c = config();
+    QTemporaryDir base;
+    c.DDTemporaryDirectory = base.path();
+    CHECK(c.expandedTemporaryDirectory() == base.path(), "własny katalog tymczasowy");
+    c.TemporaryDirectoryAppendSession = true;
+    c.TemporaryDirectoryAppendPath = true;
+    c.TemporaryDirectoryDeterministic = false;
+    QString root;
+    const QString d1 = c.temporaryDirectoryForRemoteFiles("/home/test/dane", "test@serwer", false, &root);
+    CHECK(root.startsWith(base.path() + "/scp") && d1 == root + "/test@serwer/home/test/dane" && QDir(d1).exists(),
+          qPrintable("katalog edycji: scpXXXXX/sesja/ścieżka: " + d1));
+    const QString d2 = c.temporaryDirectoryForRemoteFiles("/home/test/dane", "test@serwer", true, &root);
+    CHECK(d2 == root && QFileInfo(d2).fileName().startsWith("scp"), "prosty katalog (bez sesji i ścieżki)");
+    c.TemporaryDirectoryDeterministic = true;
+    const QString d3 = c.temporaryDirectoryForRemoteFiles("/var/www", "a/b", false, &root);
+    CHECK(root.isEmpty() && d3 == base.path() + "/a_b/var/www", qPrintable("deterministyczny: " + d3));
+    const QStringList found = c.findTemporaryFolders();
+    CHECK(found.size() == 2 && found.contains(QFileInfo(d2).absoluteFilePath()), "wyszukiwanie katalogów scp*");
+    c.save();
+    c.DDTemporaryDirectory.clear();
+    c.TemporaryDirectoryAppendSession = false;
+    c.load();
+    CHECK(c.DDTemporaryDirectory == base.path() && c.TemporaryDirectoryAppendSession && c.TemporaryDirectoryDeterministic,
+          "Miejsce zapisu: zapis i odczyt");
+    c.DDTemporaryDirectory.clear();
+    c.TemporaryDirectoryDeterministic = false;
+    c.TemporaryDirectoryAppendSession = false;
+    CHECK(c.expandedTemporaryDirectory() == Configuration::systemTemporaryDirectory(), "systemowy katalog tymczasowy");
+  }
   std::printf("\n%s (%d błędów)\n", failures ? "NIEUDANE" : "WSZYSTKO OK", failures);
   return failures ? 1 : 0;
 }
