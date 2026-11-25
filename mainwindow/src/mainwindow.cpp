@@ -78,6 +78,7 @@
 #include <memory>
 #include <QPointer>
 #include <QKeyEvent>
+#include <QListWidget>
 #include <QProgressDialog>
 #include <QCheckBox>
 
@@ -150,6 +151,9 @@ MainWindow::MainWindow(UiDef * ui, QWidget * parent) : QMainWindow(parent), FUi(
   FSplitter->setSizes({449, 449});
   v->addWidget(FSplitter, 1);
   connect(FLocal, &FilePanel::activated, this, &MainWindow::setActivePanel);
+  for (FilePanel * p : {FLocal, FRemote})
+    connect(p->view()->selectionModel(), &QItemSelectionModel::selectionChanged, this,
+            [this] { updateCustomCommandsToolbarState(); });
   connect(FRemote, &FilePanel::activated, this, &MainWindow::setActivePanel);
   connect(FLocal, &FilePanel::pathChanged, this, &MainWindow::updateTitle);
   connect(FLocal, &FilePanel::pathChanged, this, &MainWindow::syncBrowse);
@@ -278,6 +282,20 @@ void MainWindow::buildToolbars()
     });
     addToolBar(Qt::TopToolBarArea, tb);
   }
+  // CustomCommandsToolbar (ToolbarsLayout "CustomCommands=0:TopDock:3+0"): w .dfm pusty, przyciski poleceń
+  // własnych dodawane w kodzie (UpdateCustomCommandsToolbar); domyślnie ukryty
+  addToolBarBreak(Qt::TopToolBarArea);
+  FCustomCommandsBar = new QToolBar(tr("Custom Commands"), this);
+  FCustomCommandsBar->setObjectName("CustomCommandsToolbar");
+  FCustomCommandsBar->setToolButtonStyle(Qt::ToolButtonTextOnly);
+  FCustomCommandsBar->hide();
+  addToolBar(Qt::TopToolBarArea, FCustomCommandsBar);
+  connect(FCustomCommandsBar, &QToolBar::visibilityChanged, this, [this](bool visible) {
+    if (visible)
+      updateCustomCommandsToolbarState();
+  });
+  updateCustomCommandsToolbar();
+
   // BottomDock: wiersz poleceń (CommandLineToolbar, domyślnie ukryty), pod nim pasek klawiszy skrótu
   if (!FExplorer)   // Explorer nie ma wiersza poleceń (TCustomScpExplorerForm::GoToCommandLine)
   {
@@ -342,7 +360,29 @@ QWidget * MainWindow::buildQueue(QWidget * parent)
   for (int i = 0; i < 7; ++i)
     FQueueView->header()->resizeSection(i, widths[i]);
   FQueueView->setProperty("winlist", true);
-  v->addWidget(FQueueView, 1);
+  // QueueFileListSplitter + QueueFileList: pliki zaznaczonej pozycji (przetworzone wyszarzone)
+  auto * split = new QSplitter(Qt::Vertical, panel);
+  split->setObjectName("QueueFileListSplitter");
+  split->setChildrenCollapsible(false);
+  split->setHandleWidth(3);
+  split->addWidget(FQueueView);
+  FQueueFileList = new QListWidget(split);
+  FQueueFileList->setObjectName("QueueFileList");
+  FQueueFileList->setFrameShape(QFrame::NoFrame);
+  FQueueFileList->setFocusPolicy(Qt::NoFocus);
+  FQueueFileList->setSelectionMode(QAbstractItemView::NoSelection);
+  FQueueFileList->setProperty("winlist", true);
+  split->addWidget(FQueueFileList);
+  split->setStretchFactor(0, 1);
+  split->setStretchFactor(1, 0);
+  FQueueFileList->setVisible(config().QueueFileList);
+  split->setSizes({200, config().QueueFileListHeight});
+  connect(split, &QSplitter::splitterMoved, this, [this, split] {
+    if (FQueueFileList->isVisible())
+      config().QueueFileListHeight = split->sizes().value(1);
+  });
+  connect(FQueueView, &QTreeWidget::currentItemChanged, this, [this] { updateQueueFileList(); });
+  v->addWidget(split, 1);
   return panel;
 }
 
@@ -563,6 +603,36 @@ void MainWindow::connectMiscActions()
   });
   on("CalculateDirectorySizesAction", [this] { if (FActive) FActive->calculateDirectorySizes(); });
   on("PuttyAction", [this] { openInTerminal(); });
+  // Pliki > Blokowanie (TCustomScpExplorerForm::LockFiles): zaznaczone pliki panelu zdalnego
+  for (const auto & [name, lock] : {std::pair{"LockAction", true}, std::pair{"UnlockAction", false}})
+    on(name, [this, lock = lock] {
+      if (!FSftp || !FSftp->sessionInfo().Locking || FActive != FRemote)
+        return;
+      const QStringList paths = FRemote->selectedPaths();
+      if (paths.isEmpty())
+        return;
+      const int id = FSftp->lockFiles(paths, lock);
+      auto * context = new QObject(this);
+      connect(FSftp, &FileSystem::operationFinished, context, [this, context, id](int done, const QString & error) {
+        if (done != id)
+          return;
+        context->deleteLater();
+        if (!error.isEmpty())
+          MessageDlg::operationError(this, error);
+        FRemote->refresh();
+      });
+    });
+  // Widok > Kolejka > Lista plików (QueueFileListAction)
+  if (QAction * a = FUi->action("QueueFileListAction"))
+  {
+    a->setCheckable(true);
+    a->setChecked(config().QueueFileList);
+    connect(a, &QAction::triggered, this, [this](bool on) {
+      config().QueueFileList = on;
+      FQueueFileList->setVisible(on);
+      updateQueueFileList();
+    });
+  }
   // Ścieżka z drugiego panelu (Local/RemoteOtherDirAction)
   on("LocalOtherDirAction", [this] {
     if (FRemote->fileSystem() && FRemote->fileSystem()->isLocal() && FLocal->model()->path() != FRemote->model()->path())
@@ -768,6 +838,7 @@ void MainWindow::applyInterface(bool explorer)
     tb->deleteLater();
   }
   FTransferCombos.clear();
+  FCustomCommandsBar = nullptr;
   FAddressHolder = nullptr;
   FCommandLineBar = nullptr;
   FCommandLinePrompt = nullptr;
@@ -862,6 +933,10 @@ void MainWindow::updateSessionActions()
       act->setEnabled(session);
   if (QMenu * color = FUi->runtimeMenu("ColorMenuAction2"))
     color->setEnabled(session);
+  // Blokowanie (fcLocking): sesja WebDAV
+  for (const char * a : {"LockAction", "UnlockAction"})
+    if (QAction * act = FUi->action(a))
+      act->setEnabled(session && FSftp && FSftp->sessionInfo().Locking);
   // OtherDirAction: tylko gdy oba panele są lokalne (IsLocalBrowserMode)
   {
     const bool localBrowser = FRemote->fileSystem() && FRemote->fileSystem()->isLocal();
@@ -873,7 +948,7 @@ void MainWindow::updateSessionActions()
   if (QAction * act = FUi->action("PrivateKeyUploadAction"))
     act->setEnabled(session && (FProtocol == fsSFTP || FProtocol == fsSFTPonly));
   static const char * const notYet[] = {
-    "ChangePasswordAction", "LockAction", "UnlockAction", "QueueFileListAction"};
+    "ChangePasswordAction"};
   for (const char * a : notYet)
     if (QAction * act = FUi->action(a))
     {
@@ -1060,6 +1135,8 @@ const Band Bands[] = {
   {"ExplorerSelectionBandAction", "SelectionToolbar", 0}, {"ExplorerSessionBandAction2", "SessionToolbar2", 0},
   {"ExplorerPreferencesBandAction", "PreferencesToolbar", 0}, {"ExplorerSortBandAction", "SortToolbar", 0},
   {"ExplorerUpdatesBandAction", "UpdatesToolbar", 0}, {"ExplorerTransferBandAction", "TransferToolbar", 0},
+  {"CommanderCustomCommandsBandAction", "CustomCommandsToolbar", 0},
+  {"ExplorerCustomCommandsBandAction", "CustomCommandsToolbar", 0},
 };
 }
 
@@ -1126,7 +1203,7 @@ void MainWindow::connectBands()
 void MainWindow::connectToolbarActions()
 {
   connectBands();
-  for (const char * a : {"CommanderCustomCommandsBandAction", "CommanderMenuBandAction"})
+  for (const char * a : {"CommanderMenuBandAction"})
     if (QAction * act = FUi->action(a))
     {
       act->setEnabled(false);
@@ -1927,6 +2004,56 @@ void MainWindow::fillCustomCommandsMenu(QMenu * menu, bool fileCommands)
   menu->addAction(FUi->action("CustomCommandsCustomizeAction"));
 }
 
+// TNonVisualDataModule::UpdateCustomCommandsToolbar: wszystkie polecenia własne, ad hoc, ostatnie,
+// "Dostosuj"; dostępność wg zaznaczenia (CustomCommandState, ccltAll)
+void MainWindow::updateCustomCommandsToolbar()
+{
+  if (!FCustomCommandsBar)
+    return;
+  FCustomCommandsBar->clear();
+  const QList<CustomCommandType> & list = config().CustomCommandList;
+  for (int i = 0; i < list.size(); ++i)
+  {
+    const CustomCommandType c = list[i];
+    QAction * a = FCustomCommandsBar->addAction(c.Name);
+    a->setProperty("customCommand", i);
+    a->setToolTip(tr("Execute custom command '%1' as '%2'").arg(QString(c.Name).remove('&'), c.Command));
+    connect(a, &QAction::triggered, this, [this, c] { runCustomCommand(c); });
+  }
+  if (QAction * a = FUi->action("CustomCommandsEnterAction"))
+    FCustomCommandsBar->addAction(a);
+  if (QAction * a = FUi->action("CustomCommandsLastAction"); a && !FLastCustomCommand.Command.isEmpty())
+    FCustomCommandsBar->addAction(a);   // "Ostatnie: …" dopiero po wykonaniu polecenia
+  FCustomCommandsBar->addSeparator();
+  if (QAction * a = FUi->action("CustomCommandsCustomizeAction"))
+    FCustomCommandsBar->addAction(a);
+  updateCustomCommandsToolbarState();
+}
+
+void MainWindow::updateCustomCommandsToolbarState()
+{
+  if (!FCustomCommandsBar || !FCustomCommandsBar->isVisible())
+    return;
+  const QList<CustomCommandType> & list = config().CustomCommandList;
+  for (QAction * a : FCustomCommandsBar->actions())
+  {
+    const QVariant v = a->property("customCommand");
+    if (v.isValid() && v.toInt() < list.size())
+      a->setEnabled(customCommandState(list[v.toInt()], 0) > 0);
+  }
+  if (QAction * last = FUi->action("CustomCommandsLastAction"))
+  {
+    last->setEnabled(!FLastCustomCommand.Command.isEmpty() && customCommandState(FLastCustomCommand, 0) > 0);
+    if (!FLastCustomCommand.Command.isEmpty())
+    {
+      QString title = FLastCustomCommand.Command;
+      if (title.size() > 20)
+        title = title.left(17) + "...";
+      last->setText(tr("&Last: %1").arg(title.replace("&", "&&")));
+    }
+  }
+}
+
 void MainWindow::adHocCustomCommand()
 {
   const bool remoteAllowed = FSftp && FSftp->canExecute();
@@ -1940,6 +2067,7 @@ void MainWindow::adHocCustomCommand()
                                   !remoteAllowed || FActive == FLocal))
     return;
   FLastCustomCommand = command;
+  QTimer::singleShot(0, this, [this] { updateCustomCommandsToolbar(); });
   if (customCommandState(command, 0) <= 0)
   {
     // CUSTOM_COMMAND_IMPOSSIBLE2: pierwsze zdanie pogrubione
@@ -2323,6 +2451,7 @@ void MainWindow::setActivePanel(FilePanel * panel)
   FRemote->setActive(panel == FRemote);
   updateTitle();
   updateCommandLine();
+  updateCustomCommandsToolbarState();
 }
 
 // ---------------------------------------------------------------------------
@@ -2994,8 +3123,48 @@ void MainWindow::rebuildQueueView()
       FQueueView->setCurrentItem(row);
   }
   updateQueueActions();
+  updateQueueFileList();
   // QueueView.Show: qvShow / qvHideWhenEmpty / qvHide
   setQueueVisible(config().QueueViewShow == 0 || (config().QueueViewShow == 1 && !FQueue->isEmpty()));
+}
+
+// TCustomScpExplorerForm::UpdateQueueFileList: pliki (źródła) zaznaczonej pozycji kolejki; przetworzone
+// (przed plikiem w toku, wszystkie w zakończonej pozycji) szarym kolorem (qfsProcessed)
+void MainWindow::updateQueueFileList()
+{
+  if (!FQueueFileList || !FQueueFileList->isVisible())
+    return;
+  const QueueItem * i = FQueue ? FQueue->item(queueSelected()) : nullptr;
+  QStringList files;
+  if (i)
+  {
+    if (i->Sync)
+      for (const SyncItem & si : i->SyncItems)
+        files << FileSystem::join(si.HasLocal ? si.LocalDir : si.RemoteDir, si.Name);
+    else
+      files = i->Sources;
+  }
+  // Pozycja pliku w toku wśród źródeł (plik w toku może leżeć w katalogu źródłowym)
+  int current = files.size();
+  if (i && i->St != QueueItem::Done)
+  {
+    current = 0;
+    const QString file = i->Progress.File;
+    for (int k = 0; k < files.size(); ++k)
+      if (!file.isEmpty() && (file == files[k] || file.startsWith(files[k] + '/')))
+        current = k;
+  }
+  if (FQueueFileList->count() != files.size())
+  {
+    FQueueFileList->clear();
+    FQueueFileList->addItems(files);
+  }
+  for (int k = 0; k < FQueueFileList->count(); ++k)
+  {
+    QListWidgetItem * item = FQueueFileList->item(k);
+    item->setText(files[k]);
+    item->setForeground(k < current ? QBrush(WinLook::colors().GrayText) : QBrush());
+  }
 }
 
 void MainWindow::updateQueueRow(int id)
@@ -3009,6 +3178,8 @@ void MainWindow::updateQueueRow(int id)
     if (row->data(0, Qt::UserRole).toInt() != id)
       continue;
     const TransferProgress & p = i->Progress;
+    if (id == queueSelected())
+      updateQueueFileList();
     row->setText(0, i->operationName());
     row->setText(1, p.File.isEmpty() ? i->Sources.join(", ") : p.File);
     row->setText(2, i->Target);
@@ -3665,7 +3836,8 @@ void MainWindow::showPreferences(const QString & sheet)
 }
 
 void MainWindow::applyConfiguration()
-{  // Preferencje > Interfejs: przebudowa po zamknięciu okna (poza obsługą kliknięcia w menu/pasku)
+{
+  updateCustomCommandsToolbar();  // Preferencje > Interfejs: przebudowa po zamknięciu okna (poza obsługą kliknięcia w menu/pasku)
   if ((config().UiInterface == 1) != FExplorer)
     QTimer::singleShot(0, this, [this] { applyInterface(config().UiInterface == 1); });
 

@@ -50,6 +50,7 @@ struct SessionInfo
   bool ModeChanging = false, OwnerGroupChanging = false, AnyCommand = false, ShellAnyCommand = false;
   bool SymbolicLink = false, HardLink = false, UserGroupListing = false, RemoteCopy = false;
   bool CheckingSpace = false, Checksum = false, NativeTextMode = false;
+  bool Locking = false;   // fcLocking (WebDAV LOCK/UNLOCK)
 };
 Q_DECLARE_METATYPE(SessionInfo)
 
@@ -133,6 +134,9 @@ public:
   // Dowiązanie symboliczne (link wskazuje na target) albo twarde
   virtual bool createLink(const QString & link, const QString & target, bool hard)
   { Q_UNUSED(link); Q_UNUSED(target); Q_UNUSED(hard); return false; }
+  // Blokady plików (TWebDAVFileSystem::LockFile/UnlockFile); false + lastError przy błędzie
+  virtual bool lock(const QString & path) { Q_UNUSED(path); return false; }
+  virtual bool unlock(const QString & path) { Q_UNUSED(path); return false; }
 
   // Opis ostatniego błędu (np. "Permission denied.\nError code: 3") – dopisywany pod nagłówkiem WinSCP
   virtual QString lastError() const = 0;

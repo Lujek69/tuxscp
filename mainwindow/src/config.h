@@ -104,6 +104,8 @@ public:
   const EditorPreference & editorFor(const QString & fileName) const;
   // [Configuration\Interface\QueueView]
   int QueueViewShow = 1;            // qvShow = 0, qvHideWhenEmpty = 1, qvHide = 2
+  bool QueueFileList = false;       // QueueView.FileList: lista plików zaznaczonej pozycji pod kolejką
+  int QueueFileListHeight = 90;
   bool QueueViewToolBar = true;     // pasek narzędzi panelu kolejki
   // [Configuration\Interface\CopyParam]: ustawienia domyślne i presety (TGUIConfiguration)
   CopyParam DefaultCopyParam;

@@ -998,6 +998,41 @@ int main(int argc, char ** argv)
     }
   }
 
+  if (s.Protocol == fsWebDAV)
+  {
+    std::printf("13. Blokowanie plików (WebDAV LOCK/UNLOCK)\n");
+    RemoteFileSystem fs(nullptr);
+    QEventLoop loop;
+    QObject::connect(&fs, &RemoteFileSystem::opened, &loop, &QEventLoop::quit);
+    fs.open(s);
+    loop.exec();
+    QCoreApplication::processEvents();
+    CHECK(fs.sessionInfo().Locking, "WebDAV: możliwość blokowania");
+    auto wait = [&](int id) {
+      QString err;
+      QEventLoop l;
+      QObject::connect(&fs, &FileSystem::operationFinished, &l, [&](int i, const QString & e) {
+        if (i == id) { err = e; l.quit(); }
+      });
+      l.exec();
+      return err;
+    };
+    QTemporaryDir lt;
+    const QString local = lt.filePath("zablokowany.txt");
+    { QFile f(local); f.open(QIODevice::WriteOnly); f.write("v1\n"); }
+    QString error;
+    runItem(q, true, {local}, remoteUpload, &error);
+    const QString remote = remoteUpload + "/zablokowany.txt";
+    CHECK(wait(fs.lockFiles({remote}, true)).isEmpty(), "blokada pliku");
+    const QString again = wait(fs.lockFiles({remote}, true));
+    CHECK(!again.isEmpty(), "ponowna blokada = błąd (423 Locked)");
+    { QFile f(local); f.open(QIODevice::WriteOnly); f.write("v2 po blokadzie\n"); }
+    CHECK(runItem(q, true, {local}, remoteUpload, &error), qPrintable("wysłanie do zablokowanego pliku z tokenem (kolejka): " + error));
+    CHECK(wait(fs.lockFiles({remote}, false)).isEmpty(), "odblokowanie pliku");
+    const QString notLocked = wait(fs.lockFiles({remote}, false));
+    CHECK(notLocked.contains("is not locked"), qPrintable("ponowne odblokowanie: " + notLocked.section('\n', 0, 0)));
+  }
+
   if (s.Protocol == fsSFTP || s.Protocol == fsSFTPonly)
   {
     std::printf("12. Instalacja klucza publicznego (TTerminal::UploadPublicKey)\n");

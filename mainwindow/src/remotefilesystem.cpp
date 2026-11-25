@@ -69,6 +69,7 @@ public slots:
   void createLink(int id, const QString & link, const QString & target, bool hard);
   void uploadPublicKey(int id, const QString & line, const QString & comment);
   void thumbnails(int generation, const QString & dir, const QStringList & names, int size);
+  void lockFiles(int id, const QStringList & paths, bool lock);
   void remoteTransfer(int id, const QStringList & sources, const QString & targetDir, const QString & mask, bool move);
   void chmod(int id, const QStringList & paths, quint32 setBits, quint32 clearBits, bool recursive, bool addX);
   void calcSize(int id, const QStringList & paths);
@@ -995,6 +996,28 @@ void RemoteWorker::createLink(int id, const QString & link, const QString & targ
   emit operationFinished(id, error);
 }
 
+// TTerminal::LockFiles/UnlockFiles: pliki po kolei, pierwszy błąd kończy operację
+void RemoteWorker::lockFiles(int id, const QStringList & paths, bool lock)
+{
+  QString error;
+  for (const QString & path : paths)
+  {
+    Log::message(QString("%1 file \"%2\".").arg(lock ? "Locking" : "Unlocking", path));
+    if (!connected())
+    {
+      error = tr("Lost connection.");
+      break;
+    }
+    if (!(lock ? FB->lock(path) : FB->unlock(path)))
+    {
+      error = errorText(lock ? tr("Error locking file '%1'.") : tr("Error unlocking file '%1'."), path);   // LOCK_FILE_ERROR
+      Log::exception(error);
+      break;
+    }
+  }
+  emit operationFinished(id, error);
+}
+
 // Miniatury zdalne (TThumbnailDownloadQueueItem): mały plik graficzny pobrany do pliku tymczasowego
 // i przeskalowany; po każdym pliku zadanie wraca na koniec kolejki wątku, więc listing i inne operacje
 // nie czekają na całą serię
@@ -1731,6 +1754,14 @@ int RemoteFileSystem::createLink(const QString & link, const QString & target, b
   const int id = nextOperationId();
   QMetaObject::invokeMethod(FWorker, "createLink", Qt::QueuedConnection, Q_ARG(int, id), Q_ARG(QString, link),
                             Q_ARG(QString, target), Q_ARG(bool, hard));
+  return id;
+}
+
+int RemoteFileSystem::lockFiles(const QStringList & paths, bool lock)
+{
+  const int id = nextOperationId();
+  QMetaObject::invokeMethod(FWorker, "lockFiles", Qt::QueuedConnection, Q_ARG(int, id), Q_ARG(QStringList, paths),
+                            Q_ARG(bool, lock));
   return id;
 }
 

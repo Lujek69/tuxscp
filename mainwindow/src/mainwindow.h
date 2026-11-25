@@ -119,6 +119,11 @@ private:
   void applyInterfaceLayout();
   class QShortcut * FTabShortcut = nullptr;
   void buildCommandLine();
+  void updateQueueFileList();
+  class QListWidget * FQueueFileList = nullptr;
+  void updateCustomCommandsToolbar();
+  void updateCustomCommandsToolbarState();
+  QToolBar * FCustomCommandsBar = nullptr;
   void updateCommandLine();
   bool commandLineLocal() const;
   void goToCommandLine();

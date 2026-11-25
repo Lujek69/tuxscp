@@ -14,12 +14,49 @@ std::unique_ptr<RemoteBackend> createWebDavBackend() { return nullptr; }
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QFile>
+#include <QHash>
+#include <QMutex>
 #include <QRegularExpression>
 #include <QTimeZone>
 #include <QUrl>
 #include <QXmlStreamReader>
 
 namespace {
+
+// Magazyn blokad (ne_lockstore) wspólny dla połączenia głównego i połączeń kolejki (UpdateFromMain):
+// adres zasobu -> token; żądania zapisu do zablokowanych zasobów dostają nagłówek If
+QMutex LockStoreMutex;
+QHash<QString, QByteArray> & lockStore()
+{
+  static QHash<QString, QByteArray> store;
+  return store;
+}
+
+const QByteArray LockInfoBody =
+  "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
+  "<D:lockinfo xmlns:D=\"DAV:\"><D:lockscope><D:exclusive/></D:lockscope><D:locktype><D:write/></D:locktype>"
+  "<D:owner>%1</D:owner></D:lockinfo>";
+const QByteArray LockDiscoveryBody =
+  "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
+  "<D:propfind xmlns:D=\"DAV:\"><D:prop><D:lockdiscovery/></D:prop></D:propfind>";
+
+// Pierwszy <D:locktoken><D:href>…</D:href> z odpowiedzi LOCK/PROPFIND
+QByteArray parseLockToken(const QByteArray & xml)
+{
+  QXmlStreamReader x(xml);
+  bool inToken = false;
+  while (!x.atEnd())
+  {
+    x.readNext();
+    if (x.isStartElement() && x.name() == u"locktoken")
+      inToken = true;
+    else if (x.isEndElement() && x.name() == u"locktoken")
+      inToken = false;
+    else if (inToken && x.isStartElement() && x.name() == u"href")
+      return x.readElementText().trimmed().toUtf8();
+  }
+  return {};
+}
 
 QString tr(const char * s) { return QCoreApplication::translate("RemoteWorker", s); }
 
@@ -93,6 +130,7 @@ public:
   {
     SessionInfo i;
     i.RemoteCopy = true;
+    i.Locking = true;
     i.SecurityProtocol = FBase.startsWith("https") ? QStringLiteral("TLS") : QString();
     i.CertSha256 = FCert.Sha256;
     i.CertSha1 = FCert.Sha1;
@@ -149,7 +187,79 @@ public:
     return check(request("MKCOL", url(path, true)), {201});
   }
   bool rmdir(const QString & path) override { return check(request("DELETE", url(path, true)), {200, 204}); }
-  bool unlink(const QString & path) override { return check(request("DELETE", url(path, false)), {200, 204}); }
+  bool unlink(const QString & path) override
+  {
+    HttpSession::Request q;
+    q.Method = "DELETE";
+    q.Url = url(path, false);
+    addIf(q, {q.Url});
+    return check(FHttp.perform(q), {200, 204});
+  }
+
+  // LOCK: blokada wyłączna do zapisu, bez limitu czasu, właściciel = nazwa użytkownika
+  bool lock(const QString & path) override
+  {
+    RemoteStat st;
+    const bool dir = stat(path, st) && st.IsDir;
+    HttpSession::Request q;
+    q.Method = "LOCK";
+    q.Url = url(path, dir);
+    q.Headers << "Depth: infinity" << "Timeout: Infinite" << "Content-Type: application/xml; charset=utf-8";
+    q.Body = QString::fromUtf8(LockInfoBody).arg(FData.UserName.toHtmlEscaped()).toUtf8();
+    const HttpSession::Response r = FHttp.perform(q);
+    if (!check(r, {200, 201}))
+      return false;
+    QByteArray token = r.header("Lock-Token").trimmed();
+    if (token.startsWith('<') && token.endsWith('>'))
+      token = token.mid(1, token.size() - 2);
+    if (token.isEmpty())
+      token = parseLockToken(r.Body);
+    const QMutexLocker locker(&LockStoreMutex);
+    lockStore().insert(q.Url, token);
+    return true;
+  }
+
+  // UNLOCK: token z magazynu, a gdy plik zablokowała inna (wcześniejsza) sesja – z lockdiscovery
+  bool unlock(const QString & path) override
+  {
+    RemoteStat st;
+    const bool dir = stat(path, st) && st.IsDir;
+    const QString address = url(path, dir);
+    QByteArray token;
+    {
+      const QMutexLocker locker(&LockStoreMutex);
+      token = lockStore().value(address);
+    }
+    if (token.isEmpty())
+    {
+      HttpSession::Request q;
+      q.Method = "PROPFIND";
+      q.Url = address;
+      q.Headers << "Depth: 0" << "Content-Type: application/xml; charset=utf-8";
+      q.Body = LockDiscoveryBody;
+      const HttpSession::Response r = FHttp.perform(q);
+      if (!check(r, {207}))
+        return false;
+      token = parseLockToken(r.Body);
+    }
+    if (token.isEmpty())
+    {
+      FError = tr("File '%1' is not locked.").arg(path.section('/', -1));   // NOT_LOCKED
+      return false;
+    }
+    HttpSession::Request q;
+    q.Method = "UNLOCK";
+    q.Url = address;
+    q.Headers << "Lock-Token: <" + token + ">";
+    const HttpSession::Response r = FHttp.perform(q);
+    const bool ok = check(r, {200, 204});
+    if (ok || r.Status == 409 || r.Status == 412)
+    {
+      const QMutexLocker locker(&LockStoreMutex);
+      lockStore().remove(address);
+    }
+    return ok;
+  }
   bool rename(const QString & from, const QString & to) override
   {
     RemoteStat st;
@@ -159,6 +269,7 @@ public:
     q.Url = url(from, dir);
     // Bez nadpisywania (jak WinSCP przy zmianie nazwy); wysyłanie .filepart samo usuwa stary plik
     q.Headers << "Destination: " + url(to, dir).toUtf8() << "Overwrite: F";
+    addIf(q, {q.Url, url(to, dir)});
     return check(FHttp.perform(q), {201, 204});
   }
   bool canCopy() const override { return true; }
@@ -199,6 +310,7 @@ public:
     q.UploadFile = &in;
     q.UploadSize = size;
     q.Progress = progress;
+    addIf(q, {q.Url});
     if (mtime > 0)
       q.Headers << "X-OC-Mtime: " + QByteArray::number(mtime);
     const HttpSession::Response r = FHttp.perform(q);
@@ -232,6 +344,18 @@ public:
   }
 
 private:
+  // Nagłówek If z tokenami zablokowanych zasobów, których dotyczy żądanie (lista z tagami RFC 4918)
+  static void addIf(HttpSession::Request & q, const QStringList & addresses)
+  {
+    QByteArray header;
+    const QMutexLocker locker(&LockStoreMutex);
+    for (const QString & a : addresses)
+      if (const QByteArray token = lockStore().value(a); !token.isEmpty())
+        header += "<" + a.toUtf8() + "> (<" + token + ">) ";
+    if (!header.isEmpty())
+      q.Headers << "If: " + header.trimmed();
+  }
+
   QString url(const QString & path, bool dir) const
   {
     QString u = FBase;
