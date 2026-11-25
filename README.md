@@ -228,7 +228,15 @@ Skrypt można uruchamiać wielokrotnie – `~/dane` jest odtwarzany od zera.
 - Okno łączenia z `Authenticate.dfm`: animacja i dziennik postępu, pytanie o nazwę użytkownika/hasło w tym
   samym oknie („Zapamiętaj hasło dla tej sesji” – hasło trafia do kolejki i ponownego łączenia), baner serwera
   SSH z „Nie pokazuj więcej tego bannera” (skrót w `Configuration\Banners`); zamknięcie okna przerywa łączenie.
-- Do zrobienia: zmiana hasła i instalacja klucza publicznego na serwerze, drzewo katalogów,
+- Instalacja klucza publicznego na serwerze (Sesja > Zainstaluj klucz publiczny oraz Zaawansowane ustawienia
+  strony > Uwierzytelnianie > Narzędzia, przez tymczasowe połączenie): klucz `.ppk`, `.pub` albo niezaszyfrowany
+  klucz OpenSSH, katalog `~/.ssh` z prawami 700, dopisanie linii do `authorized_keys` tylko gdy jej brak, nowy plik
+  z prawami 600, ostrzeżenie o złych uprawnieniach i pytanie przy serwerze innym niż OpenSSH. „Wyświetl klucz
+  publiczny” pokazuje linię do wklejenia z przyciskiem „Kopiuj klucz”.
+- Wygasłe hasło: pytania serwera (PAM przez keyboard-interactive) w oknie łączenia z instrukcją nad polem.
+  „Zmień hasło” jest wyłączone jak w WinSCP dla OpenSSH i ProFTPD (żądanie zmiany hasła SSH nie jest obsługiwane
+  przez libssh).
+- Do zrobienia: drzewo katalogów,
   wiersz poleceń, `keepuptodate` w skryptach, grupy użytkowników i pełny czas `ls`
   na stronie SCP, pasek przycisków poleceń własnych, rozszerzenia WinSCP (polecenia z opcjami), suma
   kontrolna przy porównaniu, strona Miejsce zapisu (katalog tymczasowy), pozostałe okna z `.dfm`,

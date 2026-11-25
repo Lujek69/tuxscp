@@ -233,6 +233,18 @@ bool Ppk::readInfo(const QByteArray & fileContents, Info & info, QString & error
   return true;
 }
 
+bool Ppk::publicKeyLine(const QByteArray & fileContents, QString & line, QString & comment, QString & error)
+{
+  Parsed p;
+  if (!parse(fileContents, p, error))
+    return false;
+  comment = QString::fromUtf8(p.Comment);
+  line = QString::fromLatin1(p.Algorithm) + ' ' + QString::fromLatin1(p.Public.toBase64());
+  if (!comment.isEmpty())
+    line += ' ' + comment;
+  return true;
+}
+
 bool Ppk::toOpenSsh(const QByteArray & fileContents, const QString & passphrase, QByteArray & pem, QString & error)
 {
   Parsed p;

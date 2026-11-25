@@ -3,6 +3,7 @@
 // Użycie: transfer_test sftp://test@HOST /home/test/dane <klucz_prywatny>
 // Pobiera wybrane pliki/katalogi, wysyła je z powrotem do ~/upload_test
 // i porównuje sumy SHA-256 (lokalnie oraz przez ssh na serwerze).
+#include "sshconnection.h"
 #include "filesystem.h"
 #include "sessiondata.h"
 #include "transferqueue.h"
@@ -950,6 +951,93 @@ int main(int argc, char ** argv)
       exec(job, nullptr, &err);
       CHECK(err.isEmpty(), "polecenie z kodem wyjścia 1 bez błędu");
     }
+  }
+
+  if (s.Protocol == fsSFTP || s.Protocol == fsSFTPonly)
+  {
+    std::printf("12. Instalacja klucza publicznego (TTerminal::UploadPublicKey)\n");
+    auto remote = [&](const QString & cmd) {
+      QProcess pr;
+      pr.start("ssh", {"-i", s.PublicKeyFile, "-o", "BatchMode=yes", sshHost, cmd});
+      pr.waitForFinished(30000);
+      return QString::fromUtf8(pr.readAllStandardOutput()).trimmed();
+    };
+    // Linie z plików .ppk (część publiczna jest jawna także w kluczach zaszyfrowanych)
+    const QString ppkDir = QDir::home().filePath(".config/linuxscp-test/ppk");
+    for (const char * name : {"ed25519_v3.ppk", "ed25519_v3_enc.ppk", "rsa_v2.ppk"})
+      if (QFile::exists(ppkDir + "/" + name))
+      {
+        QString line, comment, error;
+        const bool ok = SshConnection::publicKeyLine(ppkDir + "/" + name, line, comment, error);
+        const QString alg = line.section(' ', 0, 0);
+        const QByteArray blob = QByteArray::fromBase64(line.section(' ', 1, 1).toLatin1());
+        CHECK(ok && blob.mid(4, alg.size()) == alg.toLatin1(), QString("linia klucza z %1").arg(name));
+      }
+    // Nowa para kluczy OpenSSH: linia z .pub i (bez .pub) z klucza prywatnego przez libssh
+    QTemporaryDir kd;
+    const QString key = kd.filePath("klucz");
+    QProcess::execute("ssh-keygen", {"-q", "-t", "ed25519", "-N", "", "-C", "linuxscp-test-key", "-f", key});
+    QString line, comment, error;
+    CHECK(SshConnection::publicKeyLine(key, line, comment, error) && comment == "linuxscp-test-key" &&
+            line.startsWith("ssh-ed25519 AAAA"),
+          "linia klucza z pliku .pub obok klucza prywatnego");
+    QFile::copy(key, kd.filePath("bez_pub"));
+    QString line2, comment2;
+    CHECK(SshConnection::publicKeyLine(kd.filePath("bez_pub"), line2, comment2, error) &&
+            line2.startsWith("ssh-ed25519 AAAA") && line2.section(' ', 0, 1) == line.section(' ', 0, 1),
+          "linia klucza z klucza prywatnego OpenSSH (bez .pub)");
+    CHECK(!SshConnection::publicKeyLine(tmp.filePath("brak"), line2, comment2, error) && !error.isEmpty(),
+          "brak pliku klucza = błąd");
+
+    // Kopia authorized_keys (jest w nim klucz, którym loguje się test) – na końcu odtworzona
+    remote("cp -p ~/.ssh/authorized_keys ~/.ssh/authorized_keys.linuxscp-test");
+    const QString blob = line.section(' ', 1, 1);
+    {
+      RemoteFileSystem fs(nullptr);
+      QEventLoop loop;
+      QObject::connect(&fs, &RemoteFileSystem::opened, &loop, &QEventLoop::quit);
+      fs.open(s);
+      loop.exec();
+      QStringList messages;
+      QObject::connect(&fs, &RemoteFileSystem::progress, [&](const QString & m) { messages << m; });
+      auto install = [&](QString & result) {
+        QString err;
+        QEventLoop l;
+        const int id = fs.uploadPublicKey(line, comment);
+        QObject::connect(&fs, &RemoteFileSystem::publicKeyInstalled, &l,
+                         [&](int i, const QString & r, const QString & e) {
+                           if (i == id) { result = r; err = e; l.quit(); }
+                         });
+        l.exec();
+        return err;
+      };
+      QString result;
+      CHECK(install(result).isEmpty() && result.contains(comment), "instalacja klucza");
+      CHECK(remote(QString("grep -c '%1' ~/.ssh/authorized_keys").arg(blob)) == "1", "linia dopisana do authorized_keys");
+      CHECK(messages.join('\n').contains("does not contain the public key line yet"), "komunikat: brak linii w pliku");
+      messages.clear();
+      CHECK(install(result).isEmpty(), "ponowna instalacja");
+      CHECK(remote(QString("grep -c '%1' ~/.ssh/authorized_keys").arg(blob)) == "1", "bez podwójnej linii");
+      CHECK(messages.join('\n').contains("already contains public key line"), "komunikat: linia już jest");
+      CHECK(remote("stat -c %a ~/.ssh") == "700", "katalog .ssh z prawami 700");
+      CHECK(remote("tail -c 1 ~/.ssh/authorized_keys | od -An -c").trimmed() == "\\n", "plik kończy się nową linią");
+    }
+    {
+      // Logowanie nowym kluczem (bez agenta)
+      SessionData k = s;
+      k.PublicKeyFile = key;
+      k.setOption("TryAgent", "0", "1");
+      RemoteFileSystem fs(nullptr);
+      QEventLoop loop;
+      bool opened = false;
+      QObject::connect(&fs, &RemoteFileSystem::opened, &loop, [&] { opened = true; loop.quit(); });
+      QObject::connect(&fs, &RemoteFileSystem::openFailed, &loop, &QEventLoop::quit);
+      fs.open(k);
+      loop.exec();
+      CHECK(opened, "logowanie zainstalowanym kluczem");
+    }
+    remote("cat ~/.ssh/authorized_keys.linuxscp-test > ~/.ssh/authorized_keys && rm -f ~/.ssh/authorized_keys.linuxscp-test");
+    CHECK(remote(QString("grep -c '%1' ~/.ssh/authorized_keys").arg(blob)) == "0", "authorized_keys odtworzony");
   }
 
   QProcess::execute("ssh", {"-i", s.PublicKeyFile, "-o", "BatchMode=yes", sshHost,

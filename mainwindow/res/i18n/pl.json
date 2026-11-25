@@ -885,6 +885,7 @@
 "Cannot query application homepage for updates information.": "Nie można uzyskać ze strony domowej aplikacji informacji o aktualizacji.",
 "Cannot read '%1'.": "Nie można odczytać '%1'.",
 "Cannot read certificate \"%1\".": "Nie można odczytać certyfikatu \"%1\".",
+"Cannot read public key from file \"%1\". Select a PuTTY key (.ppk), an OpenSSH public key (.pub) or an unencrypted OpenSSH private key.": "Nie można odczytać klucza publicznego z pliku \"%1\". Wybierz klucz PuTTY (.ppk), klucz publiczny OpenSSH (.pub) albo niezaszyfrowany klucz prywatny OpenSSH.",
 "Cannot read time zone information": "Nie można odczytać informacji o strefie czasowej",
 "Cannot register application to handle URL addresses.": "Nie można zarejestrować tej aplikacji, aby obsługiwała adresy URL.",
 "Cannot reload file '%1', the session '%2' has been already closed.": "Nie można załadować ponownie pliku '%1', sesja '%2' została już zamknięta.",

@@ -64,6 +64,7 @@ qt_add_executable(linuxscp
   src/filesystem.cpp src/filesystem.h
   src/remotefilesystem.cpp src/remotefilesystem.h src/backend.h
   src/authenticate.cpp src/authenticate.h
+  src/publickey.cpp src/publickey.h
   src/sshconnection.cpp src/sshconnection.h
   src/ppkkey.cpp src/ppkkey.h src/netconnect.cpp src/netconnect.h
   src/sftpbackend.cpp src/scpbackend.cpp src/ftpbackend.cpp

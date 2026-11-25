@@ -20,6 +20,8 @@ namespace Ppk
     bool Encrypted = false;
   };
   bool readInfo(const QByteArray & fileContents, Info & info, QString & error);
+  // Linia "algorytm base64 komentarz" do authorized_keys (Public-Lines są niezaszyfrowane)
+  bool publicKeyLine(const QByteArray & fileContents, QString & line, QString & comment, QString & error);
 
   // Zwraca klucz w PEM "-----BEGIN OPENSSH PRIVATE KEY-----" (bez szyfrowania). Przy złym haśle
   // (niezgodny MAC) – false i error = "Wrong passphrase.".

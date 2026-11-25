@@ -13,6 +13,9 @@
 #include <QListWidget>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QMenu>
+#include <QTimer>
+#include "publickey.h"
 #include <QRadioButton>
 #include <QSpinBox>
 #include <QTabWidget>
@@ -171,6 +174,7 @@ const QSet<QString> & SiteAdvancedDialog::supportedControls()
     "LocalDirectoryEdit", "RemoteDirectoryEdit", "NoteMemo",
     // SSH: uwierzytelnianie, kompresja, szyfry, wymiana kluczy, limit czasu, IPv4/IPv6
     "SshNoUserAuthCheck", "TryAgentCheck2", "AuthKICheck", "AuthKIPasswordCheck", "PrivateKeyEdit3",
+    "PrivateKeyViewButton", "PrivateKeyToolsButton",
     "CompressionCheck", "CipherListBox", "CipherUpButton", "CipherDownButton",
     "KexListBox", "KexUpButton", "KexDownButton",
     "TimeoutEdit", "IPAutoButton", "IPv4Button", "IPv6Button",
@@ -232,6 +236,34 @@ SiteAdvancedDialog::SiteAdvancedDialog(QWidget * parent, const SessionData & dat
   updateColorButton();
 
   connect(c<QPushButton>("OKBtn"), &QPushButton::clicked, this, [this] { saveSession(); accept(); });
+  // PrivateKeyViewButtonClick: linia klucza publicznego do authorized_keys
+  connect(c<QPushButton>("PrivateKeyViewButton"), &QPushButton::clicked, this, [this] {
+    PublicKey::display(this, c<BrowseEdit>("PrivateKeyEdit3")->text().trimmed());
+  });
+  // PrivateKeyMenu: generowanie pary kluczy (PuTTYgen – nie ma go w porcie) i instalacja klucza na serwerze
+  {
+    auto * menu = new QMenu(this);
+    menu->addAction(tr("&Generate New Key Pair with PuTTYgen..."))->setEnabled(false);
+    connect(menu->addAction(tr("&Install Public Key into Server...")), &QAction::triggered, this, [this] {
+      // GetSessionData: bieżące wartości okna bez zatwierdzania zmian
+      const SessionData backup = FData;
+      saveSession();
+      const SessionData current = FData;
+      FData = backup;
+      QString fileName = current.PublicKeyFile;
+      if (PublicKey::upload(this, current, fileName))
+      {
+        c<BrowseEdit>("PrivateKeyEdit3")->setText(fileName);
+        c<BrowseEdit>("PrivateKeyEdit3")->edit()->setFocus();
+      }
+    });
+    c<QPushButton>("PrivateKeyToolsButton")->setMenu(menu);
+  }
+  auto updateKeyView = [this] {
+    c<QPushButton>("PrivateKeyViewButton")->setEnabled(!c<BrowseEdit>("PrivateKeyEdit3")->text().trimmed().isEmpty());
+  };
+  connect(c<BrowseEdit>("PrivateKeyEdit3")->edit(), &QLineEdit::textChanged, this, updateKeyView);
+  QTimer::singleShot(0, this, updateKeyView);
   connect(c<QPushButton>("CancelBtn"), &QPushButton::clicked, this, &QDialog::reject);
   connect(c<QPushButton>("CipherUpButton"), &QPushButton::clicked, this, [this] { moveListItem("CipherListBox", -1); });
   connect(c<QPushButton>("CipherDownButton"), &QPushButton::clicked, this, [this] { moveListItem("CipherListBox", 1); });

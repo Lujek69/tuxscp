@@ -18,6 +18,7 @@
 #include <sys/stat.h>
 #include <fcntl.h>
 #include <QSet>
+#include <QTemporaryDir>
 #include <QTemporaryFile>
 #include <QFileInfo>
 #include <QInputDialog>
@@ -65,6 +66,7 @@ public slots:
   void rename(int id, const QString & from, const QString & to);
   void mkdir(int id, const QString & path, int mode);
   void createLink(int id, const QString & link, const QString & target, bool hard);
+  void uploadPublicKey(int id, const QString & line, const QString & comment);
   void remoteTransfer(int id, const QStringList & sources, const QString & targetDir, const QString & mask, bool move);
   void chmod(int id, const QStringList & paths, quint32 setBits, quint32 clearBits, bool recursive, bool addX);
   void calcSize(int id, const QStringList & paths);
@@ -98,6 +100,7 @@ signals:
   void findFinished(int id, const QString & error, bool canceled);
   void commandOutput(int id, const QString & command, const QString & output);
   void commandFinished(int id, const QString & directory, const QString & error);
+  void publicKeyInstalled(int id, const QString & result, const QString & error);
 
 private:
   struct PlanItem { QString Src, Dst; bool Dir = false; qint64 Size = 0; qint64 MTime = 0; quint32 Mode = 0; };
@@ -988,6 +991,126 @@ void RemoteWorker::createLink(int id, const QString & link, const QString & targ
   emit operationFinished(id, error);
 }
 
+// TTerminal::UploadPublicKey: dopisanie linii klucza do ~/.ssh/authorized_keys (OpenSSH), katalog .ssh
+// z prawami 700, nowy plik z prawami 600, ostrzeżenie o prawach zapisu dla grupy/innych
+void RemoteWorker::uploadPublicKey(int id, const QString & line, const QString & comment)
+{
+  const QString authorizedKeysFilePath = ".ssh/authorized_keys";
+  auto info = [this](const QString & s) {   // LogAndInformation
+    Log::message(s);
+    emit progress(s);
+  };
+  QString error;
+  QString result;
+  QTemporaryDir tmp;
+  if (!connected())
+    error = tr("Lost connection.");
+  else if (!tmp.isValid())
+    error = tr("Cannot create temporary directory '%1'. You may change root directory to store temporary files in "
+               "Preferences.").arg(QDir::tempPath());
+  else
+  {
+    Log::message("--------------------------------------------------------------------------");
+    info(tr("Adding public key line to \"%1\" file:").arg(authorizedKeysFilePath) + "\n" + line);
+    bool wrongRights = false;
+    // CheckRights: istniejący wpis z prawem zapisu dla grupy/innych – OpenSSH (StrictModes) go odrzuci
+    auto checkRights = [&](const QString & type, const QString & path, RemoteStat & st) {
+      Log::message(QString("Checking %1 \"%2\"...").arg(type.toLower(), path));
+      if (!FB->stat(path, st))
+        return false;
+      const QString octal = QString::number(st.Mode & 07777, 8).rightJustified(3, '0');
+      if (st.Mode & 022)
+      {
+        Log::message(QString("%1 \"%2\" exists, but has incorrect permissions %3.").arg(type, path, octal));
+        wrongRights = true;
+      }
+      else
+        Log::message(QString("%1 \"%2\" exists and has correct permissions %3.").arg(type, path, octal));
+      return true;
+    };
+    const QString home = FB->homeDirectory();
+    const QString sshFolder = FileSystem::join(home, ".ssh");
+    const QString keysFile = FileSystem::join(sshFolder, "authorized_keys");
+    RemoteStat st;
+    if (!checkRights("Folder", sshFolder, st))
+    {
+      Log::message("Trying to create \".ssh\" folder with permissions 700...");
+      if (!FB->mkdir(sshFolder, 0700))
+        error = errorText(tr("Error creating folder '%1'."), sshFolder);
+    }
+    const QString local = tmp.filePath("authorized_keys");
+    bool updated = true;
+    QByteArray keys;
+    quint32 mode = 0600;
+    if (error.isEmpty() && checkRights("File", keysFile, st))
+    {
+      mode = st.Mode & 07777;
+      info(tr("Downloading current \"%1\" file...").arg("authorized_keys"));
+      if (FB->download(keysFile, local, st.Size, [](qint64) { return true; }, 0) != RemoteBackend::IoOk)
+        error = errorText(tr("Error transferring file '%1'."), keysFile);
+      else
+      {
+        QFile f(local);
+        if (f.open(QIODevice::ReadOnly))
+          keys = f.readAll();
+        // Ta sama linia = ten sam typ i klucz (bez porównywania komentarza)
+        const QString prefix = line.section(' ', 0, 1) + ' ';
+        for (const QString & l : QString::fromUtf8(keys).split('\n'))
+          if (l.trimmed().startsWith(prefix) || l.trimmed() == prefix.trimmed())
+          {
+            info(tr("\"%1\" file already contains public key line:").arg("authorized_keys") + "\n" + l.trimmed());
+            updated = false;
+          }
+        if (updated)
+        {
+          info(tr("\"%1\" file does not contain the public key line yet.").arg("authorized_keys"));
+          if (!keys.isEmpty() && !keys.endsWith('\n'))
+          {
+            Log::message("Adding missing trailing new line to \"authorized_keys\" file...");
+            keys += '\n';
+          }
+        }
+      }
+    }
+    else if (error.isEmpty())
+      info(tr("Creating new \"%1\" file...").arg("authorized_keys"));
+    if (error.isEmpty() && updated)
+    {
+      keys += line.toUtf8() + '\n';
+      QFile f(local);
+      if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate) || f.write(keys) != keys.size())
+        error = tr("Cannot write to file '%1'.").arg(local);
+      f.close();
+      if (error.isEmpty())
+      {
+        info(tr("Uploading updated \"%1\" file...").arg("authorized_keys"));
+        if (FB->upload(local, keysFile, keys.size(), mode, 0, [](qint64) { return true; }, 0) != RemoteBackend::IoOk)
+          error = errorText(tr("Error transferring file '%1'."), keysFile);
+      }
+    }
+    if (error.isEmpty())
+    {
+      // PUBLIC_KEY_UPLOADED: pierwszy akapit jako nagłówek (słownik ma tekst bez znaczników "**")
+      const QString installed = tr("Public key \"%1\" was installed.\n\nYou can now login to the server using the key pair.")
+                                  .arg(comment);
+      result = "**" + installed.section("\n\n", 0, 0) + "**\n\n" + installed.section("\n\n", 1);
+      if (updated)
+        info(QString(result).remove("**").replace("\n\n", "\n"));
+      if (wrongRights)
+      {
+        const QString permissions = tr("Though potentially wrong permissions of \"%1\" file and/or its parent folder "
+                                       "were detected. Please check them.").arg(authorizedKeysFilePath);
+        info(permissions);
+        result += "\n\n" + permissions;
+      }
+      Log::message("Public key installation done.");
+    }
+  }
+  if (!error.isEmpty())
+    Log::exception(error);
+  emit publicKeyInstalled(id, result, error);
+}
+
 // TTerminal::CopyFiles / MoveFiles: kopia albo przeniesienie na serwerze, z maską nazwy (OperationMask),
 // pytaniem o nadpisanie i błędami Przerwij/Ponów/Pomiń
 void RemoteWorker::remoteTransfer(int id, const QStringList & sources, const QString & targetDir, const QString & mask,
@@ -1473,6 +1596,7 @@ RemoteFileSystem::RemoteFileSystem(QWidget * dialogParent, QObject * parent)
   FWorker->moveToThread(FThread);
   connect(FThread, &QThread::finished, FWorker, &QObject::deleteLater);
   connect(FWorker, &RemoteWorker::progress, this, &RemoteFileSystem::progress);
+  connect(FWorker, &RemoteWorker::publicKeyInstalled, this, &RemoteFileSystem::publicKeyInstalled);
   connect(FWorker, &RemoteWorker::opened, this, [this](const QString & home, const QString & proto, bool encrypted, bool canExecute) {
     FHome = home;
     FCanExecute = canExecute;
@@ -1569,6 +1693,14 @@ int RemoteFileSystem::createLink(const QString & link, const QString & target, b
   const int id = nextOperationId();
   QMetaObject::invokeMethod(FWorker, "createLink", Qt::QueuedConnection, Q_ARG(int, id), Q_ARG(QString, link),
                             Q_ARG(QString, target), Q_ARG(bool, hard));
+  return id;
+}
+
+int RemoteFileSystem::uploadPublicKey(const QString & line, const QString & comment)
+{
+  const int id = nextOperationId();
+  QMetaObject::invokeMethod(FWorker, "uploadPublicKey", Qt::QueuedConnection, Q_ARG(int, id), Q_ARG(QString, line),
+                            Q_ARG(QString, comment));
   return id;
 }
 

@@ -12,6 +12,7 @@
 #include <QFileInfo>
 #include <QHash>
 #include <QRegularExpression>
+#include <QtEndian>
 #include <QRandomGenerator>
 
 #include <cerrno>
@@ -321,6 +322,12 @@ bool SshConnection::authKeyboardInteractive(const QString & password)
     const QString name = QString::fromUtf8(ssh_userauth_kbdint_getname(FSsh));
     const QString instr = QString::fromUtf8(ssh_userauth_kbdint_getinstruction(FSsh));
     const int n = ssh_userauth_kbdint_getnprompts(FSsh);
+    // Runda bez pytań (np. "You are required to change your password immediately") – tylko informacja
+    if (n == 0 && !instr.trimmed().isEmpty())
+    {
+      FCb.Progress(instr.trimmed());
+      Log::message(QString("Server instructions: %1").arg(instr.trimmed()));
+    }
     for (int i = 0; i < n; ++i)
     {
       char echo = 0;
@@ -749,4 +756,56 @@ void SshTunnel::close()
     FChannel = nullptr;
   }
   FSsh.close();
+}
+
+bool SshConnection::publicKeyLine(const QString & fileName, QString & line, QString & comment, QString & error)
+{
+  QFile f(fileName);
+  if (!f.open(QIODevice::ReadOnly))
+  {
+    error = tr("Cannot read '%1'.").arg(fileName) + "\n\n" + f.errorString();
+    return false;
+  }
+  const QByteArray data = f.readAll();
+  if (Ppk::isPpk(data))
+    return Ppk::publicKeyLine(data, line, comment, error);
+  // Linia OpenSSH "typ base64 [komentarz]" – plik .pub (wybrany wprost albo obok klucza prywatnego)
+  auto fromPub = [&](const QByteArray & text) {
+    const QStringList parts = QString::fromUtf8(text).trimmed().section('\n', 0, 0).split(' ', Qt::SkipEmptyParts);
+    if (parts.size() < 2)
+      return false;
+    // Blob klucza zaczyna się nazwą typu (uint32 długość + nazwa) – inaczej to nie jest linia klucza publicznego
+    const QByteArray type = parts[0].toLatin1();
+    const QByteArray blob = QByteArray::fromBase64(parts[1].toLatin1(), QByteArray::AbortOnBase64DecodingErrors);
+    if (blob.size() < 4 + type.size() || blob.mid(4, type.size()) != type ||
+        qFromBigEndian<quint32>(blob.constData()) != quint32(type.size()))
+      return false;
+    line = parts.join(' ');
+    comment = parts.mid(2).join(' ');
+    return true;
+  };
+  if (fromPub(data))
+    return true;
+  QFile pub(fileName + ".pub");
+  if (pub.open(QIODevice::ReadOnly) && fromPub(pub.readAll()))
+    return true;
+  // Klucz prywatny OpenSSH/PEM bez .pub – część publiczna przez libssh (tylko klucz niezaszyfrowany)
+  ssh_key key = nullptr;
+  if (ssh_pki_import_privkey_base64(data.constData(), nullptr, nullptr, nullptr, &key) == SSH_OK)
+  {
+    char * b64 = nullptr;
+    const bool ok = ssh_pki_export_pubkey_base64(key, &b64) == SSH_OK;
+    if (ok)
+    {
+      line = QString::fromLatin1(ssh_key_type_to_char(ssh_key_type(key))) + ' ' + QString::fromLatin1(b64);
+      comment = QFileInfo(fileName).fileName();
+      ssh_string_free_char(b64);
+    }
+    ssh_key_free(key);
+    if (ok)
+      return true;
+  }
+  error = tr("Cannot read public key from file \"%1\". Select a PuTTY key (.ppk), an OpenSSH public key (.pub) "
+             "or an unencrypted OpenSSH private key.").arg(fileName);
+  return false;
 }

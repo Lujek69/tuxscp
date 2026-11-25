@@ -2,6 +2,7 @@
 #include "mainwindow.h"
 #include "msgdlg.h"
 #include "authenticate.h"
+#include "publickey.h"
 #include "selectmask.h"
 #include "infodialogs.h"
 #include "localcopy.h"
@@ -545,6 +546,13 @@ void MainWindow::connectMiscActions()
   });
   on("CalculateDirectorySizesAction", [this] { if (FActive) FActive->calculateDirectorySizes(); });
   on("PuttyAction", [this] { openInTerminal(); });
+  // TCustomScpExplorerForm::PrivateKeyUpload: klucz z ustawień strony jako plik startowy
+  on("PrivateKeyUploadAction", [this] {
+    if (!FCurrent)
+      return;
+    QString fileName = FCurrent->Session.PublicKeyFile;
+    PublicKey::upload(this, FCurrent->Fs, fileName);
+  });
   // Karta lokalna: Kopiuj/Przenieś z lewego (LocalLocal*) i prawego (LocalOther*) panelu
   on("LocalLocalCopyAction", [this] { copyFiles(FLocal); });
   on("LocalLocalMoveAction", [this] { copyFiles(FLocal, true); });
@@ -703,8 +711,11 @@ void MainWindow::updateSessionActions()
       act->setEnabled(session);
   if (QMenu * color = FUi->runtimeMenu("ColorMenuAction2"))
     color->setEnabled(session);
+  // CanPrivateKeyUpload: tylko SFTP (katalog domowy i authorized_keys przez SFTP)
+  if (QAction * act = FUi->action("PrivateKeyUploadAction"))
+    act->setEnabled(session && (FProtocol == fsSFTP || FProtocol == fsSFTPonly));
   static const char * const notYet[] = {
-    "ChangePasswordAction", "PrivateKeyUploadAction", "LockAction", "UnlockAction",
+    "ChangePasswordAction", "LockAction", "UnlockAction",
     "CommandLinePanelAction", "FileListToCommandLineAction", "LocalTreeAction", "RemoteTreeAction",
     "LocalThumbnailAction", "RemoteThumbnailAction", "LocalReportAction", "RemoteReportAction",
     "LocalOtherDirAction", "RemoteOtherDirAction", "QueueFileListAction"};

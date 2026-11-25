@@ -201,12 +201,21 @@ QString AuthenticateDialog::prompt(const QString & title, const QString & prompt
   if (FAborted)
     return QString();
   // Instrukcje: tytuł pytania, gdy różni się od etykiety (np. pytania serwera keyboard-interactive)
-  QString label = prompt;
+  // Pytanie serwera (keyboard-interactive) "instrukcja\n\npytanie": instrukcja nad polem (InstructionsLabel)
+  QString label = prompt, instructions;
+  const int split = int(prompt.lastIndexOf("\n\n"));
+  if (split >= 0)
+  {
+    instructions = prompt.left(split).trimmed();
+    label = prompt.mid(split + 2).trimmed();
+  }
+  const QString plainLabel = QString(label).remove('&').remove(':').trimmed();
   if (!label.contains('&'))
     label.prepend('&');
-  const QString plainLabel = QString(prompt).remove('&').remove(':').trimmed();
-  FInstructionsLabel->setText(title);
-  FInstructionsLabel->setVisible(!title.isEmpty() && title.compare(plainLabel, Qt::CaseInsensitive) != 0);
+  if (instructions.isEmpty() && title.compare(plainLabel, Qt::CaseInsensitive) != 0)
+    instructions = title;
+  FInstructionsLabel->setText(instructions);
+  FInstructionsLabel->setVisible(!instructions.isEmpty());
   FPromptLabel->setText(label);
   FPromptEdit->clear();
   FPromptEdit->setEchoMode(echo ? QLineEdit::Normal : QLineEdit::Password);

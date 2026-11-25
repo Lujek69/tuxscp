@@ -46,6 +46,8 @@ public:
   int rename(const QString & from, const QString & to) override;
   int createDirectory(const QString & path, int mode) override;
   int createLink(const QString & link, const QString & target, bool hard) override;
+  // TTerminal::UploadPublicKey (tylko SFTP); wynik sygnałem publicKeyInstalled, postęp sygnałem progress
+  int uploadPublicKey(const QString & line, const QString & comment);
   // Duplikowanie/przenoszenie na serwerze (Shift+F5/F6); wynik sygnałem operationFinished
   int remoteTransfer(const QStringList & sources, const QString & targetDir, const QString & mask, bool move);
   int changeMode(const QStringList & paths, quint32 setBits, quint32 clearBits, bool recursive,
@@ -104,6 +106,7 @@ public:
 
 signals:
   void progress(const QString & message);
+  void publicKeyInstalled(int id, const QString & result, const QString & error);
   void opened(const QString & home);
   void openFailed(const QString & message);
   void connectionLost(const QString & message);

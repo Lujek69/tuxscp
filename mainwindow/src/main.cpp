@@ -9,6 +9,7 @@
 #include "infodialogs.h"
 #include "msgdlg.h"
 #include "authenticate.h"
+#include "publickey.h"
 #include "remotefilesystem.h"
 #include "customcommanddialogs.h"
 #include <QAbstractButton>
@@ -237,6 +238,8 @@ int main(int argc, char ** argv)
                       "Maintenance window: Sunday 02:00-04:00 UTC.", flag);
         });
       }
+      else if (which.startsWith("pubkey:"))
+        PublicKey::display(&w, which.mid(7));
       else if (which == "about")
         InfoDialogs::about(&w);
       else if (which == "license")

@@ -19,6 +19,9 @@ public:
   ~SshConnection();
 
   bool open(const SessionData & d, const RemoteBackend::Callbacks & cb, QString & error);
+  // GetPublicKeyLine: linia klucza publicznego do authorized_keys z pliku klucza prywatnego (.ppk,
+  // OpenSSH – z pliku .pub obok albo odczytana przez libssh) lub z samego pliku .pub
+  static bool publicKeyLine(const QString & fileName, QString & line, QString & comment, QString & error);
   void close();
   ssh_session session() const { return FSsh; }
   bool isConnected() const { return FSsh && ssh_is_connected(FSsh); }
