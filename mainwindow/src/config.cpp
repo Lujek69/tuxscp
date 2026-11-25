@@ -366,6 +366,7 @@ void Configuration::load()
   EditorWarnLargeFile = b(ini, Editor, "WarnOrLargeFileSize", true);
   EditorLargeFileSize = n(ini, Editor, "LargeFileSize", 10 * 1024);
   QueueViewShow = n(ini, QueueView, "Show", 1);
+  QueueViewToolBar = b(ini, QueueView, "ToolBar", true);
   DefaultCopyParam = CopyParam();
   DefaultCopyParam.load(ini, CopyParamSec);
   CopyParamCurrent = ini.value(Interface, "CopyParamCurrent");
@@ -496,6 +497,7 @@ bool Configuration::save()
   sb(Editor, "WarnOrLargeFileSize", EditorWarnLargeFile);
   sn(Editor, "LargeFileSize", EditorLargeFileSize);
   sn(QueueView, "Show", QueueViewShow);
+  sb(QueueView, "ToolBar", QueueViewToolBar);
   DefaultCopyParam.save(ini, CopyParamSec);
   sb(CopyParamSec, "Queue", QueueByDefault);
   sb(CopyParamSec, "QueueNoConfirmation", QueueNoConfirmation);

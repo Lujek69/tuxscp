@@ -57,6 +57,9 @@ public:
   int transfer(bool upload, const QStringList & sources, const QString & targetDir, bool move = false,
                bool noConfirm = false, const CopyParam & params = CopyParam());
   void cancelTransfer(int id);   // także anulowanie porównania (synchronizeCollect)
+  // Kolejka: wstrzymanie/wznowienie bieżącego transferu i limit prędkości w trakcie (B/s, -1 = z ustawień)
+  void pauseTransfer(bool pause);
+  void setSpeedLimit(int cps);
   // Synchronizacja: porównanie (wynik sygnałem syncCollected) i wykonanie (jak transfer)
   int synchronizeCollect(const SyncParams & params, const QString & localDir, const QString & remoteDir);
   int synchronizeExecute(const QVector<SyncItem> & items, bool timestamp, const CopyParam & params = CopyParam());

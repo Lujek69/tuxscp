@@ -92,6 +92,16 @@ private:
   bool runModal(int queueItemId);   // okno postępu do końca elementu kolejki; true = sukces
   void rebuildQueueView();
   void updateQueueRow(int id);
+  // Panel kolejki (TQueueController, QueuePopup, akcje Queue* z NonVisual)
+  enum OnceEmpty { OnceIdle, OnceDisconnect, OnceSuspend, OnceShutDown };   // TOnceDoneOperation
+  int FOnceEmpty = OnceIdle;
+  bool FForceClose = false;          // zamknięcie programu bez pytania (po opróżnieniu kolejki)
+  int queueSelected() const;          // id elementu pod kursorem w liście kolejki, 0 = brak
+  void connectQueueActions();
+  void updateQueueActions();
+  void queueContextMenu(const QPoint & pos);
+  void setOnceEmpty(int op);
+  void setQueueShow(int show);       // QueueView.Show: qvShow / qvHideWhenEmpty / qvHide
 
   UiDef * FUi;
   FilePanel * FLocal = nullptr;
@@ -120,6 +130,7 @@ private:
   void closeSessionTab(SessionTab * s);
   void onConnectionLost(SessionTab * s, const QString & message);
   void reconnectTab(SessionTab * s);
+  void onQueueEmpty(SessionTab * tab);   // akcja "Po opróżnieniu kolejki"
   void rebuildTabs();
   void applySessionLook();   // karta, kolory, pasek stanu dla bieżącej sesji (albo trybu lokalnego)
   QHash<QString, QPointer<TransferQueue>> FEditQueues;

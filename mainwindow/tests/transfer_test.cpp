@@ -706,6 +706,46 @@ int main(int argc, char ** argv)
     CHECK(done == 3, QString("zakończone elementy zostają na liście (%1)").arg(done));
     pq.cancel(ids.first());
     CHECK(pq.items().size() == 2, "usunięcie zakończonego elementu z listy");
+
+    // Operacje panelu kolejki: wyłączone przetwarzanie, przesuwanie, "wykonaj teraz", wstrzymanie
+    auto waitUntil = [](const std::function<bool()> & pred, int ms) {
+      QElapsedTimer w;
+      w.start();
+      while (!pred() && w.elapsed() < ms)
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+      return pred();
+    };
+    config().QueueTransfersLimit = 1;
+    TransferQueue oq(nullptr, s);
+    oq.setEnabled(false);
+    QList<int> o;
+    for (int k = 0; k < 3; ++k)
+      o << oq.add(true, {ld.path() + QString("/rownolegle_%1.bin").arg(k)}, remoteUpload, false, true, &slow);
+    auto state = [&](int id) { const QueueItem * i = oq.item(id); return i ? int(i->St) : -1; };
+    waitUntil([] { return false; }, 1000);
+    CHECK(state(o[0]) == QueueItem::Pending && state(o[1]) == QueueItem::Pending && state(o[2]) == QueueItem::Pending,
+          "wyłączona kolejka nie startuje elementów");
+    CHECK(oq.move(o[2], -1) && oq.items()[1].Id == o[2] && !oq.move(o[0], -1), "przesunięcie oczekującego w górę");
+    oq.execute(o[1]);
+    CHECK(waitUntil([&] { return state(o[1]) == QueueItem::Running; }, 15000) && state(o[0]) == QueueItem::Pending,
+          "\"wykonaj teraz\" mimo wyłączonej kolejki");
+    waitUntil([&] { return oq.item(o[1]) && oq.item(o[1])->Progress.Done > 100 * 1024; }, 10000);
+    oq.setPaused(o[1], true);
+    waitUntil([] { return false; }, 500);
+    const qint64 before = oq.item(o[1]) ? oq.item(o[1])->Progress.Done : -1;
+    waitUntil([] { return false; }, 1500);
+    const qint64 after = oq.item(o[1]) ? oq.item(o[1])->Progress.Done : -2;
+    CHECK(oq.item(o[1]) && oq.item(o[1])->Paused && after - before < 64 * 1024,
+          QString("wstrzymany transfer stoi (%1 → %2 B)").arg(before).arg(after));
+    oq.setPaused(o[1], false);
+    oq.setSpeed(o[1], 0);   // bez limitu – reszta pliku od razu
+    CHECK(waitUntil([&] { return state(o[1]) == QueueItem::Done; }, 15000), "wznowiony transfer kończy się");
+    oq.setEnabled(true);
+    CHECK(waitUntil([&] { return state(o[0]) == QueueItem::Done && state(o[2]) == QueueItem::Done; }, 30000),
+          "po włączeniu kolejki pozostałe elementy przesłane");
+    oq.deleteAllDone();
+    CHECK(oq.items().isEmpty(), "usunięcie wszystkich zakończonych");
+    config().QueueTransfersLimit = 2;
     config().QueueKeepDoneItemsFor = 15;
   }
 

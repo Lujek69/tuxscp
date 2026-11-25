@@ -34,6 +34,8 @@ struct QueueItem
   QElapsedTimer Timer;
   qint64 ElapsedMs = -1;             // czas przesyłania zakończonego elementu
   QString Error;
+  bool Paused = false;               // wstrzymany w trakcie (qsPaused)
+  bool Force = false;                // "Wykonaj teraz": dodatkowe połączenie ponad limit
 
   qint64 speed() const;              // B/s
   QString operationName() const;    // "Upload" / "Download"
@@ -53,6 +55,16 @@ public:
                          const QString & remoteDir, const CopyParam * params = nullptr);
   void cancel(int id);
   void cancelAll();
+  // Panel kolejki (TQueueController::ExecuteOperation)
+  void execute(int id);               // qoItemExecute: oczekujący element od razu
+  void setPaused(int id, bool pause); // qoItemPause / qoItemResume (przesyłany element)
+  void setPausedAll(bool pause);      // qoPauseAll / qoResumeAll
+  bool move(int id, int delta);       // qoItemUp / qoItemDown (oczekujące)
+  void deleteAllDone();               // qoDeleteAllDone
+  void setSpeed(int id, quint32 cps); // qoItemSpeed (B/s, 0 = bez limitu)
+  void setEnabled(bool enabled);      // QueueEnableAction: oczekujące nie startują, gdy wyłączone
+  bool isEnabled() const { return FEnabled; }
+  bool hasActive() const;             // oczekujące albo przesyłane (nie tylko ukończone)
   const QList<QueueItem> & items() const { return FItems; }
   const QueueItem * item(int id) const;
   bool isEmpty() const { return FItems.isEmpty(); }
@@ -82,6 +94,7 @@ private:
   QList<Connection *> FConnections;
   QList<QueueItem> FItems;
   int FNextId = 1;
+  bool FEnabled = true;
   std::shared_ptr<SessionLog> FLog;
   QString FLogPrefix;
 };

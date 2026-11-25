@@ -121,21 +121,119 @@ void TransferQueue::cancelAll()
       cancel(i.Id);
 }
 
-// TTerminalQueue: wolne połączenie bierze następny element; nowe połączenia do QueueTransfersLimit
+void TransferQueue::execute(int id)
+{
+  if (QueueItem * i = byId(id); i && i->St == QueueItem::Pending)
+  {
+    i->Force = true;
+    startNext();
+  }
+}
+
+void TransferQueue::setPaused(int id, bool pause)
+{
+  QueueItem * i = byId(id);
+  if (!i || i->St != QueueItem::Running || i->Paused == pause || !i->Conn)
+    return;
+  i->Paused = pause;
+  static_cast<Connection *>(i->Conn)->Fs->pauseTransfer(pause);
+  emit changed();
+}
+
+void TransferQueue::setPausedAll(bool pause)
+{
+  QList<int> ids;
+  for (const QueueItem & i : std::as_const(FItems))
+    if (i.St == QueueItem::Running)
+      ids << i.Id;
+  for (int id : ids)
+    setPaused(id, pause);
+}
+
+// Oczekujący element przesuwany o jedną pozycję wśród oczekujących
+bool TransferQueue::move(int id, int delta)
+{
+  for (int n = 0; n < FItems.size(); ++n)
+    if (FItems[n].Id == id)
+    {
+      const int m = n + delta;
+      if (FItems[n].St != QueueItem::Pending || m < 0 || m >= FItems.size() || FItems[m].St != QueueItem::Pending)
+        return false;
+      FItems.swapItemsAt(n, m);
+      emit changed();
+      return true;
+    }
+  return false;
+}
+
+void TransferQueue::deleteAllDone()
+{
+  bool any = false;
+  for (int n = FItems.size() - 1; n >= 0; --n)
+    if (FItems[n].St == QueueItem::Done)
+    {
+      FItems.removeAt(n);
+      any = true;
+    }
+  if (any)
+    emit changed();
+}
+
+void TransferQueue::setSpeed(int id, quint32 cps)
+{
+  QueueItem * i = byId(id);
+  if (!i)
+    return;
+  i->Params.CPSLimit = cps;
+  if (i->St == QueueItem::Running && i->Conn)
+    static_cast<Connection *>(i->Conn)->Fs->setSpeedLimit(int(cps));
+  emit changed();
+}
+
+void TransferQueue::setEnabled(bool enabled)
+{
+  if (FEnabled == enabled)
+    return;
+  FEnabled = enabled;
+  emit changed();
+  startNext();
+}
+
+bool TransferQueue::hasActive() const
+{
+  for (const QueueItem & i : FItems)
+    if (i.St == QueueItem::Pending || i.St == QueueItem::Connecting || i.St == QueueItem::Running)
+      return true;
+  return false;
+}
+
+// TTerminalQueue: wolne połączenie bierze następny element; nowe połączenia do QueueTransfersLimit.
+// Wyłączona kolejka nie startuje oczekujących; "Wykonaj teraz" (Force) – także ponad limit.
 void TransferQueue::startNext()
 {
-  const int limit = qMax(1, config().QueueTransfersLimit);
+  const int baseLimit = qMax(1, config().QueueTransfersLimit);
   for (;;)
   {
     QueueItem * next = nullptr;
     for (QueueItem & i : FItems)
-      if (i.St == QueueItem::Pending)
+      if (i.St == QueueItem::Pending && i.Force)
       {
         next = &i;
         break;
       }
+    if (!next && FEnabled)
+      for (QueueItem & i : FItems)
+        if (i.St == QueueItem::Pending)
+        {
+          next = &i;
+          break;
+        }
     if (!next)
       return;
+    int busy = 0;
+    for (Connection * c : std::as_const(FConnections))
+      busy += c->Item != 0 ? 1 : 0;
+    const int limit = next->Force ? qMax(baseLimit, busy + 1) : baseLimit;
     Connection * idle = nullptr;
     for (Connection * c : std::as_const(FConnections))
       if (c->Connected && c->Item == 0)
@@ -215,6 +313,9 @@ void TransferQueue::startOn(Connection * c, QueueItem & item)
   item.Conn = c;
   item.St = QueueItem::Running;
   item.Timer.start();
+  item.Paused = false;
+  c->Fs->pauseTransfer(false);
+  c->Fs->setSpeedLimit(-1);
   item.TransferId = item.Sync ? c->Fs->synchronizeExecute(item.SyncItems, item.SyncTimestamp, item.Params)
                               : c->Fs->transfer(item.Upload, item.Sources, item.Target, item.Move, item.NoConfirm, item.Params);
   emit changed();

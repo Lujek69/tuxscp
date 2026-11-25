@@ -73,6 +73,8 @@ public slots:
 
 public:
   std::atomic<int> FCancelId{0};   // ustawiane bezpośrednio z wątku GUI
+  std::atomic<bool> FPaused{false};      // kolejka: wstrzymany element (QueueItemPauseAction)
+  std::atomic<int> FCpsOverride{-1};     // kolejka: limit prędkości zmieniony w trakcie (B/s, -1 = z ustawień)
 
 signals:
   void progress(const QString & message);
@@ -433,7 +435,19 @@ int RemoteWorker::confirmResume(const QString & fileName, bool partialBigger)
 
 bool RemoteWorker::throttle(qint64 delta)
 {
-  if (FParams.CPSLimit == 0)
+  // Wstrzymany element kolejki: wątek czeka (połączenie zostaje otwarte), średnia prędkość od nowa
+  auto waitWhilePaused = [this] {
+    while (FPaused.load() && !canceled())
+      QThread::msleep(100);
+    FThrottleTimer.invalidate();
+    FThrottleBytes = 0;
+    return !canceled();
+  };
+  if (FPaused.load())
+    return waitWhilePaused();
+  const int forced = FCpsOverride.load();
+  const qint64 limit = forced >= 0 ? forced : qint64(FParams.CPSLimit);
+  if (limit == 0)
     return true;
   if (!FThrottleTimer.isValid())
     FThrottleTimer.start();
@@ -441,12 +455,14 @@ bool RemoteWorker::throttle(qint64 delta)
   // Czekaj, aż średnia prędkość od początku operacji spadnie do limitu
   for (;;)
   {
-    const qint64 due = FThrottleBytes * 1000 / qint64(FParams.CPSLimit);
+    const qint64 due = FThrottleBytes * 1000 / limit;
     const qint64 wait = due - FThrottleTimer.elapsed();
     if (wait <= 0)
       return true;
     if (canceled())
       return false;
+    if (FPaused.load())
+      return waitWhilePaused();
     QThread::msleep(ulong(qMin<qint64>(wait, 100)));
   }
 }
@@ -1478,6 +1494,16 @@ int RemoteFileSystem::findFiles(const QString & directory, const QString & mask)
 void RemoteFileSystem::cancelTransfer(int id)
 {
   FWorker->FCancelId.store(id);
+}
+
+void RemoteFileSystem::pauseTransfer(bool pause)
+{
+  FWorker->FPaused.store(pause);
+}
+
+void RemoteFileSystem::setSpeedLimit(int cps)
+{
+  FWorker->FCpsOverride.store(cps);
 }
 
 void RemoteFileSystem::list(const QString & path)

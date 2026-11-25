@@ -46,6 +46,9 @@
 #include <QInputDialog>
 #include <QDragEnterEvent>
 #include <QMimeData>
+#include <QHBoxLayout>
+#include <QLineEdit>
+#include <QWidgetAction>
 #include <QStorageInfo>
 #include <QStandardPaths>
 #include <QMenu>
@@ -157,6 +160,7 @@ MainWindow::MainWindow(UiDef * ui, QWidget * parent) : QMainWindow(parent), FUi(
       FRemote->refresh();
   });
   connectActions();
+  connectQueueActions();
   updateCustomCommandShortcuts();
   applyConfiguration();
   updateBookmarkShortcuts();
@@ -275,6 +279,7 @@ QWidget * MainWindow::buildQueue(QWidget * parent)
   {
     QToolBar * tb = FUi->makeToolBar(d.toObject(), panel, nullptr);
     tb->setMovable(false);
+    tb->setVisible(config().QueueViewToolBar);
     v->addWidget(tb);
   }
 
@@ -306,6 +311,270 @@ void MainWindow::fillDemoQueue()
   };
   add(tr("Upload"), QDir::homePath() + "/projekt.tar.gz", "/var/backups/", "48,2 MB", "0:00:12", "4,02 MB/s", 63);
   add(tr("Download"), "/var/log/syslog.1", QDir::homePath() + "/", "0 B", "", "", 0);
+}
+
+// ---------------------------------------------------------------------------
+// Panel kolejki
+
+int MainWindow::queueSelected() const
+{
+  const QTreeWidgetItem * row = FQueueView ? FQueueView->currentItem() : nullptr;
+  return row ? row->data(0, Qt::UserRole).toInt() : 0;
+}
+
+void MainWindow::connectQueueActions()
+{
+  auto on = [this](const char * name, auto fn) {
+    if (QAction * a = FUi->action(name))
+      connect(a, &QAction::triggered, this, fn);
+  };
+  auto withItem = [this](auto fn) {
+    return [this, fn] {
+      if (const int id = queueSelected(); FQueue && id)
+        fn(id);
+    };
+  };
+  on("QueueItemExecuteAction", withItem([this](int id) { FQueue->execute(id); }));
+  on("QueueItemPauseAction", withItem([this](int id) { FQueue->setPaused(id, true); }));
+  on("QueueItemResumeAction", withItem([this](int id) { FQueue->setPaused(id, false); }));
+  on("QueueItemDeleteAction", withItem([this](int id) { FQueue->cancel(id); }));
+  on("QueueItemUpAction", withItem([this](int id) { FQueue->move(id, -1); }));
+  on("QueueItemDownAction", withItem([this](int id) { FQueue->move(id, 1); }));
+  on("QueuePauseAllAction", [this] { if (FQueue) FQueue->setPausedAll(true); });
+  on("QueueResumeAllAction", [this] { if (FQueue) FQueue->setPausedAll(false); });
+  on("QueueDeleteAllAction", [this] { if (FQueue) FQueue->cancelAll(); });
+  on("QueueDeleteAllDoneAction", [this] { if (FQueue) FQueue->deleteAllDone(); });
+  on("QueueEnableAction", [this] { if (FQueue) FQueue->setEnabled(!FQueue->isEnabled()); updateQueueActions(); });
+  on("QueueGoToAction", [this] {
+    if (!FQueuePanel->isVisible())
+      setQueueVisible(true);
+    FQueueView->setFocus();
+  });
+  on("QueuePreferencesAction", [this] { showPreferences("QueueSheet"); });
+  on("QueueIdleOnceEmptyAction", [this] { setOnceEmpty(OnceIdle); });
+  on("QueueDisconnectOnceEmptyAction2", [this] { setOnceEmpty(OnceDisconnect); });
+  on("QueueSuspendOnceEmptyAction2", [this] { setOnceEmpty(OnceSuspend); });
+  on("QueueShutDownOnceEmptyAction2", [this] { setOnceEmpty(OnceShutDown); });
+  // CycleQueueOnceEmptyAction: następna akcja z listy
+  on("QueueCycleOnceEmptyAction", [this] { setOnceEmpty((FOnceEmpty + 1) % 4); });
+  on("QueueShowAction", [this] { setQueueShow(0); });
+  on("QueueHideWhenEmptyAction", [this] { setQueueShow(1); });
+  on("QueueHideAction", [this] { setQueueShow(2); });
+  on("QueueToolbarAction", [this] {
+    config().QueueViewToolBar = !config().QueueViewToolBar;
+    for (QToolBar * tb : FQueuePanel->findChildren<QToolBar *>())
+      tb->setVisible(config().QueueViewToolBar);
+    updateQueueActions();
+  });
+  on("QueueResetLayoutColumnsAction", [this] {
+    const int widths[] = {70, 170, 170, 80, 80, 80, 80};
+    for (int i = 0; i < 7; ++i)
+      FQueueView->header()->resizeSection(i, widths[i]);
+  });
+  for (const char * a : {"QueueIdleOnceEmptyAction", "QueueDisconnectOnceEmptyAction2", "QueueSuspendOnceEmptyAction2",
+                         "QueueShutDownOnceEmptyAction2", "QueueShowAction", "QueueHideWhenEmptyAction", "QueueHideAction",
+                         "QueueEnableAction", "QueueToolbarAction", "QueueCycleOnceEmptyAction", "QueueFileListAction"})
+    if (QAction * act = FUi->action(a))
+      act->setCheckable(true);
+  // Pełna lista plików elementu kolejki – jeszcze nie
+  if (QAction * a = FUi->action("QueueFileListAction"))
+    a->setEnabled(false);
+  FQueueView->setContextMenuPolicy(Qt::CustomContextMenu);
+  connect(FQueueView, &QWidget::customContextMenuRequested, this, &MainWindow::queueContextMenu);
+  connect(FQueueView, &QTreeWidget::currentItemChanged, this, &MainWindow::updateQueueActions);
+  // Podwójne kliknięcie: oczekujący – wykonaj teraz (QueueView3DblClick → DefaultQueueOperation)
+  connect(FQueueView, &QTreeWidget::itemDoubleClicked, this, [this] {
+    if (const QueueItem * i = FQueue ? FQueue->item(queueSelected()) : nullptr; i && i->St == QueueItem::Pending)
+      FQueue->execute(i->Id);
+  });
+  updateQueueActions();
+}
+
+// TQueueController::AllowOperation + UPD w TNonVisualDataModule
+void MainWindow::updateQueueActions()
+{
+  const QueueItem * i = FQueue ? FQueue->item(queueSelected()) : nullptr;
+  auto set = [this](const char * name, bool enabled, int visible = -1, int checked = -1) {
+    if (QAction * a = FUi->action(name))
+    {
+      a->setEnabled(enabled);
+      if (visible >= 0) a->setVisible(visible);
+      if (checked >= 0) a->setChecked(checked);
+    }
+  };
+  const bool pending = i && i->St == QueueItem::Pending;
+  const bool running = i && i->St == QueueItem::Running && !i->Paused;
+  const bool paused = i && i->St == QueueItem::Running && i->Paused;
+  bool prevPending = false;
+  if (pending)
+  {
+    const auto & items = FQueue->items();
+    for (int n = 1; n < items.size(); ++n)
+      if (items[n].Id == i->Id)
+        prevPending = items[n - 1].St == QueueItem::Pending;
+  }
+  bool lastItem = true;
+  if (i)
+    lastItem = FQueue->items().last().Id == i->Id;
+  bool anyRunning = false, anyPaused = false;
+  if (FQueue)
+    for (const QueueItem & q : FQueue->items())
+    {
+      anyRunning = anyRunning || (q.St == QueueItem::Running && !q.Paused);
+      anyPaused = anyPaused || (q.St == QueueItem::Running && q.Paused);
+    }
+  // Pytania i błędy elementów kolejki są pokazywane od razu – te akcje są zawsze ukryte
+  for (const char * a : {"QueueItemQueryAction", "QueueItemErrorAction", "QueueItemPromptAction"})
+    set(a, false, 0);
+  set("QueueItemExecuteAction", pending, pending || (!running && !paused));
+  set("QueueItemPauseAction", running, running);
+  set("QueueItemResumeAction", paused, paused);
+  set("QueueItemDeleteAction", i != nullptr);
+  set("QueueItemUpAction", pending && prevPending);
+  set("QueueItemDownAction", pending && !lastItem);
+  set("QueuePauseAllAction", anyRunning);
+  set("QueueResumeAllAction", anyPaused);
+  set("QueueDeleteAllAction", FQueue && FQueue->hasActive());
+  bool anyDone = false;
+  if (FQueue)
+    for (const QueueItem & q : FQueue->items())
+      anyDone = anyDone || q.St == QueueItem::Done;
+  set("QueueDeleteAllDoneAction", anyDone);
+  set("QueueEnableAction", FQueue != nullptr, -1, FQueue && FQueue->isEnabled());
+  set("QueueGoToAction", true);
+  const bool session = FQueue != nullptr;
+  set("QueueIdleOnceEmptyAction", session, -1, FOnceEmpty == OnceIdle);
+  set("QueueDisconnectOnceEmptyAction2", session, -1, FOnceEmpty == OnceDisconnect);
+  set("QueueSuspendOnceEmptyAction2", session, -1, FOnceEmpty == OnceSuspend);
+  set("QueueShutDownOnceEmptyAction2", session, -1, FOnceEmpty == OnceShutDown);
+  set("QueueCycleOnceEmptyAction", session, -1, FOnceEmpty != OnceIdle);
+  // Ikona przycisku "Po opróżnieniu" = ikona bieżącej akcji
+  static const char * const onceNames[] = {"QueueIdleOnceEmptyAction", "QueueDisconnectOnceEmptyAction2",
+                                           "QueueSuspendOnceEmptyAction2", "QueueShutDownOnceEmptyAction2"};
+  if (QAction * cycle = FUi->action("QueueCycleOnceEmptyAction"))
+    if (QAction * cur = FUi->action(onceNames[FOnceEmpty]))
+      cycle->setIcon(cur->icon());
+  set("QueueShowAction", true, -1, config().QueueViewShow == 0);
+  set("QueueHideWhenEmptyAction", true, -1, config().QueueViewShow == 1);
+  set("QueueHideAction", true, -1, config().QueueViewShow == 2);
+  set("QueueToolbarAction", FQueuePanel && FQueuePanel->isVisible(), -1, config().QueueViewToolBar);
+}
+
+// QueuePopup z NonVisual.dfm
+void MainWindow::queueContextMenu(const QPoint & pos)
+{
+  updateQueueActions();
+  QMenu menu(this);
+  auto add = [this, &menu](QMenu * m, const char * name) {
+    if (QAction * a = FUi->action(name); a && a->isVisible())
+      m->addAction(a);
+  };
+  for (const char * a : {"QueueItemQueryAction", "QueueItemErrorAction", "QueueItemPromptAction"})
+    add(&menu, a);
+  menu.addSeparator();
+  for (const char * a : {"QueueItemExecuteAction", "QueueItemPauseAction", "QueueItemResumeAction", "QueueItemDeleteAction"})
+    add(&menu, a);
+  // QueuePopupSpeedComboBoxItem: limit prędkości elementu (KB/s)
+  const QueueItem * item = FQueue ? FQueue->item(queueSelected()) : nullptr;
+  if (item && item->St != QueueItem::Done && !item->Sync)
+  {
+    auto * w = new QWidget(&menu);
+    auto * h = new QHBoxLayout(w);
+    h->setContentsMargins(28, 2, 6, 2);
+    h->addWidget(new QLabel(tr("Speed (KB/s):"), w));
+    auto * combo = new QComboBox(w);
+    combo->setEditable(true);
+    combo->addItem(CopyParam::speedText(0));
+    for (int kb : {1024, 512, 256, 128, 64, 32, 16, 8})
+      combo->addItem(QString::number(kb));
+    combo->setEditText(CopyParam::speedText(item->Params.CPSLimit));
+    h->addWidget(combo, 1);
+    auto apply = [this, combo, id = item->Id, &menu] {
+      quint32 cps = 0;
+      if (CopyParam::parseSpeed(combo->currentText(), cps) && FQueue)
+        FQueue->setSpeed(id, cps);
+      menu.close();
+    };
+    connect(combo, &QComboBox::activated, &menu, apply);
+    connect(combo->lineEdit(), &QLineEdit::returnPressed, &menu, apply);
+    auto * wa = new QWidgetAction(&menu);
+    wa->setDefaultWidget(w);
+    menu.addAction(wa);
+  }
+  menu.addSeparator();
+  add(&menu, "QueueItemUpAction");
+  add(&menu, "QueueItemDownAction");
+  menu.addSeparator();
+  add(&menu, "QueueEnableAction");
+  QMenu * all = menu.addMenu(tr("&All"));
+  all->setToolTip(tr("Mass queue management commands"));
+  for (const char * a : {"QueuePauseAllAction", "QueueResumeAllAction", "QueueDeleteAllAction"})
+    add(all, a);
+  all->addSeparator();
+  add(all, "QueueDeleteAllDoneAction");
+  if (QAction * cycle = FUi->action("QueueCycleOnceEmptyAction"))
+  {
+    QMenu * once = menu.addMenu(cycle->icon(), cycle->text());
+    for (const char * a : {"QueueIdleOnceEmptyAction", "QueueDisconnectOnceEmptyAction2", "QueueSuspendOnceEmptyAction2",
+                           "QueueShutDownOnceEmptyAction2"})
+      add(once, a);
+  }
+  QMenu * options = menu.addMenu(tr("&Options"));
+  options->setToolTip(tr("Configure queue list"));
+  for (const char * a : {"QueueShowAction", "QueueHideWhenEmptyAction", "QueueHideAction"})
+    add(options, a);
+  options->addSeparator();
+  add(options, "QueueToolbarAction");
+  add(options, "QueueFileListAction");
+  options->addSeparator();
+  add(options, "QueueResetLayoutColumnsAction");
+  options->addSeparator();
+  add(options, "QueuePreferencesAction");
+  menu.exec(FQueueView->viewport()->mapToGlobal(pos));
+}
+
+void MainWindow::setOnceEmpty(int op)
+{
+  FOnceEmpty = op;
+  updateQueueActions();
+}
+
+void MainWindow::setQueueShow(int show)
+{
+  config().QueueViewShow = show;
+  config().save();
+  setQueueVisible(show == 0 || (show == 1 && FQueue && !FQueue->isEmpty()));
+  updateQueueActions();
+}
+
+// Terminal->CloseOnCompletion po opróżnieniu kolejki: rozłączenie (i pytanie o zamknięcie
+// programu – EXIT_ON_COMPLETION / DISCONNECT_ON_COMPLETION), uśpienie albo wyłączenie komputera
+void MainWindow::onQueueEmpty(SessionTab * tab)
+{
+  const int op = FOnceEmpty;
+  setOnceEmpty(OnceIdle);   // ResetQueueOnceEmptyOperation
+  if (op == OnceIdle)
+    return;
+  if (op == OnceShutDown)
+  {
+    FForceClose = true;
+    close();
+    QProcess::startDetached("systemctl", {"poweroff"});
+    return;
+  }
+  closeSessionTab(tab);
+  if (op == OnceSuspend)
+    QProcess::startDetached("systemctl", {"suspend"});   // pytanie pojawi się po wybudzeniu
+  const QString closed = tr("All background transfers were finished. Connection was closed.");
+  const QString text = FSessions.isEmpty()
+    ? tr("%1\n\nDo you want to close application?").arg(closed)
+    : tr("%s\n\nDo you want to terminate %1 remaining session(s) and close the application?").arg(FSessions.size())
+        .replace("%s", closed);
+  if (QMessageBox::question(this, AppName, text, QMessageBox::Yes | QMessageBox::No) == QMessageBox::Yes)
+  {
+    FForceClose = true;
+    close();
+  }
 }
 
 void MainWindow::setQueueVisible(bool visible)
@@ -351,8 +620,6 @@ void MainWindow::connectActions()
   };
   on("CloseApplicationAction2", [this] { close(); });
   on("QueueToggleShowAction", [this] { setQueueVisible(!FQueuePanel->isVisible()); });
-  on("QueueShowAction", [this] { setQueueVisible(true); });
-  on("QueueHideAction", [this] { setQueueVisible(false); });
   on("AboutAction", [] {});
   on("PreferencesAction", [this] { showPreferences(); });
   on("FullSynchronizeAction2", [this] { synchronize(); });
@@ -1028,7 +1295,7 @@ void MainWindow::filterPanel(FilePanel * panel)
 // TCustomScpExplorerForm::FormCloseQuery: CLOSE_SESSION / CLOSE_SESSIONS (ConfirmClosingSession)
 void MainWindow::closeEvent(QCloseEvent * e)
 {
-  if (!FSessions.isEmpty() && config().ConfirmClosingSession)
+  if (!FSessions.isEmpty() && config().ConfirmClosingSession && !FForceClose)
   {
     const QString text = FSessions.size() == 1
                            ? tr("Terminate session '%1' and close application?").arg(FSessions.first()->Data.sessionName())
@@ -1206,6 +1473,16 @@ void MainWindow::openSession(const SessionData & data)
     connect(fs, &RemoteFileSystem::connectionLost, this, [this, tab](const QString & msg) { onConnectionLost(tab, msg); });
     connect(tab->Queue, &TransferQueue::changed, this, [this, tab] {
       if (FCurrent == tab) rebuildQueueView();
+      // Kolejka opróżniona: akcja "Po opróżnieniu" (TCustomScpExplorerForm::QueueChanged)
+      const bool active = tab->Queue->hasActive();
+      if (active)
+        tab->Queue->setProperty("wasActive", true);
+      else if (tab->Queue->property("wasActive").toBool())
+      {
+        tab->Queue->setProperty("wasActive", false);
+        if (FCurrent == tab && FOnceEmpty != OnceIdle)
+          QTimer::singleShot(0, this, [this, tab] { if (FSessions.contains(tab)) onQueueEmpty(tab); });
+      }
     });
     connect(tab->Queue, &TransferQueue::itemProgress, this, [this, tab](int id) {
       if (FCurrent == tab) updateQueueRow(id);
@@ -1521,9 +1798,13 @@ void MainWindow::transfer(bool upload, const QStringList & sources, const QStrin
 
 void MainWindow::rebuildQueueView()
 {
+  const int current = queueSelected();
   FQueueView->clear();
   if (!FQueue)
+  {
+    updateQueueActions();
     return;
+  }
   for (const QueueItem & i : FQueue->items())
   {
     auto * row = new QTreeWidgetItem(FQueueView);
@@ -1534,7 +1815,10 @@ void MainWindow::rebuildQueueView()
     bar->setFixedHeight(15);
     FQueueView->setItemWidget(row, 6, bar);
     updateQueueRow(i.Id);
+    if (i.Id == current)
+      FQueueView->setCurrentItem(row);
   }
+  updateQueueActions();
   // QueueView.Show: qvShow / qvHideWhenEmpty / qvHide
   setQueueVisible(config().QueueViewShow == 0 || (config().QueueViewShow == 1 && !FQueue->isEmpty()));
 }
@@ -1558,6 +1842,9 @@ void MainWindow::updateQueueRow(int id)
       case QueueItem::Pending: row->setText(3, tr("Waiting...")); break;
       case QueueItem::Connecting: row->setText(3, tr("Connecting...")); break;
       case QueueItem::Done: row->setText(3, tr("Completed")); break;   // QUEUE_DONE
+      case QueueItem::Running:
+        row->setText(3, i->Paused ? tr("Suspended") : DirModel::formatBytes(p.Done));   // QUEUE_PAUSED
+        break;
       default: row->setText(3, DirModel::formatBytes(p.Done)); break;
     }
     const qint64 s = (i->ElapsedMs >= 0 ? i->ElapsedMs : i->Timer.isValid() ? i->Timer.elapsed() : 0) / 1000;
@@ -1631,7 +1918,35 @@ void MainWindow::debugCopy(const QString & spec)
     FRemote->view()->setCurrentIndex(FRemote->model()->index(row, 0));
   FRemote->view()->setFocus();
   setActivePanel(FRemote);
-  if (op == "copy") copyFiles(FRemote);
+  if (op == "queue" || op == "queuepause" || op == "queuemenu")
+  {
+    // Panel kolejki z prawdziwym transferem: plik lokalny "name" wysyłany z limitem 64 KB/s,
+    // queuepause – wstrzymany po 1 s, queuemenu – menu kontekstowe (zrzut do LINUXSCP_POPUP_SHOT)
+    CopyParam slow = config().currentCopyParam();
+    slow.CPSLimit = 64 * 1024;
+    setQueueShow(0);
+    const int id = FQueue->add(true, {name}, FRemote->model()->path(), false, true, &slow);
+    FQueue->add(true, {name}, FRemote->model()->path(), false, true, &slow);
+    QTimer::singleShot(1000, this, [this, op, id] {
+      for (int r = 0; r < FQueueView->topLevelItemCount(); ++r)
+        if (FQueueView->topLevelItem(r)->data(0, Qt::UserRole).toInt() == id)
+          FQueueView->setCurrentItem(FQueueView->topLevelItem(r));
+      if (op == "queuepause")
+        FQueue->setPaused(id, true);
+      if (op == "queuemenu")
+      {
+        QTimer::singleShot(300, [] {
+          if (QWidget * p = QApplication::activePopupWidget())
+          {
+            p->grab().save(qEnvironmentVariable("LINUXSCP_POPUP_SHOT"));
+            p->close();
+          }
+        });
+        queueContextMenu(QPoint(40, 10));
+      }
+    });
+  }
+  else if (op == "copy") copyFiles(FRemote);
   else if (op == "properties") FRemote->showProperties();
   else if (op == "mkdir") FRemote->createDirectory();
   else if (op == "rename") FRemote->renameCurrent();
