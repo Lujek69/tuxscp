@@ -5,6 +5,7 @@
 #include "publickey.h"
 #include "dirtree.h"
 #include "extensiondialog.h"
+#include "configtools.h"
 #include "selectmask.h"
 #include "infodialogs.h"
 #include "localcopy.h"
@@ -81,6 +82,10 @@
 #include <QKeyEvent>
 #include <QListWidget>
 #include <QFontDatabase>
+#include <QDBusInterface>
+#include <QDBusConnection>
+#include <QSystemTrayIcon>
+#include <QTcpSocket>
 #include <QProgressDialog>
 #include <QCheckBox>
 
@@ -167,7 +172,7 @@ MainWindow::MainWindow(UiDef * ui, QWidget * parent) : QMainWindow(parent), FUi(
     connect(p, &FilePanel::filterRequested, this, &MainWindow::filterPanel);
     connect(p, &FilePanel::filesDropped, this,
             [this](FilePanel * target, int side, const QStringList & sources, const QString & dir, bool move) {
-      transfer(target == FRemote, sources, dir, move && side != 2);   // z innego programu zawsze kopia
+      transfer(target == FRemote, sources, dir, move && side != 2, true);   // z innego programu zawsze kopia
     });
   }
   FRemote->setDragDownloader([this](const QStringList & paths) { return downloadForDrag(paths); });
@@ -859,8 +864,8 @@ void MainWindow::applyInterface(bool explorer)
   connectBands();
   applyInterfaceLayout();
   applyInterfaceShortcuts();
+  applyShortcutScheme();
   applyToolbarLook();
-  FUi->updateSubmenuShortcuts();
   updateSessionActions();
 }
 
@@ -1059,12 +1064,12 @@ QStringList MainWindow::workspaceNames()
   return out;
 }
 
-void MainWindow::saveWorkspace(const QString & presetName)
+void MainWindow::saveWorkspace(const QString & presetName, bool savePasswordsPreset)
 {
   if (FSessions.isEmpty())
     return;
   QString ws = presetName;
-  bool savePasswords = false;
+  bool savePasswords = savePasswordsPreset;
   if (ws.isEmpty())
   {
   CustomDialog d(this, tr("Save workspace as"));
@@ -1145,6 +1150,18 @@ void MainWindow::openInTerminal()
   if (!FCurrent)
     return;
   const SessionData & d = FCurrent->Data;
+  // PuttyPath (Preferencje > Aplikacje): własne polecenie terminala z wzorcami poleceń własnych
+  // (!@ host, !U użytkownik, !# port, !K klucz, !/ katalog zdalny, !N nazwa sesji)
+  if (!config().PuttyPath.trimmed().isEmpty())
+  {
+    const CustomCommandData data = CustomCommandData::fromSession(FCurrent->Session);
+    const QString command = CustomCommand::fileCommand(config().PuttyPath, CustomCommand::Local, data,
+                                                       FRemote->model()->path(), QString(), QString(),
+                                                       FLocal->model()->path());
+    if (!QProcess::startDetached("/bin/sh", {"-c", command}, QDir::homePath()))
+      MessageDlg::operationError(this, tr("Cannot execute '%1'.").arg(command));
+    return;
+  }
   QStringList ssh = {"ssh", "-p", QString::number(d.PortNumber)};
   if (!d.PublicKeyFile.isEmpty())
     ssh << "-i" << d.PublicKeyFile;
@@ -1444,10 +1461,10 @@ void MainWindow::applyLocalBrowserMode(bool on)
 }
 
 // TScpCommanderForm::LocalLocalCopy: okno CopyLocal (gdy ConfirmTransferring), kopia, odświeżenie paneli
-void MainWindow::localLocalCopy(const QStringList & sources, const QString & targetDir, bool move)
+void MainWindow::localLocalCopy(const QStringList & sources, const QString & targetDir, bool move, bool dragDrop)
 {
   QString dir = targetDir, mask = QStringLiteral("*.*");
-  if (config().ConfirmTransferring)
+  if (confirmTransfer(dragDrop))
   {
     bool doNotShow = false;
     if (!LocalCopy::dialog(this, move, sources, dir, mask, doNotShow))
@@ -1660,10 +1677,66 @@ void MainWindow::onQueueEmpty(SessionTab * tab)
     ? tr("%1\n\nDo you want to close application?").arg(closed)
     : tr("%s\n\nDo you want to terminate %1 remaining session(s) and close the application?").arg(FSessions.size())
         .replace("%s", closed);
-  if (MessageDlg::confirm(this, text))
+  // ConfirmExitOnCompletion: pytanie z "Nie pytaj więcej" (zaznaczone = tak i bez pytania następnym razem)
+  bool yes = true;
+  if (config().ConfirmExitOnCompletion)
+  {
+    bool never = false;
+    MessageDlg::Params p;
+    p.NeverAskAgainCheck = true;
+    p.NeverAskAgain = &never;
+    yes = MessageDlg::show(this, text, MessageDlg::Information, MessageDlg::Yes | MessageDlg::No, p) == MessageDlg::Yes;
+    if (never && yes)
+    {
+      config().ConfirmExitOnCompletion = false;
+      config().save();
+    }
+  }
+  if (yes)
   {
     FForceClose = true;
     close();
+  }
+}
+
+// Powiadomienie pulpitu (org.freedesktop.Notifications; zamiast dymka w zasobniku Windows), wg
+// Preferencje > Środowisko > Powiadomienia; z ikoną zasobnika – jego dymek, gdy usługi nie ma
+void MainWindow::notify(const QString & title, const QString & message)
+{
+  if (!config().BalloonNotifications)
+    return;
+  QDBusInterface notifications("org.freedesktop.Notifications", "/org/freedesktop/Notifications",
+                               "org.freedesktop.Notifications", QDBusConnection::sessionBus());
+  if (notifications.isValid())
+  {
+    notifications.asyncCall("Notify", AppName, 0u, QString("tuxscp"), title, message, QStringList(),
+                            QVariantMap{{"desktop-entry", QString("tuxscp")}}, 5000);
+    return;
+  }
+  if (FTray && FTray->isVisible())
+    FTray->showMessage(title, message, QSystemTrayIcon::Information, 5000);
+}
+
+// MinimizeToTray: zminimalizowane okno znika do zasobnika (tylko gdy środowisko ma zasobnik)
+void MainWindow::changeEvent(QEvent * e)
+{
+  QMainWindow::changeEvent(e);
+  if (e->type() == QEvent::WindowStateChange && (windowState() & Qt::WindowMinimized) && config().MinimizeToTray &&
+      QSystemTrayIcon::isSystemTrayAvailable())
+  {
+    if (!FTray)
+    {
+      FTray = new QSystemTrayIcon(windowIcon(), this);
+      FTray->setToolTip(windowTitle());
+      connect(FTray, &QSystemTrayIcon::activated, this, [this] {
+        showNormal();
+        activateWindow();
+        FTray->hide();
+      });
+    }
+    FTray->setToolTip(windowTitle());
+    FTray->show();
+    QTimer::singleShot(0, this, &QWidget::hide);
   }
 }
 
@@ -1864,7 +1937,7 @@ void MainWindow::connectActions()
   keys("RemoteCopyToAction", {QKeySequence(Qt::SHIFT | Qt::Key_F5)});
   keys("RemoteMoveToAction", {QKeySequence(Qt::SHIFT | Qt::Key_F6)});
   keys("RemoteFindFilesAction2", {QKeySequence(Qt::ALT | Qt::Key_F7)});
-  FUi->updateSubmenuShortcuts();
+  applyShortcutScheme();
   auto * hidden = new QShortcut(QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_H), this);
   connect(hidden, &QShortcut::activated, this, [] {
     config().ShowHiddenFiles = !config().ShowHiddenFiles;
@@ -1875,6 +1948,61 @@ void MainWindow::connectActions()
   for (auto it = FUi->actions().begin(); it != FUi->actions().end(); ++it)
     if (!it.key().startsWith("Local") && !it.key().startsWith("Remote"))
       addAction(it.value());
+}
+
+// Zestaw skrótów (TNonVisualDataModule::CommanderShortcuts / ExplorerShortcuts): w Commanderze
+// ScpCommander.ExplorerKeyboardShortcuts zmienia Kopiuj (Ctrl+K), Odśwież (F5), Znajdź (F3), Ctrl+F4;
+// interfejs Explorer ma własne skróty
+void MainWindow::applyShortcutScheme()
+{
+  auto keys = [this](const char * name, std::initializer_list<QKeySequence> k) {
+    if (QAction * a = FUi->action(name)) a->setShortcuts(QList<QKeySequence>(k));
+  };
+  using K = QKeySequence;
+  const bool ex = !FExplorer && config().ExplorerKeyboardShortcuts;
+  if (FExplorer)
+  {
+    keys("CurrentCreateDirAction", {K(Qt::CTRL | Qt::Key_D)});
+    keys("CurrentEditAction", {K(Qt::CTRL | Qt::Key_E)});
+    keys("CurrentAddEditLinkAction", {K(Qt::CTRL | Qt::ALT | Qt::Key_L)});
+    keys("CurrentEditInternalAction", {});
+    keys("CurrentDeleteAction", {K(Qt::Key_Delete)});
+    keys("CurrentPropertiesAction", {K(Qt::ALT | Qt::Key_Return)});
+    keys("RemoteCopyAction", {K(Qt::CTRL | Qt::Key_T)});
+    keys("RemoteMoveAction", {K(Qt::CTRL | Qt::Key_M)});
+    keys("RemoteMoveToAction", {K(Qt::CTRL | Qt::ALT | Qt::Key_M)});
+    keys("RemoteRefreshAction", {K(Qt::Key_F5)});
+    keys("RemoteFindFilesAction2", {K(Qt::Key_F3)});
+    keys("RemotePathToClipboardAction2", {K(Qt::CTRL | Qt::SHIFT | Qt::Key_P)});
+    keys("NewFileAction", {K(Qt::CTRL | Qt::SHIFT | Qt::Key_E)});
+    keys("NewTabAction", {K(Qt::CTRL | Qt::Key_N)});
+    keys("CloseApplicationAction2", {K(Qt::ALT | Qt::Key_F4)});
+  }
+  else
+  {
+    keys("CurrentCreateDirAction", {K(Qt::Key_F7)});
+    keys("CurrentEditAction", {K(Qt::Key_F4)});
+    keys("CurrentAddEditLinkAction", {K(Qt::ALT | Qt::Key_F6)});
+    keys("CurrentEditInternalAction", {K(Qt::CTRL | Qt::ALT | Qt::Key_F4)});
+    keys("CurrentDeleteAction", {K(Qt::Key_F8), K(Qt::Key_Delete)});
+    keys("CurrentPropertiesAction", {K(Qt::Key_F9)});
+    keys("RemoteCopyAction", {ex ? K(Qt::CTRL | Qt::Key_K) : K(Qt::Key_F5)});
+    keys("LocalCopyAction", {ex ? K(Qt::CTRL | Qt::Key_K) : K(Qt::Key_F5)});
+    keys("RemoteMoveAction", {K(Qt::Key_F6)});
+    keys("RemoteMoveToAction", {K(Qt::SHIFT | Qt::Key_F6)});
+    keys("RemoteRefreshAction", {ex ? K(Qt::Key_F5) : K(Qt::CTRL | Qt::Key_R)});
+    keys("LocalRefreshAction", {ex ? K(Qt::Key_F5) : K(Qt::CTRL | Qt::Key_R)});
+    keys("RemoteFindFilesAction2", {ex ? K(Qt::Key_F3) : K(Qt::ALT | Qt::Key_F7)});
+    keys("NewFileAction", {K(Qt::SHIFT | Qt::Key_F4)});
+    keys("NewTabAction", {K(Qt::CTRL | Qt::Key_T)});
+    keys("CloseApplicationAction2", {K(Qt::Key_F10)});
+  }
+  // Ctrl+F4: sortowanie po rozszerzeniu, a przy skrótach Explorera – zamknięcie karty
+  for (const char * a : {"CurrentSortByExtAction", "LocalSortByExtAction2", "RemoteSortByExtAction2"})
+    keys(a, {(ex || FExplorer) ? K() : K(Qt::CTRL | Qt::Key_F4)});
+  keys("CloseTabAction", (ex || FExplorer) ? std::initializer_list<K>{K(Qt::CTRL | Qt::SHIFT | Qt::Key_D), K(Qt::CTRL | Qt::Key_F4)}
+                                           : std::initializer_list<K>{K(Qt::CTRL | Qt::SHIFT | Qt::Key_D)});
+  FUi->updateSubmenuShortcuts();
 }
 
 // TScpCommanderForm::OpenDirectory / AddBookmark: oba katalogi, bo profil lokalizacji
@@ -1957,9 +2085,39 @@ void MainWindow::transferPresetAutoSelect()
 
 // ---------------------------------------------------------------------------
 // Konsola (TConsoleDialog): po zamknięciu panel zdalny przechodzi do katalogu z "cd" albo się odświeża
+// EnsureCommandSessionFallback (PERFORM_ON_COMMAND_SESSION2): sesja SFTP nie wykonuje poleceń sama –
+// polecenia idą osobnym kanałem powłoki SSH; pytanie raz na kartę, z "Nie pytaj więcej" (ConfirmCommandSession)
+bool MainWindow::ensureCommandSession()
+{
+  if (!FCurrent || !(FProtocol == fsSFTP || FProtocol == fsSFTPonly) || FCurrent->CommandSessionConfirmed ||
+      !config().ConfirmCommandSession)
+    return true;
+  const QString text = tr("Do you want to open a separate shell session?\n\nCurrent %1 session does not support command you "
+                          "request. A separate shell session may be opened to process the command.\n \nNote: The server "
+                          "must provide Unix-like shell and the shell must use same path syntax as current %2 session.")
+                         .arg("SFTP", "SFTP");
+  bool never = false;
+  MessageDlg::Params p;
+  p.NeverAskAgainCheck = true;
+  p.NeverAskAgain = &never;
+  const bool ok = MessageDlg::show(this, MessageDlg::mainInstruction(text.section("\n\n", 0, 0)) + "\n\n" +
+                                           text.section("\n\n", 1),
+                                   MessageDlg::Confirmation, MessageDlg::OK | MessageDlg::Cancel, p) == MessageDlg::OK;
+  if (ok)
+  {
+    FCurrent->CommandSessionConfirmed = true;
+    if (never)
+    {
+      config().ConfirmCommandSession = false;
+      config().save();
+    }
+  }
+  return ok;
+}
+
 void MainWindow::openConsole(const QString & log, const QString & command)
 {
-  if (!FSftp || !FSftp->canExecute())
+  if (!FSftp || !FSftp->canExecute() || !ensureCommandSession())
     return;
   ConsoleDialog d(this, FSftp, FRemote->model()->path(), log, command);
   d.exec();
@@ -2233,6 +2391,8 @@ void MainWindow::runExtension(const Extension & e)
 // Polecenie zdalne w wątku połączenia; okno postępu z możliwością przerwania
 bool MainWindow::runRemoteCommand(const RemoteCommandJob & job, QString & output)
 {
+  if (!ensureCommandSession())
+    return false;
   QProgressDialog progress(tr("Executing custom command..."), tr("Cancel"), 0, 0, this);
   progress.setWindowModality(Qt::WindowModal);
   progress.setMinimumDuration(500);
@@ -2542,6 +2702,10 @@ void MainWindow::closeEvent(QCloseEvent * e)
       config().save();
     }
   }
+  // AutoSaveWorkspace: otwarte sesje zapisane jako przestrzeń robocza (z hasłami wg ustawienia)
+  if (config().AutoSaveWorkspace && !config().AutoWorkspace.isEmpty() &&
+      std::any_of(FSessions.cbegin(), FSessions.cend(), [](const SessionTab * t) { return !t->Local; }))
+    saveWorkspace(config().AutoWorkspace, config().AutoSaveWorkspacePasswords);
   config().save();   // układ kolumn paneli i inne ustawienia zmieniane w oknie
   // Katalogi tymczasowe tej sesji programu (edytowane i przeciągnięte pliki)
   for (const QString & dir : std::as_const(FTemporaryRoots))
@@ -2872,6 +3036,7 @@ void MainWindow::openSession(const SessionData & data)
     tab->RemotePath = data.RemoteDirectory.isEmpty() ? home : data.RemoteDirectory;
     tab->LocalPath = data.LocalDirectory.isEmpty() ? FLocal->model()->path() : data.LocalDirectory;
     tab->Queue = new TransferQueue(this, tabSession, this);   // z odszyfrowanymi hasłami
+    tab->Queue->setEnabled(config().EnableQueueByDefault);   // Preferencje > W tle
     tab->Queue->setLog(sessionLog, "[Background 1] ");
     connect(fs, &RemoteFileSystem::connectionLost, this, [this, tab](const QString & msg) { onConnectionLost(tab, msg); });
     connect(tab->Queue, &TransferQueue::changed, this, [this, tab] {
@@ -2883,6 +3048,8 @@ void MainWindow::openSession(const SessionData & data)
       else if (tab->Queue->property("wasActive").toBool())
       {
         tab->Queue->setProperty("wasActive", false);
+        if (!isActiveWindow())
+          notify(AppName, tr("Transfer queue is empty."));   // BALLOON_QUEUE_EMPTY
         if (FCurrent == tab && FOnceEmpty != OnceIdle)
           QTimer::singleShot(0, this, [this, tab] { if (FSessions.contains(tab)) onQueueEmpty(tab); });
       }
@@ -2903,19 +3070,44 @@ void MainWindow::openSession(const SessionData & data)
       // FlashTaskbar: zwrócenie uwagi, gdy okno jest w tle
       if (config().FlashTaskbar && !isActiveWindow())
         QApplication::alert(this);
+      // BalloonNotifications (PopupTrayBalloon): powiadomienie pulpitu, gdy okno jest w tle
+      if (!isActiveWindow() && !canceled)
+        notify(error.isEmpty() ? tr("Operation was completed") : tr("Error"),
+               error.isEmpty() ? QFileInfo(target).fileName() : error.section("\n\n", 0, 0));
       if (!error.isEmpty() && !canceled)
         MessageDlg::operationError(this, error);
     });
     FSessions << tab;
     switchToSession(tab);
     emit sessionOpened();
+    // AutoOpenInPutty: nowa sesja od razu także w terminalu (SSH)
+    if (config().AutoOpenInPutty && (tab->Protocol == fsSFTP || tab->Protocol == fsSFTPonly || tab->Protocol == fsSCPonly))
+      openInTerminal();
   });
   connect(fs, &RemoteFileSystem::openFailed, this, [=](const QString & msg) {
     if (*done) return;
     *done = true;
     dlg->deleteLater();
     fs->deleteLater();
-    MessageDlg::operationError(this, msg);
+    QString error = msg;
+    // TSecureShell::TryFtp: SFTP na standardowym porcie odrzucone, a serwer słucha na porcie FTP – podpowiedź
+    if (config().TryFtpWhenSshFails && (session.Protocol == fsSFTP || session.Protocol == fsSFTPonly) &&
+        session.PortNumber == 22 && !session.optionBool("Tunnel", false) && session.optionInt("ProxyMethod", 0) == 0)
+    {
+      // Tylko gdy SSH nie odpowiada (FNoConnectionResponse), nie np. przy złym haśle
+      QTcpSocket ssh;
+      ssh.connectToHost(session.HostName, 22);
+      const bool sshAnswers = ssh.waitForConnected(2000);
+      ssh.abort();
+      QTcpSocket knock;
+      if (!sshAnswers)
+        knock.connectToHost(session.HostName, 21);
+      if (!sshAnswers && knock.waitForConnected(2000))
+        error = tr("The server rejected SFTP connection, but it listens for FTP connections.\n\nDid you want to use FTP "
+                   "protocol instead of SFTP? Prefer using encryption.") + "\n\n" + msg;
+      knock.abort();
+    }
+    MessageDlg::operationError(this, error);
     showLogin();  // jak WinSCP: po nieudanym logowaniu wraca okno logowania
   });
   dlg->show();
@@ -2959,17 +3151,24 @@ void MainWindow::switchToSession(SessionTab * s)
   {
     FCurrent->LocalPath = FLocal->model()->path();
     FCurrent->RemotePath = FRemote->model()->path();
+    // PreservePanelState: pliki pod kursorem obu paneli wracają po przełączeniu na kartę
+    FCurrent->PanelFocusLocal = FLocal->currentName();
+    FCurrent->PanelFocusRemote = FRemote->currentName();
   }
   FCurrent = s;
+  const bool preserve = config().PreservePanelState && s;
+  const QString focusLocal = preserve ? s->PanelFocusLocal : QString();
+  const QString focusRemote = preserve ? s->PanelFocusRemote : QString();
   if (FFindDialog)
     FFindDialog->hide();   // okno wyszukiwania dotyczy jednej sesji
+  FLocal->setHomeOverride(QString());
   if (s && s->Local)
   {
     FSftp = nullptr;
     FQueue = nullptr;
-    FRemote->setFileSystem(FOtherLocalFs, s->RemotePath.isEmpty() ? QDir::homePath() : s->RemotePath);
+    FRemote->setFileSystem(FOtherLocalFs, s->RemotePath.isEmpty() ? QDir::homePath() : s->RemotePath, focusRemote);
     if (!s->LocalPath.isEmpty() && s->LocalPath != FLocal->model()->path())
-      FLocal->navigate(s->LocalPath, false);
+      FLocal->navigate(s->LocalPath, false, focusLocal);
   }
   else if (s)
   {
@@ -2977,9 +3176,11 @@ void MainWindow::switchToSession(SessionTab * s)
     FQueue = s->Queue;
     FProtocol = s->Protocol;
     FSessionStart = s->Start;
-    FRemote->setFileSystem(s->Fs, s->RemotePath);
+    FRemote->setFileSystem(s->Fs, s->RemotePath, focusRemote);
     if (!config().PreserveLocalDirectory && !s->LocalPath.isEmpty() && s->LocalPath != FLocal->model()->path())
-      FLocal->navigate(s->LocalPath, false);
+      FLocal->navigate(s->LocalPath, false, focusLocal);
+    // DefaultDirIsHome: "Katalog domowy" panelu lokalnego = katalog lokalny strony
+    FLocal->setHomeOverride(config().DefaultDirIsHome ? s->Data.LocalDirectory : QString());
   }
   else
   {
@@ -3200,14 +3401,22 @@ void MainWindow::copyFiles(FilePanel * source, bool move)
 }
 
 // Wspólne dla F5/F6, przycisków i przeciągania: okno Copy, potem kolejka albo okno postępu
-void MainWindow::transfer(bool upload, const QStringList & sources, const QString & targetDir, bool move)
+// Okno Kopiuj: ConfirmTransferring; przy przeciąganiu DDTransferConfirmation (tak / nie / jak ConfirmTransferring)
+bool MainWindow::confirmTransfer(bool dragDrop)
+{
+  if (dragDrop && config().DDTransferConfirmation != 2)
+    return config().DDTransferConfirmation == 0;
+  return config().ConfirmTransferring;
+}
+
+void MainWindow::transfer(bool upload, const QStringList & sources, const QString & targetDir, bool move, bool dragDrop)
 {
   if (sources.isEmpty())
     return;
   // Oba panele lokalne (bez sesji albo karta lokalna): kopiowanie lokalne
   if (FRemote->fileSystem() && FRemote->fileSystem()->isLocal())
   {
-    localLocalCopy(sources, targetDir, move);
+    localLocalCopy(sources, targetDir, move, dragDrop);
     return;
   }
   if (!FSftp || !FQueue)
@@ -3219,7 +3428,7 @@ void MainWindow::transfer(bool upload, const QStringList & sources, const QStrin
   CopyParam params = config().currentCopyParam();
   QString target = targetDir;
   bool background = config().QueueByDefault;
-  if (config().ConfirmTransferring)
+  if (confirmTransfer(dragDrop))
   {
     CopyDialog dlg(upload, move, names, targetDir, params, FProtocol, this);
     if (dlg.exec() != QDialog::Accepted)
@@ -3369,6 +3578,19 @@ void MainWindow::debugMark(const QString & spec)
     else if (cmd == "cmdexec") executeCommandLine();
     else if (cmd == "tree") (FActive ? FActive : FLocal)->setTreeVisible(arg != "0");
     else if (cmd == "ui") applyInterface(arg == "1");
+    else if (cmd == "key")   // klawisz w widoku aktywnego panelu (np. key:Down)
+    {
+      FilePanel * p = FActive ? FActive : FLocal;
+      const int key = QKeySequence::fromString(arg)[0].toCombined();
+      QKeyEvent press(QEvent::KeyPress, key & ~Qt::KeyboardModifierMask, Qt::KeyboardModifiers(key & Qt::KeyboardModifierMask));
+      QCoreApplication::sendEvent(p->activeView(), &press);
+    }
+    else if (cmd == "sel")
+    {
+      FilePanel * p = FActive ? FActive : FLocal;
+      std::fprintf(stderr, "sel: current=%s selected=%s\n", qPrintable(p->currentName()),
+                   qPrintable(p->explicitlySelectedNames().join(",")));
+    }
     else if (cmd == "ext")   // rozszerzenie o nazwie zawierającej arg na zaznaczonych plikach
     {
       for (const Extension & e : std::as_const(config().ExtensionList))
@@ -3921,6 +4143,10 @@ void MainWindow::editRemote(const QString & remotePath, const QString & editor, 
     FTemporaryRoots << root;
   const QString local = dir + "/" + name;
   FEditQueues.insert(local, FQueue);
+  FEditFs.insert(local, FSftp);
+  FEditSourceTime.remove(local);
+  if (config().EditorCheckNotModified && !isNew)
+    FEditSourceTime.insert(local, remoteModification(FSftp, remoteDir, name));   // pusty = bez sprawdzania
   if (text)
     FEditTextMode.insert(local);
   if (isNew)
@@ -3969,6 +4195,19 @@ void MainWindow::uploadEdited(const QString & localFile, const QString & remoteD
     MessageDlg::operationError(editor ? static_cast<QWidget *>(editor) : this, tr("Cannot upload file '%1': the session was closed.").arg(QFileInfo(localFile).fileName()));
     return;
   }
+  // EditorCheckNotModified (EDIT_CHANGED_EXTERNALLY): plik na serwerze zmieniony od otwarcia – pytanie
+  if (const QDateTime source = FEditSourceTime.value(localFile); source.isValid())
+  {
+    const QString name = QFileInfo(localFile).fileName();
+    const QDateTime now = remoteModification(FEditFs.value(localFile), remoteDir, name);
+    if (now.isValid() && now != source)
+    {
+      if (!MessageDlg::confirm(editor ? static_cast<QWidget *>(editor) : this,
+                               tr("The remote file has been changed while you were editing it. Do you want to "
+                                  "overwrite it anyway?"), MessageDlg::Yes | MessageDlg::No))
+        return;
+    }
+  }
   const CopyParam params = editCopyParam(FEditTextMode.contains(localFile));
   const int id = queue->add(true, {localFile}, remoteDir, false, true, &params);
   QPointer<EditorWindow> ed(editor);
@@ -3983,21 +4222,62 @@ void MainWindow::uploadEdited(const QString & localFile, const QString & remoteD
       ed->setUploading(false);
     if (!error.isEmpty() && !canceled)
       MessageDlg::operationError(ed ? static_cast<QWidget *>(ed) : this, error);
-    else if (queue == FQueue && FRemote->model()->path() == remoteDir)
-      FRemote->refresh();
+    else
+    {
+      // Nasz zapis zmienia czas na serwerze – nowy punkt odniesienia dla kolejnego zapisu
+      if (FEditSourceTime.contains(localFile))
+        FEditSourceTime.insert(localFile, remoteModification(FEditFs.value(localFile), remoteDir,
+                                                             QFileInfo(localFile).fileName()));
+      if (queue == FQueue && FRemote->model()->path() == remoteDir)
+        FRemote->refresh();
+    }
   });
+}
+
+// Czas modyfikacji pliku na serwerze: odczyt katalogu przez połączenie sesji (najwyżej 15 s)
+QDateTime MainWindow::remoteModification(RemoteFileSystem * fs, const QString & dir, const QString & name)
+{
+  if (!fs)
+    return {};
+  QDateTime result;
+  QEventLoop loop;
+  auto c1 = connect(fs, &FileSystem::listed, &loop, [&](const QString & path, const QVector<DirEntry> & entries) {
+    if (path != dir)
+      return;
+    for (const DirEntry & e : entries)
+      if (e.Name == name)
+        result = e.Modified;
+    loop.quit();
+  });
+  auto c2 = connect(fs, &FileSystem::failed, &loop, [&](const QString & path, const QString &) {
+    if (path == dir)
+      loop.quit();
+  });
+  QTimer::singleShot(15000, &loop, &QEventLoop::quit);
+  fs->list(dir);
+  loop.exec();
+  disconnect(c1);
+  disconnect(c2);
+  return result;
 }
 
 void MainWindow::showPreferences(const QString & sheet)
 {
   PreferencesDialog dlg(this, sheet);
-  if (dlg.exec() == QDialog::Accepted)
-    applyConfiguration();
+  if (dlg.exec() != QDialog::Accepted)
+    return;
+  if (dlg.restartRequired())   // inny plik INI (Miejsce zapisu)
+  {
+    ConfigTools::restartApplication();
+    return;
+  }
+  applyConfiguration();
 }
 
 void MainWindow::applyConfiguration()
 {
   updateCustomCommandsToolbar();
+  applyShortcutScheme();   // ExplorerKeyboardShortcuts
   // Preferencje > Interfejs: przebudowa po zamknięciu okna (poza obsługą kliknięcia w menu/pasku)
   if ((config().UiInterface == 1) != FExplorer)
     QTimer::singleShot(0, this, [this] { applyInterface(config().UiInterface == 1); });
@@ -4050,6 +4330,9 @@ void MainWindow::synchronize()
   QVector<SyncItem> items;
   QString error;
   bool canceled = false, done = false;
+  QElapsedTimer total;   // Start (synchronizacja) i CollectElapsed (porównanie) – podsumowanie
+  total.start();
+  qint64 collectMs = 0;
   const int id = FSftp->synchronizeCollect(params, localDir, remoteDir);
   auto c = connect(FSftp, &RemoteFileSystem::syncCollected, this,
                    [&](int i, const QVector<SyncItem> & it, const QString & e, bool cancel) {
@@ -4058,6 +4341,7 @@ void MainWindow::synchronize()
     error = e;
     canceled = cancel;
     done = true;
+    collectMs = total.elapsed();
     wait.reset();
   });
   connect(&wait, &QProgressDialog::canceled, this, [&] { FSftp->cancelTransfer(id); });
@@ -4092,6 +4376,57 @@ void MainWindow::synchronize()
     progress.exec();
   FLocal->refresh();
   FRemote->refresh();
+
+  // SynchronizeSummary: przesłane i usunięte pliki, czas porównania i synchronizacji, "Nie pokazuj więcej"
+  if (config().SynchronizeSummary)
+  {
+    qint64 up = 0, down = 0, upBytes = 0, downBytes = 0, delLocal = 0, delRemote = 0;
+    for (const SyncItem & it : std::as_const(items))
+    {
+      if (!it.Checked || it.IsDir)
+        continue;
+      switch (it.Act)
+      {
+        case SyncItem::UploadNew: case SyncItem::UploadUpdate: ++up; upBytes += it.LocalSize; break;
+        case SyncItem::DownloadNew: case SyncItem::DownloadUpdate: ++down; downBytes += it.RemoteSize; break;
+        case SyncItem::DeleteLocal: ++delLocal; break;
+        case SyncItem::DeleteRemote: ++delRemote; break;
+        default: break;
+      }
+    }
+    const QStringList parts =
+      tr("Files uploaded: %1 (%2)|Files downloaded: %3 (%4)|Local files deleted: %5|Remote files deleted: %6|"
+         "Comparison time: %7|Synchronization time: %8").split('|');
+    auto span = [](qint64 ms) {
+      const qint64 s = ms / 1000;
+      return QString("%1:%2:%3").arg(s / 3600).arg(s / 60 % 60, 2, 10, QChar('0')).arg(s % 60, 2, 10, QChar('0'));
+    };
+    const QLocale l;
+    QString message = MessageDlg::mainInstruction(tr("Synchronization was completed.")) + "\n";
+    if (!params.Timestamp)
+    {
+      message += "\n";
+      if (up > 0)
+        message += parts.value(0).arg(l.toString(up), DirModel::formatBytes(upBytes)) + "\n";
+      if (down > 0)
+        message += parts.value(1).arg(l.toString(down), DirModel::formatBytes(downBytes)) + "\n";
+      if (delLocal > 0)
+        message += parts.value(2).arg(l.toString(delLocal)) + "\n";
+      if (delRemote > 0)
+        message += parts.value(3).arg(l.toString(delRemote)) + "\n";
+    }
+    message += "\n" + parts.value(4).arg(span(collectMs)) + "\n" + parts.value(5).arg(span(total.elapsed()));
+    bool never = false;
+    MessageDlg::Params p;
+    p.NeverAskAgainCheck = true;
+    p.NeverAskAgain = &never;
+    MessageDlg::show(this, message, MessageDlg::Information, MessageDlg::OK, p);
+    if (never)
+    {
+      config().SynchronizeSummary = false;
+      config().save();
+    }
+  }
 }
 
 // TCustomScpExplorerForm::CompareDirectories: zaznacza w obu panelach pliki, których nie ma

@@ -1865,8 +1865,19 @@ void RemoteFileSystem::onListed(const QString & path, const QVector<RemoteEntry>
 {
   QVector<DirEntry> out;
   out.reserve(entries.size());
+  // ShowInaccesibleDirectories wyłączone: bez katalogów, do których użytkownik nie wejdzie
+  // (TRemoteFile::GetIsInaccessibleDirectory; za grupę użytkownika uznana grupa o jego nazwie)
+  const QString user = session().UserName;
+  const bool hideInaccessible = !config().ShowInaccesibleDirectories && !user.isEmpty();
   for (const RemoteEntry & r : entries)
   {
+    if (hideInaccessible && r.IsDir && r.Mode && r.Name != "..")
+    {
+      const bool accessible = user == "root" || (r.Mode & 01) || ((r.Mode & 010) && r.Group == user) ||
+                              ((r.Mode & 0100) && r.Owner == user);
+      if (!accessible)
+        continue;
+    }
     DirEntry e;
     e.Name = r.Name;
     e.IsDir = r.IsDir;

@@ -262,8 +262,19 @@ Skrypt można uruchamiać wielokrotnie – `~/dane` jest odtwarzany od zera.
   wykonaniem, `-config` w Preferencjach > Polecenia > Konfiguruj), skróty, menu i pasek poleceń własnych;
   dodawanie z pliku i usuwanie w Preferencjach. Dołączone przykłady: „Weryfikuj sumę kontrolną” i „Spakuj
   i pobierz” (opis niżej, w części „Rozszerzenia”).
+- Preferencje bez wyszarzonych opcji: podsumowanie synchronizacji, potwierdzanie przeciągania i wyjścia po
+  zakończeniu, pytanie o osobną sesję powłoki, powiadomienia pulpitu (zamiast dymków zasobnika), stan paneli
+  przy przełączaniu kart, wyszukiwanie przyrostowe (początek / dowolna część nazwy / wszystkie kolumny),
+  zaznaczanie w stylu Nortona lub Explorera, drzewo po lewej w Commanderze, skróty klawiszowe Explorera,
+  skrócony adres w Explorerze, sprawdzanie zmian pliku na serwerze przed zapisem z edytora, kolejka wyłączona
+  przy starcie, minimalizacja do zasobnika (gdy środowisko go ma), sesje z zewnątrz w działającym oknie,
+  automatyczny zapis przestrzeni roboczej, polecenie terminala zamiast PuTTY (z wzorcami), podpowiedź FTP przy
+  odrzuconym SFTP, ukrywanie katalogów bez dostępu, własny plik INI, Integracja (ikona na pulpicie, obsługa
+  adresów `sftp://` itd. przez `xdg-mime`, `~/.local/bin/tuxscp`). Opcje bez odpowiednika na Linuksie
+  (rejestr, „Wyślij do”, PuTTY, Pageant, wiele połączeń na transfer, urzędy certyfikacji hostów) są wyłączone
+  z wyjaśnieniem w podpowiedzi; strona Aktualizacje jest ukryta.
 - Do zrobienia: `keepuptodate` w skryptach, grupy użytkowników i pełny czas `ls` na stronie SCP, suma
-  kontrolna przy porównaniu, pozostałe opcje Preferencji, docelowo przeniesiony rdzeń WinSCP.
+  kontrolna przy porównaniu, docelowo przeniesiony rdzeń WinSCP.
 
 ## Rozszerzenia
 

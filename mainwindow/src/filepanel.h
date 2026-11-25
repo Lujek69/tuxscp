@@ -5,6 +5,7 @@
 
 #include "config.h"
 
+#include <QElapsedTimer>
 #include <QPointer>
 
 #include "dirmodel.h"
@@ -68,7 +69,9 @@ public:
 
   FilePanel(Side side, UiDef * ui, QWidget * parent = nullptr);
 
-  void setFileSystem(FileSystem * fs, const QString & startPath = QString());
+  void setFileSystem(FileSystem * fs, const QString & startPath = QString(), const QString & focusName = QString());
+  QString currentName() const;   // plik pod kursorem (PreservePanelState)
+  void setHomeOverride(const QString & dir) { FHomeOverride = dir; }
   FileSystem * fileSystem() const { return FFs; }
 
   Side side() const { return FSide; }
@@ -201,11 +204,15 @@ private:
   QSplitter * FTreeSplitter = nullptr;
   bool FTreeVisible = false;
   bool FExplorer = false;
+  QString FHomeOverride;
   class QListView * FIconView = nullptr;
   class QStackedWidget * FViewStack = nullptr;
   int FViewStyle = ReportStyle;
   int & viewStyleSetting() const;
   void applyViewStyle();
+  bool incrementalSearch(class QKeyEvent * k);
+  QString FSearchText;
+  QElapsedTimer FSearchClock;
   void requestThumbnails();
   Configuration::PanelTree & treeConfig() const;
   void applyTreeLayout();

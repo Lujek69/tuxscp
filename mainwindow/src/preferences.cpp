@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "preferences.h"
+#include <QTreeWidgetItemIterator>
+#include <QFile>
+#include "integration.h"
+#include <QSystemTrayIcon>
+#include "sessiondata.h"
 #include <QFileInfo>
 #include <QDir>
 #include <QFileDialog>
@@ -60,6 +65,17 @@ PreferencesDialog::PreferencesDialog(QWidget * parent, const QString & startShee
   resize(width(), height() - 50);
 
   FSupported = {
+    // Opcje dopięte: Środowisko, Panele, Commander, Explorer, Edytor, Kolejka, Okno, Bezpieczeństwo,
+    // Aplikacje, Sieć, Zdalny, Transfer
+    "SynchronizeSummaryCheck", "DDTransferConfirmationCheck2", "ConfirmExitOnCompletionCheck",
+    "ConfirmCommandSessionCheck", "BalloonNotificationsCheck", "DefaultDirIsHomeCheck", "PreservePanelStateCheck",
+    "PanelSearchCombo", "NortonLikeModeCombo", "TreeOnLeftCheck", "ExplorerKeyboardShortcutsCombo",
+    "ShowFullAddressCheck", "EditorCheckNotModifiedCheck", "EnableQueueByDefaultCheck", "CopyParamAutoSelectNoticeCheck",
+    "MinimizeToTrayCheck", "ExternalSessionInExistingInstanceCheck", "AutoSaveWorkspaceCheck", "AutoWorkspaceCombo",
+    "AutoSaveWorkspacePasswordsCheck", "SessionRememberPasswordCheck", "PuttyPathEdit", "PuttyPathBrowseButton",
+    "AutoOpenInPuttyCheck", "TryFtpWhenSshFailsCheck", "ShowInaccesibleDirectoriesCheck",
+    "DesktopIconButton", "RegisterAsUrlHandlersButton", "AddSearchPathButton",
+    "CustomIniFileStorageButton", "CustomIniFileStorageEdit",
     "CommanderInterfaceButton2", "ExplorerInterfaceButton2",
     "ConfirmOverwritingCheck", "ConfirmDeletingCheck", "ConfirmRecyclingCheck",
     "ShowHiddenFilesCheck", "RenameWholeNameCheck", "FullRowSelectCheck", "FormatSizeBytesCombo",
@@ -311,6 +327,14 @@ void PreferencesDialog::buildNavigation()
     }
   };
   add(DfmForm::treeNodes(this, "NavigationTree"), nullptr);
+  // Aktualizacje: TuxSCP nie ma serwera aktualizacji (paczki z dystrybucji / AppImage) – strona ukryta,
+  // jak w wydaniach WinSCP bez automatycznych aktualizacji
+  for (QTreeWidgetItemIterator it(tree); *it; ++it)
+    if (auto * page = (*it)->data(0, Qt::UserRole).value<QWidget *>(); page && page->objectName() == "UpdatesSheet")
+    {
+      delete *it;
+      break;
+    }
   tree->expandAll();
   connect(tree, &QTreeWidget::currentItemChanged, this, [pages](QTreeWidgetItem * item) {
     if (item)
@@ -458,6 +482,111 @@ void PreferencesDialog::loadConfiguration()
   updateFileColorsView(0);
   c<QRadioButton>("DDFakeFileDisabledButton")->setChecked(true);
   c<QCheckBox>("DDWarnLackOfTempSpaceCheck")->setChecked(cfg.DDWarnLackOfTempSpace);
+  // --- Opcje dopięte (TPreferencesDialog::LoadConfiguration) ---
+  for (const auto & [name, value] : std::initializer_list<std::pair<const char *, bool>>{
+         {"SynchronizeSummaryCheck", cfg.SynchronizeSummary}, {"ConfirmExitOnCompletionCheck", cfg.ConfirmExitOnCompletion},
+         {"ConfirmCommandSessionCheck", cfg.ConfirmCommandSession}, {"BalloonNotificationsCheck", cfg.BalloonNotifications},
+         {"DefaultDirIsHomeCheck", cfg.DefaultDirIsHome}, {"PreservePanelStateCheck", cfg.PreservePanelState},
+         {"TreeOnLeftCheck", cfg.TreeOnLeft}, {"ShowFullAddressCheck", cfg.ShowFullAddress},
+         {"EditorCheckNotModifiedCheck", cfg.EditorCheckNotModified}, {"EnableQueueByDefaultCheck", cfg.EnableQueueByDefault},
+         {"CopyParamAutoSelectNoticeCheck", cfg.CopyParamAutoSelectNotice}, {"MinimizeToTrayCheck", cfg.MinimizeToTray},
+         {"ExternalSessionInExistingInstanceCheck", cfg.ExternalSessionInExistingInstance},
+         {"AutoSaveWorkspaceCheck", cfg.AutoSaveWorkspace}, {"AutoSaveWorkspacePasswordsCheck", cfg.AutoSaveWorkspacePasswords},
+         {"SessionRememberPasswordCheck", cfg.SessionRememberPassword}, {"AutoOpenInPuttyCheck", cfg.AutoOpenInPutty},
+         {"TryFtpWhenSshFailsCheck", cfg.TryFtpWhenSshFails}, {"ShowInaccesibleDirectoriesCheck", cfg.ShowInaccesibleDirectories}})
+    c<QCheckBox>(name)->setChecked(value);
+  {
+    // DDTransferConfirmation: TAutoSwitch na polu wyboru – "auto" jako stan pośredni (CheckBoxAutoSwitchLoad)
+    auto * dd = c<QCheckBox>("DDTransferConfirmationCheck2");
+    dd->setTristate(cfg.DDTransferConfirmation == 2);
+    dd->setCheckState(cfg.DDTransferConfirmation == 0 ? Qt::Checked : cfg.DDTransferConfirmation == 1 ? Qt::Unchecked
+                                                                                                          : Qt::PartiallyChecked);
+  }
+  c<QComboBox>("PanelSearchCombo")->setCurrentIndex(cfg.PanelSearch);   // -1 = wyłączone
+  c<QComboBox>("NortonLikeModeCombo")->setCurrentIndex(2 - cfg.NortonLikeMode);
+  c<QComboBox>("ExplorerKeyboardShortcutsCombo")->setCurrentIndex(cfg.ExplorerKeyboardShortcuts ? 1 : 0);
+  {
+    auto * ws = c<QComboBox>("AutoWorkspaceCombo");
+    ws->setEditable(true);
+    ws->clear();
+    for (const SessionData & site : SiteStore::load())
+      if (site.optionBool("IsWorkspace", false) && site.Name.contains('/') && ws->findText(site.Name.section('/', 0, -2)) < 0)
+        ws->addItem(site.Name.section('/', 0, -2));
+    ws->setEditText(cfg.AutoWorkspace.isEmpty() ? tr("My Workspace") : cfg.AutoWorkspace);
+  }
+  {
+    // PuttyPath: polecenie terminala dla "Otwórz w PuTTY" (wzorce jak w poleceniach własnych: !@ !U !# !/)
+    auto * putty = c<QComboBox>("PuttyPathEdit");
+    putty->setEditable(true);
+    putty->setEditText(cfg.PuttyPath);
+    putty->lineEdit()->setPlaceholderText(tr("Automatic (terminal emulator with ssh)"));
+    connect(c<QPushButton>("PuttyPathBrowseButton"), &QPushButton::clicked, this, [this, putty] {
+      const QString file = QFileDialog::getOpenFileName(this, QString(), "/usr/bin");
+      if (!file.isEmpty())
+        putty->setEditText("\"" + file + "\" -e ssh -p !# !U@!@");
+    });
+  }
+  // Zasobnik systemowy: GNOME go domyślnie nie ma – minimalizacja do zasobnika niedostępna
+  if (!QSystemTrayIcon::isSystemTrayAvailable())
+  {
+    c<QWidget>("MinimizeToTrayCheck")->setEnabled(false);
+    c<QWidget>("MinimizeToTrayCheck")->setToolTip(tr("The desktop environment has no system tray."));
+  }
+  // Integracja: odpowiedniki linuksowe (pulpit, xdg-mime, ~/.local/bin)
+  {
+    auto run = [this](bool (*fn)(QString &)) {
+      QString message;
+      if (fn(message))
+        MessageDlg::information(this, message);
+      else
+        MessageDlg::operationError(this, message);
+    };
+    connect(c<QPushButton>("DesktopIconButton"), &QPushButton::clicked, this, [run] { run(&Integration::createDesktopIcon); });
+    connect(c<QPushButton>("RegisterAsUrlHandlersButton"), &QPushButton::clicked, this,
+            [run] { run(&Integration::registerUrlHandlers); });
+    connect(c<QPushButton>("AddSearchPathButton"), &QPushButton::clicked, this, [run] { run(&Integration::addToSearchPath); });
+  }
+  c<QCheckBox>("WorkspaceConnectAllCheck")->setChecked(true);   // port zawsze łączy wszystkie sesje
+  c<QPushButton>("AddSearchPathButton")->setText(c<QPushButton>("AddSearchPathButton")->text().replace("WinSCP", "TuxSCP"));
+  // Miejsce zapisu: automatyczny albo własny plik INI
+  {
+    const QString custom = Configuration::customIniPath();
+    c<QRadioButton>(custom.isEmpty() ? "AutomaticIniFileStorageButton" : "CustomIniFileStorageButton")->setChecked(true);
+    c<BrowseEdit>("CustomIniFileStorageEdit")->setText(custom);
+    connect(c<QRadioButton>("CustomIniFileStorageButton"), &QRadioButton::toggled, this, &PreferencesDialog::updateControls);
+  }
+  // Opcje bez odpowiednika na Linuksie: wyłączone jak w WinSCP bez danej funkcji, z wyjaśnieniem
+  for (const auto & [name, why] : std::initializer_list<std::pair<const char *, const char *>>{
+         {"RegistryStorageButton", QT_TRANSLATE_NOOP("PreferencesDialog", "Linux has no registry; configuration is stored in an INI file.")},
+         {"SendToHookButton", QT_TRANSLATE_NOOP("PreferencesDialog", "The \"Send to\" menu is a feature of Windows Explorer.")},
+         {"SystemContextMenuCheck", QT_TRANSLATE_NOOP("PreferencesDialog", "Linux file managers do not provide a system file context menu to other programs.")},
+         {"PuttyPasswordCheck2", QT_TRANSLATE_NOOP("PreferencesDialog", "OpenSSH (ssh) does not accept a password on the command line.")},
+         {"TelnetForFtpInPuttyCheck", QT_TRANSLATE_NOOP("PreferencesDialog", "Telnet sessions are a PuTTY feature.")},
+         {"PuttyRegistryStorageKeyEdit", QT_TRANSLATE_NOOP("PreferencesDialog", "PuTTY registry storage is a Windows feature.")},
+         {"AuthAgentCombo", QT_TRANSLATE_NOOP("PreferencesDialog", "The SSH agent from the SSH_AUTH_SOCK environment variable is always used.")},
+         {"ShowTipsCheck", QT_TRANSLATE_NOOP("PreferencesDialog", "Tips are not available.")},
+         {"LanguagesGetMoreButton", QT_TRANSLATE_NOOP("PreferencesDialog", "Additional translations are not available.")},
+         {"EditorDisableSmoothScrollCheck", QT_TRANSLATE_NOOP("PreferencesDialog", "The internal editor does not use smooth scrolling.")},
+         {"QueueAutoPopupCheck", QT_TRANSLATE_NOOP("PreferencesDialog", "Prompts of background transfers are always shown immediately.")},
+         {"QueueParallelCheck", QT_TRANSLATE_NOOP("PreferencesDialog", "Each background transfer uses one connection.")},
+         {"ParallelTransferCheck", QT_TRANSLATE_NOOP("PreferencesDialog", "Each background transfer uses one connection.")},
+         {"ParallelTransferThresholdCombo", QT_TRANSLATE_NOOP("PreferencesDialog", "Each background transfer uses one connection.")},
+         {"SessionReopenAutoStallCheck", QT_TRANSLATE_NOOP("PreferencesDialog", "A stalled connection is detected by the connection timeout of the site.")},
+         {"SessionReopenAutoStallEdit", QT_TRANSLATE_NOOP("PreferencesDialog", "A stalled connection is detected by the connection timeout of the site.")},
+         {"SshHostCAsView", QT_TRANSLATE_NOOP("PreferencesDialog", "Host keys are verified using ~/.ssh/known_hosts (OpenSSH).")},
+         {"AddSshHostCAButton", QT_TRANSLATE_NOOP("PreferencesDialog", "Host keys are verified using ~/.ssh/known_hosts (OpenSSH).")},
+         {"RemoveSshHostCAButton", QT_TRANSLATE_NOOP("PreferencesDialog", "Host keys are verified using ~/.ssh/known_hosts (OpenSSH).")},
+         {"EditSshHostCAButton", QT_TRANSLATE_NOOP("PreferencesDialog", "Host keys are verified using ~/.ssh/known_hosts (OpenSSH).")},
+         {"SshHostCAsFromPuTTYCheck", QT_TRANSLATE_NOOP("PreferencesDialog", "Host keys are verified using ~/.ssh/known_hosts (OpenSSH).")},
+         {"ConfigureSshHostCAsButton", QT_TRANSLATE_NOOP("PreferencesDialog", "Host keys are verified using ~/.ssh/known_hosts (OpenSSH).")},
+         {"WorkspaceConnectAllCheck", QT_TRANSLATE_NOOP("PreferencesDialog", "All sessions of an opened workspace are always connected.")},
+         {"DDFakeFileEnabledButton", QT_TRANSLATE_NOOP("PreferencesDialog", "Downloads by drag and drop always go through the temporary directory.")}})
+  {
+    c<QWidget>(name)->setEnabled(false);
+    c<QWidget>(name)->setToolTip(tr(why));
+  }
+  for (const char * n : {"AutoSaveWorkspaceCheck", "DDTransferConfirmationCheck2", "ConfirmTransferringCheck"})
+    connect(c<QAbstractButton>(n), &QAbstractButton::toggled, this, &PreferencesDialog::updateControls);
 
   // Stan, który w tym porcie jest stały – pokazany jak w WinSCP, ale wyłączony
   c<QRadioButton>(cfg.UiInterface == 1 ? "ExplorerInterfaceButton2" : "CommanderInterfaceButton2")->setChecked(true);
@@ -626,6 +755,67 @@ void PreferencesDialog::saveConfiguration()
       cfg.setFileColors(FFileColors);
   }
   cfg.DDWarnLackOfTempSpace = c<QCheckBox>("DDWarnLackOfTempSpaceCheck")->isChecked();
+  // --- Opcje dopięte (SaveConfiguration) ---
+  cfg.SynchronizeSummary = c<QCheckBox>("SynchronizeSummaryCheck")->isChecked();
+  cfg.ConfirmExitOnCompletion = c<QCheckBox>("ConfirmExitOnCompletionCheck")->isChecked();
+  cfg.ConfirmCommandSession = c<QCheckBox>("ConfirmCommandSessionCheck")->isChecked();
+  cfg.BalloonNotifications = c<QCheckBox>("BalloonNotificationsCheck")->isChecked();
+  cfg.DefaultDirIsHome = c<QCheckBox>("DefaultDirIsHomeCheck")->isChecked();
+  cfg.PreservePanelState = c<QCheckBox>("PreservePanelStateCheck")->isChecked();
+  cfg.TreeOnLeft = c<QCheckBox>("TreeOnLeftCheck")->isChecked();
+  cfg.ShowFullAddress = c<QCheckBox>("ShowFullAddressCheck")->isChecked();
+  cfg.EditorCheckNotModified = c<QCheckBox>("EditorCheckNotModifiedCheck")->isChecked();
+  cfg.EnableQueueByDefault = c<QCheckBox>("EnableQueueByDefaultCheck")->isChecked();
+  cfg.CopyParamAutoSelectNotice = c<QCheckBox>("CopyParamAutoSelectNoticeCheck")->isChecked();
+  cfg.MinimizeToTray = c<QCheckBox>("MinimizeToTrayCheck")->isChecked();
+  cfg.ExternalSessionInExistingInstance = c<QCheckBox>("ExternalSessionInExistingInstanceCheck")->isChecked();
+  cfg.AutoSaveWorkspace = c<QCheckBox>("AutoSaveWorkspaceCheck")->isChecked();
+  cfg.AutoSaveWorkspacePasswords = c<QCheckBox>("AutoSaveWorkspacePasswordsCheck")->isChecked();
+  if (cfg.AutoSaveWorkspace)
+    cfg.AutoWorkspace = c<QComboBox>("AutoWorkspaceCombo")->currentText().trimmed();
+  cfg.SessionRememberPassword = c<QCheckBox>("SessionRememberPasswordCheck")->isChecked();
+  cfg.AutoOpenInPutty = c<QCheckBox>("AutoOpenInPuttyCheck")->isChecked();
+  cfg.TryFtpWhenSshFails = c<QCheckBox>("TryFtpWhenSshFailsCheck")->isChecked();
+  cfg.ShowInaccesibleDirectories = c<QCheckBox>("ShowInaccesibleDirectoriesCheck")->isChecked();
+  cfg.PuttyPath = c<QComboBox>("PuttyPathEdit")->currentText().trimmed();
+  {
+    const Qt::CheckState dd = c<QCheckBox>("DDTransferConfirmationCheck2")->checkState();   // CheckBoxAutoSwitchSave
+    cfg.DDTransferConfirmation = dd == Qt::Checked ? 0 : dd == Qt::Unchecked ? 1 : 2;
+  }
+  cfg.PanelSearch = c<QComboBox>("PanelSearchCombo")->currentIndex();
+  cfg.NortonLikeMode = 2 - qMax(0, c<QComboBox>("NortonLikeModeCombo")->currentIndex());
+  cfg.ExplorerKeyboardShortcuts = c<QComboBox>("ExplorerKeyboardShortcutsCombo")->currentIndex() == 1;
+  // Miejsce zapisu: zmiana pliku INI – jak WinSCP (CustomIniFileStorageChanged) z ponownym uruchomieniem
+  {
+    const QString wanted = c<QRadioButton>("CustomIniFileStorageButton")->isChecked()
+                             ? c<BrowseEdit>("CustomIniFileStorageEdit")->text().trimmed() : QString();
+    if (QFileInfo(wanted).absoluteFilePath() != QFileInfo(Configuration::customIniPath()).absoluteFilePath() ||
+        wanted.isEmpty() != Configuration::customIniPath().isEmpty())
+    {
+      bool useExisting = false;
+      if (!wanted.isEmpty() && QFile::exists(wanted))
+      {
+        // "Nadpisz" – bieżąca konfiguracja do wybranego pliku, "Użyj" – konfiguracja z pliku
+        const QString text = tr("Do you want to overwrite an existing INI file '%1'?\n\nChoose 'Overwrite' to overwrite the "
+                                "selected INI file with the current configuration.\n\nChoose 'Use' to restart WinSCP with a "
+                                "configuration loaded from the selected INI file. Your current configuration will be "
+                                "preserved and you can revert to it, if needed.|&Overwrite|&Use").arg(wanted);
+        const QStringList parts = QString(text).replace("WinSCP", "TuxSCP").split('|');
+        MessageDlg::Params p;
+        p.Aliases = {{MessageDlg::Yes, parts.value(1)}, {MessageDlg::No, parts.value(2)}};
+        const unsigned a = MessageDlg::show(this, MessageDlg::mainInstruction(parts.value(0).section("\n\n", 0, 0)) + "\n\n" +
+                                                    parts.value(0).section("\n\n", 1),
+                                            MessageDlg::Confirmation, MessageDlg::Yes | MessageDlg::No | MessageDlg::Cancel, p);
+        if (a == MessageDlg::Cancel)
+          return;
+        useExisting = a == MessageDlg::No;
+      }
+      Configuration::setCustomIniPath(wanted);
+      if (useExisting)
+        cfg.load();   // zapis przy zamknięciu nie nadpisze wybranego pliku
+      FRestartRequired = true;
+    }
+  }
   cfg.DDTemporaryDirectory = c<QRadioButton>("DDSystemTemporaryDirectoryButton")->isChecked()
                                ? QString() : c<BrowseEdit>("DDTemporaryDirectoryEdit")->text().trimmed();
   cfg.TemporaryDirectoryCleanup = c<QCheckBox>("TemporaryDirectoryCleanupCheck")->isChecked();
@@ -680,6 +870,11 @@ void PreferencesDialog::disableUnsupported()
 
 void PreferencesDialog::updateControls()
 {
+  c<QWidget>("CustomIniFileStorageEdit")->setEnabled(c<QRadioButton>("CustomIniFileStorageButton")->isChecked());
+  // AutoSaveWorkspace: nazwa i hasła tylko przy zapisie przestrzeni (UpdateControls)
+  c<QWidget>("AutoWorkspaceCombo")->setEnabled(c<QCheckBox>("AutoSaveWorkspaceCheck")->isChecked());
+  c<QWidget>("AutoSaveWorkspacePasswordsCheck")->setEnabled(c<QCheckBox>("AutoSaveWorkspaceCheck")->isChecked());
+  c<QWidget>("DDTransferConfirmationCheck2")->setEnabled(c<QCheckBox>("ConfirmTransferringCheck")->isChecked());
   // Miejsce zapisu (UpdateControls): pole katalogu przy własnym katalogu, pytanie przy czyszczeniu
   c<QWidget>("DDTemporaryDirectoryEdit")->setEnabled(c<QRadioButton>("DDCustomTemporaryDirectoryButton")->isChecked());
   c<QWidget>("ConfirmTemporaryDirectoryCleanupCheck")->setEnabled(c<QCheckBox>("TemporaryDirectoryCleanupCheck")->isChecked());

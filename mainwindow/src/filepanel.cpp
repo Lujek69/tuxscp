@@ -37,6 +37,8 @@
 #include <QPainter>
 #include <QToolBar>
 #include <QTimer>
+#include <QSet>
+#include <QMouseEvent>
 #include <QListView>
 #include <QStackedWidget>
 #include <QSplitter>
@@ -241,6 +243,39 @@ private:
 
 // ---------------------------------------------------------------------------
 // Edycja nazwy w miejscu: jak w WinSCP/Eksploratorze zaznacza nazwę bez rozszerzenia
+// Zaznaczanie w stylu Nortona/Explorera (ScpCommander.NortonLikeMode): przy "klawiatura" i "zawsze"
+// strzałki przesuwają tylko kursor (zaznacza Insert, Shift+strzałki), przy "zawsze" także kliknięcie
+// myszą bez Ctrl/Shift nie zmienia zaznaczenia
+template<class Base>
+class NortonView : public Base
+{
+public:
+  using Base::Base;
+
+protected:
+  QItemSelectionModel::SelectionFlags selectionCommand(const QModelIndex & index, const QEvent * event) const override
+  {
+    const int mode = config().NortonLikeMode;   // 0 Explorer, 1 klawiatura, 2 zawsze
+    if (event && mode >= 1 && event->type() == QEvent::KeyPress)
+    {
+      const auto * k = static_cast<const QKeyEvent *>(event);
+      static const QSet<int> nav = {Qt::Key_Up, Qt::Key_Down, Qt::Key_Left, Qt::Key_Right, Qt::Key_PageUp,
+                                    Qt::Key_PageDown, Qt::Key_Home, Qt::Key_End};
+      if (nav.contains(k->key()) && !(k->modifiers() & (Qt::ShiftModifier | Qt::ControlModifier)))
+        return QItemSelectionModel::NoUpdate;
+    }
+    if (event && mode == 2 &&
+        (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseMove ||
+         event->type() == QEvent::MouseButtonRelease))
+    {
+      const auto * m = static_cast<const QMouseEvent *>(event);
+      if (!(m->modifiers() & (Qt::ShiftModifier | Qt::ControlModifier)))
+        return QItemSelectionModel::NoUpdate;
+    }
+    return Base::selectionCommand(index, event);
+  }
+};
+
 class RenameDelegate : public QStyledItemDelegate
 {
 public:
@@ -329,7 +364,7 @@ FilePanel::FilePanel(Side side, UiDef * ui, QWidget * parent)
   });
   FPathLabel->setMouseTracking(true);
 
-  FView = new QTreeView(central);
+  FView = new NortonView<QTreeView>(central);
   FView->setModel(FModel);
   FView->setRootIsDecorated(false);
   FView->setUniformRowHeights(true);
@@ -371,7 +406,7 @@ FilePanel::FilePanel(Side side, UiDef * ui, QWidget * parent)
   // samym modelu i modelu zaznaczenia (zaznaczenie, bieżący plik i sortowanie są wspólne)
   FViewStack = new QStackedWidget(FTreeSplitter);
   FViewStack->addWidget(FView);
-  FIconView = new QListView(FViewStack);
+  FIconView = new NortonView<QListView>(FViewStack);
   FIconView->setObjectName(prefix() + "DirViewIcons");
   FIconView->setModel(FModel);
   FIconView->setSelectionModel(FView->selectionModel());
@@ -652,7 +687,14 @@ QWidget * FilePanel::makeCombo(const QJsonObject & item, QWidget * parent)
   });
   if (combo->lineEdit())
     connect(combo->lineEdit(), &QLineEdit::returnPressed, this, [this, combo] {
-      navigate(combo->currentText());
+      // Ścieżka względna (np. sama nazwa przy skróconym adresie) – względem bieżącego katalogu
+      const QString text = combo->currentText().trimmed();
+      if (text.startsWith('/') || text.isEmpty())
+        navigate(text.isEmpty() ? FModel->path() : text);
+      else if (text == FModel->path().section('/', -1))
+        navigate(FModel->path());
+      else
+        navigate(FileSystem::join(FModel->path(), text));
     });
   if (!FPathCombo)
     FPathCombo = combo;   // pole na pasku panelu (szerokość paska, lista ścieżek)
@@ -662,7 +704,7 @@ QWidget * FilePanel::makeCombo(const QJsonObject & item, QWidget * parent)
   return combo;
 }
 
-void FilePanel::setFileSystem(FileSystem * fs, const QString & startPath)
+void FilePanel::setFileSystem(FileSystem * fs, const QString & startPath, const QString & focusName)
 {
   if (FFs)
     disconnect(FFs, nullptr, this, nullptr);
@@ -692,7 +734,13 @@ void FilePanel::setFileSystem(FileSystem * fs, const QString & startPath)
   connect(fs, &FileSystem::failed, this, &FilePanel::onFailed);
   connect(fs, &FileSystem::operationFinished, this, &FilePanel::onOperationFinished);
   FOperations.clear();
-  navigate(startPath.isEmpty() ? fs->homeDirectory() : startPath, false);
+  navigate(startPath.isEmpty() ? fs->homeDirectory() : startPath, false, focusName);
+}
+
+QString FilePanel::currentName() const
+{
+  const QModelIndex i = FView->currentIndex();
+  return i.isValid() ? FModel->entry(i.row()).Name : QString();
 }
 
 void FilePanel::navigate(const QString & path, bool addToHistory, const QString & focusName)
@@ -797,7 +845,11 @@ void FilePanel::updatePathCombo()
       combo->addItem(i == 0 ? root : folder, chain[i], chain[i]);
     combo->setCurrentIndex(combo->count() - 1);
     if (combo->isEditable())
-      combo->setEditText(FModel->path());
+    {
+      // Pasek adresu Explorera bez ShowFullAddress: sama nazwa katalogu
+      const bool shortAddress = combo != FPathCombo && !config().ShowFullAddress && FModel->path() != "/";
+      combo->setEditText(shortAddress ? FModel->path().section('/', -1) : FModel->path());
+    }
   }
 }
 
@@ -847,7 +899,11 @@ void FilePanel::connectActions()
       navigate(FileSystem::parentOf(cur), true, cur.mid(cur.lastIndexOf('/') + 1));
   });
   on("RootDirAction", [this] { navigate("/"); });
-  on("HomeDirAction", [this] { if (FFs) navigate(FFs->homeDirectory()); });
+  // HomeDirectory: katalog domowy systemu plików albo (DefaultDirIsHome) katalog lokalny strony
+  on("HomeDirAction", [this] {
+    if (FFs)
+      navigate(FHomeOverride.isEmpty() || !FFs->isLocal() ? FFs->homeDirectory() : FHomeOverride);
+  });
   on("RefreshAction", [this] { refresh(); });
   // Sortowanie i kolumny (menu Lokalny/Zdalny > Sortuj, Pokaż kolumny)
   for (const ColumnActions & c : (FSide == Local ? QList<ColumnActions>(std::begin(LocalColumns), std::end(LocalColumns))
@@ -966,6 +1022,8 @@ bool FilePanel::eventFilter(QObject * o, QEvent * e)
   if ((o == FView || o == FIconView) && e->type() == QEvent::KeyPress)
   {
     auto * k = static_cast<QKeyEvent *>(e);
+    if (incrementalSearch(k))
+      return true;
     if (k->key() == Qt::Key_Backspace)
     {
       if (auto * a = FUi->action(prefix() + "ParentDirAction")) a->trigger();
@@ -1254,6 +1312,8 @@ bool FilePanel::handleDrag(QEvent * e)
 // Po zmianie Preferences: ukryte pliki, formatowanie rozmiarów, sortowanie, zaznaczenie
 void FilePanel::applyConfiguration()
 {
+  applyTreeLayout();   // TreeOnLeft
+  updatePathCombo();   // ShowFullAddress
   // Własna czcionka paneli (PanelFontName, PanelFontSize)
   QFont font = QApplication::font();
   if (!config().PanelFontName.isEmpty())
@@ -1478,14 +1538,16 @@ void FilePanel::setExplorerLayout(bool explorer)
 void FilePanel::applyTreeLayout()
 {
   const bool visible = FExplorer ? config().ExplorerDriveView : treeConfig().DriveView;
+  // Explorer i Commander z TreeOnLeft: drzewo po lewej (szerokość), Commander: nad listą (wysokość)
+  const bool left = FExplorer || config().TreeOnLeft;
   FTreeVisible = visible;
-  FTreeSplitter->setOrientation(FExplorer ? Qt::Horizontal : Qt::Vertical);
-  FTreeSplitter->setHandleWidth(FExplorer ? 4 : 3);
+  FTreeSplitter->setOrientation(left ? Qt::Horizontal : Qt::Vertical);
+  FTreeSplitter->setHandleWidth(left ? 4 : 3);
   FTree->setVisible(visible);
   if (visible)
   {
-    const int size = FExplorer ? config().ExplorerDriveViewWidth : treeConfig().DriveViewHeight;
-    const int total = FExplorer ? FTreeSplitter->width() : FTreeSplitter->height();
+    const int size = FExplorer ? config().ExplorerDriveViewWidth : left ? treeConfig().DriveViewWidth : treeConfig().DriveViewHeight;
+    const int total = left ? FTreeSplitter->width() : FTreeSplitter->height();
     FTreeSplitter->setSizes({size, qMax(total - size, 100)});
     if (!FModel->path().isEmpty())
       FTree->setPath(FModel->path());
@@ -1528,6 +1590,8 @@ void FilePanel::saveTreeSize()
     return;
   if (FExplorer)
     config().ExplorerDriveViewWidth = size;
+  else if (config().TreeOnLeft)
+    treeConfig().DriveViewWidth = size;
   else
     treeConfig().DriveViewHeight = size;
 }
@@ -1638,4 +1702,47 @@ void FilePanel::requestThumbnails()
       names << e.Name;
   }
   FFs->requestThumbnails(FModel->path(), names, ThumbnailSize);
+}
+
+// PanelSearch (TCustomDirView – wyszukiwanie przyrostowe): -1 wyłączone, 0 początek nazwy (Qt),
+// 1 dowolna część nazwy, 2 dowolna kolumna; znaki wpisane w krótkim odstępie tworzą jeden tekst
+bool FilePanel::incrementalSearch(QKeyEvent * k)
+{
+  const QString text = k->text();
+  if (text.isEmpty() || !text[0].isPrint() || (k->modifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier)))
+    return false;
+  const int mode = config().PanelSearch;
+  if (mode == -1)
+    return text != " ";   // bez wyszukiwania (spacja zostaje dla zaznaczania)
+  if (mode == 0)
+    return false;          // QAbstractItemView::keyboardSearch – początek nazwy
+  if (!FSearchClock.isValid() || FSearchClock.elapsed() > QApplication::keyboardInputInterval())
+    FSearchText.clear();
+  if (FSearchText.isEmpty() && text == " ")
+    return false;
+  FSearchClock.restart();
+  FSearchText += text;
+  const int rows = FModel->rowCount();
+  const int start = qMax(0, FView->currentIndex().row());
+  for (int n = 0; n < rows; ++n)
+  {
+    const int row = (start + n) % rows;
+    bool match = false;
+    if (mode == 1)
+      match = FModel->entry(row).Name.contains(FSearchText, Qt::CaseInsensitive);
+    else
+      for (int col = 0; col < FModel->columnCount() && !match; ++col)
+        match = FModel->index(row, col).data().toString().contains(FSearchText, Qt::CaseInsensitive);
+    if (match)
+    {
+      const QModelIndex i = FModel->index(row, 0);
+      // Styl Nortona: tylko kursor; styl Explorera: kursor i zaznaczenie
+      FView->selectionModel()->setCurrentIndex(i, config().NortonLikeMode >= 1
+                                                    ? QItemSelectionModel::NoUpdate
+                                                    : QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+      activeView()->scrollTo(i);
+      break;
+    }
+  }
+  return true;
 }

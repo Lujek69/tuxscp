@@ -11,6 +11,7 @@
 #include "authenticate.h"
 #include "publickey.h"
 #include "configtools.h"
+#include "integration.h"
 #include "extensiondialog.h"
 #include "remotefilesystem.h"
 #include "customcommanddialogs.h"
@@ -34,6 +35,9 @@ void WinLook::watchSystemColorScheme(void (*onChange)()) { SystemTheme::watch(on
 #include "translator.h"
 
 #include <QApplication>
+#include <unistd.h>
+#include <QLocalSocket>
+#include <QLocalServer>
 #include <QCommandLineParser>
 #include <QMenu>
 #include <QMenuBar>
@@ -103,6 +107,21 @@ int main(int argc, char ** argv)
   cli.process(args);
 
   config().load();
+  // ExternalSessionInExistingInstance: adres sesji (np. kliknięty link sftp://) trafia do działającego
+  // okna TuxSCP przez gniazdo lokalne, a ta instancja kończy działanie
+  const QString instanceServer = QString("tuxscp-%1").arg(getuid());
+  if (!cli.positionalArguments().isEmpty() && !cli.isSet(shot) && config().ExternalSessionInExistingInstance)
+  {
+    QLocalSocket socket;
+    socket.connectToServer(instanceServer);
+    if (socket.waitForConnected(500))
+    {
+      socket.write((cli.positionalArguments().first() + "\n" + privateKey + "\n").toUtf8());
+      socket.waitForBytesWritten(1000);
+      socket.disconnectFromServer();
+      return 0;
+    }
+  }
   WinLook::setMode(config().DarkTheme);   // Motyw z WinSCP.ini (DarkTheme)
   // Język: LocaleSafe z WinSCP.ini albo język systemu; TUXSCP_LANG=en/pl nadpisuje (testy, zrzuty)
   int lcid = config().LocaleSafe ? config().LocaleSafe : DictTranslator::systemLcid();
@@ -135,22 +154,53 @@ int main(int argc, char ** argv)
   }
   w.show();
 
+  // Adres sesji albo nazwa zapisanej strony (jak "winscp.exe NazwaStrony", także "Folder/Strona")
+  auto sessionFromArgument = [](const QString & target, const QString & key, SessionData & out) {
+    bool ok = SessionData::parseUrl(target, out);
+    if (!ok)
+      for (const SessionData & site : SiteStore::load())
+        if (site.Name == target)
+        {
+          out = site;
+          ok = true;
+          break;
+        }
+    if (ok && !key.isEmpty())
+      out.PublicKeyFile = key;
+    return ok;
+  };
   SessionData startSession;
   const QStringList pos = cli.positionalArguments();
-  bool haveUrl = !pos.isEmpty() && SessionData::parseUrl(pos.first(), startSession);
-  // Jak "winscp.exe NazwaStrony": zapisana strona (także "Folder/Strona", np. ze skrótu na pulpicie)
-  if (!pos.isEmpty() && !haveUrl)
-    for (const SessionData & site : SiteStore::load())
-      if (site.Name == pos.first())
-      {
-        startSession = site;
-        haveUrl = true;
-        break;
-      }
+  const bool haveUrl = !pos.isEmpty() && sessionFromArgument(pos.first(), privateKey, startSession);
   if (!pos.isEmpty() && !haveUrl)
     qWarning("Nieprawidłowy adres sesji: %s", qPrintable(pos.first()));
-  if (!privateKey.isEmpty())
-    startSession.PublicKeyFile = privateKey;
+  // Serwer instancji: sesje z kolejnych uruchomień (ExternalSessionInExistingInstance) w tym oknie
+  QLocalServer instance;
+  if (!cli.isSet(shot))
+  {
+    QLocalServer::removeServer(instanceServer);   // pozostałość po przerwanym procesie
+    instance.listen(instanceServer);
+    QObject::connect(&instance, &QLocalServer::newConnection, &w, [&instance, &w, sessionFromArgument] {
+      while (QLocalSocket * c = instance.nextPendingConnection())
+      {
+        QObject::connect(c, &QLocalSocket::disconnected, c, &QObject::deleteLater);
+        QObject::connect(c, &QLocalSocket::readyRead, &w, [c, &w, sessionFromArgument] {
+          if (!c->canReadLine())
+            return;
+          const QString target = QString::fromUtf8(c->readLine()).trimmed();
+          const QString key = c->canReadLine() ? QString::fromUtf8(c->readLine()).trimmed() : QString();
+          SessionData d;
+          if (sessionFromArgument(target, key, d))
+          {
+            w.showNormal();
+            w.raise();
+            w.activateWindow();
+            w.openSession(d);
+          }
+        });
+      }
+    });
+  }
   if (!cli.isSet(shot))
     QTimer::singleShot(0, &w, [&w] { w.cleanupTemporaryFolders(); });
   if (haveUrl)
@@ -257,6 +307,13 @@ int main(int argc, char ** argv)
                                    which.section(':', 2, 2) == "config" ? ExtensionOption::Config : ExtensionOption::Run, QString());
         else
           qWarning("Brak rozszerzenia %d (%s)", n, qPrintable(config().ExtensionErrors.join(" | ")));
+      }
+      else if (which == "integration")   // Preferencje > Integracja bez okien (test na tymczasowym HOME)
+      {
+        QString m;
+        std::fprintf(stderr, "desktop=%d %s\n", Integration::createDesktopIcon(m), qPrintable(m));
+        std::fprintf(stderr, "url=%d %s\n", Integration::registerUrlHandlers(m), qPrintable(m));
+        std::fprintf(stderr, "path=%d %s\n", Integration::addToSearchPath(m), qPrintable(m.section('\n', 0, 0)));
       }
       else if (which == "cleanupdlg")
         ConfigTools::cleanup(&w);

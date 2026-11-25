@@ -155,9 +155,43 @@ QString IniFile::unmungeName(const QString & s)
   return s.contains('%') ? QUrl::fromPercentEncoding(s.toUtf8()) : s;
 }
 
-QString Configuration::iniPath()
+QString Configuration::defaultIniPath()
 {
   return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/TuxSCP/WinSCP.ini";
+}
+
+// Preferencje > Miejsce zapisu > Własny plik INI: ścieżka zapisana w ~/.config/TuxSCP/custom-ini
+// (w WinSCP – w rejestrze albo /ini= w wierszu poleceń)
+QString Configuration::customIniPointer()
+{
+  return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/TuxSCP/custom-ini";
+}
+
+QString Configuration::customIniPath()
+{
+  QFile f(customIniPointer());
+  if (!f.open(QIODevice::ReadOnly))
+    return QString();
+  return QString::fromUtf8(f.readAll()).trimmed();
+}
+
+void Configuration::setCustomIniPath(const QString & path)
+{
+  if (path.isEmpty())
+  {
+    QFile::remove(customIniPointer());
+    return;
+  }
+  QDir().mkpath(QFileInfo(customIniPointer()).path());
+  QFile f(customIniPointer());
+  if (f.open(QIODevice::WriteOnly | QIODevice::Truncate))
+    f.write(path.toUtf8() + '\n');
+}
+
+QString Configuration::iniPath()
+{
+  const QString custom = customIniPath();
+  return custom.isEmpty() ? defaultIniPath() : custom;
 }
 
 namespace {
@@ -277,6 +311,29 @@ void Configuration::load()
   FormatSizeBytes = n(ini, Interface, "FormatSizeBytes", 1);
   RenameWholeName = b(ini, Interface, "RenameWholeName", false);
   DefaultDirIsHome = b(ini, Interface, "DefaultDirIsHome", true);
+  SynchronizeSummary = b(ini, Interface, "SynchronizeSummary", true);
+  DDTransferConfirmation = qBound(0, n(ini, Interface, "DDTransferConfirmation2", 2), 2);
+  ConfirmExitOnCompletion = b(ini, Interface, "ConfirmExitOnCompletion", true);
+  ConfirmCommandSession = b(ini, Interface, "ConfirmCommandSession", true);
+  BalloonNotifications = b(ini, Interface, "BalloonNotifications", true);
+  PreservePanelState = b(ini, Interface, "PreservePanelState", true);
+  PanelSearch = qBound(-1, n(ini, Interface, "PanelSearch", 0), 2);
+  NortonLikeMode = qBound(0, n(ini, Interface + "\\Commander", "ExplorerStyleSelection", 1), 2);
+  TreeOnLeft = b(ini, Interface + "\\Commander", "TreeOnLeft", false);
+  ExplorerKeyboardShortcuts = b(ini, Interface + "\\Commander", "ExplorerKeyboardShortcuts", false);
+  ShowFullAddress = b(ini, Interface + "\\Explorer", "ShowFullAddress", true);
+  EditorCheckNotModified = b(ini, Interface, "EditorCheckNotModified", false);
+  EnableQueueByDefault = b(ini, Interface, "EnableQueueByDefault", true);
+  MinimizeToTray = b(ini, Interface, "MinimizeToTray", false);
+  ExternalSessionInExistingInstance = b(ini, Interface, "ExternalSessionInExistingInstance", true);
+  AutoSaveWorkspace = b(ini, Interface, "AutoSaveWorkspace", false);
+  AutoWorkspace = ini.value(Interface, "AutoWorkspace");
+  AutoSaveWorkspacePasswords = b(ini, Interface, "AutoSaveWorkspacePasswords", false);
+  SessionRememberPassword = b(ini, Interface, "QueueRememberPassword", true);
+  PuttyPath = ini.value(Interface, "PuttyPath");
+  AutoOpenInPutty = b(ini, Interface, "AutoOpenInPutty", false);
+  TryFtpWhenSshFails = b(ini, Interface, "TryFtpWhenSshFails", true);
+  ShowInaccesibleDirectories = b(ini, Interface, "ShowInaccesibleDirectories", true);
   NaturalOrderNumericalSorting = b(ini, Interface, "NaturalOrderNumericalSorting", true);
   AlwaysSortDirectoriesByName = b(ini, Interface, "AlwaysSortDirectoriesByName", false);
   FullRowSelect = b(ini, Interface, "FullRowSelect", false);
@@ -335,6 +392,7 @@ void Configuration::load()
     {
       tree->DriveView = b(ini, commander + name, "DriveView", false);
       tree->DriveViewHeight = qBound(30, n(ini, commander + name, "DriveViewHeight", 100), 2000);
+      tree->DriveViewWidth = qBound(30, n(ini, commander + name, "DriveViewWidth", 100), 2000);
       tree->ViewStyle = qBound(0, n(ini, commander + name, "ViewStyle", 3), 4);
     }
     UiInterface = qBound(0, n(ini, Interface, "Interface", 0), 1);
@@ -486,6 +544,29 @@ bool Configuration::save()
   sn(Interface, "FormatSizeBytes", FormatSizeBytes);
   sb(Interface, "RenameWholeName", RenameWholeName);
   sb(Interface, "DefaultDirIsHome", DefaultDirIsHome);
+  sb(Interface, "SynchronizeSummary", SynchronizeSummary);
+  sn(Interface, "DDTransferConfirmation2", DDTransferConfirmation);
+  sb(Interface, "ConfirmExitOnCompletion", ConfirmExitOnCompletion);
+  sb(Interface, "ConfirmCommandSession", ConfirmCommandSession);
+  sb(Interface, "BalloonNotifications", BalloonNotifications);
+  sb(Interface, "PreservePanelState", PreservePanelState);
+  sn(Interface, "PanelSearch", PanelSearch);
+  sn(Interface + "\\Commander", "ExplorerStyleSelection", NortonLikeMode);
+  sb(Interface + "\\Commander", "TreeOnLeft", TreeOnLeft);
+  sb(Interface + "\\Commander", "ExplorerKeyboardShortcuts", ExplorerKeyboardShortcuts);
+  sb(Interface + "\\Explorer", "ShowFullAddress", ShowFullAddress);
+  sb(Interface, "EditorCheckNotModified", EditorCheckNotModified);
+  sb(Interface, "EnableQueueByDefault", EnableQueueByDefault);
+  sb(Interface, "MinimizeToTray", MinimizeToTray);
+  sb(Interface, "ExternalSessionInExistingInstance", ExternalSessionInExistingInstance);
+  sb(Interface, "AutoSaveWorkspace", AutoSaveWorkspace);
+  ini.setValue(Interface, "AutoWorkspace", AutoWorkspace);
+  sb(Interface, "AutoSaveWorkspacePasswords", AutoSaveWorkspacePasswords);
+  sb(Interface, "QueueRememberPassword", SessionRememberPassword);
+  ini.setValue(Interface, "PuttyPath", PuttyPath);
+  sb(Interface, "AutoOpenInPutty", AutoOpenInPutty);
+  sb(Interface, "TryFtpWhenSshFails", TryFtpWhenSshFails);
+  sb(Interface, "ShowInaccesibleDirectories", ShowInaccesibleDirectories);
   sb(Interface, "NaturalOrderNumericalSorting", NaturalOrderNumericalSorting);
   sb(Interface, "AlwaysSortDirectoriesByName", AlwaysSortDirectoriesByName);
   sb(Interface, "FullRowSelect", FullRowSelect);
@@ -545,6 +626,7 @@ bool Configuration::save()
     {
       sb(commander + name, "DriveView", tree->DriveView);
       sn(commander + name, "DriveViewHeight", tree->DriveViewHeight);
+      sn(commander + name, "DriveViewWidth", tree->DriveViewWidth);
       sn(commander + name, "ViewStyle", tree->ViewStyle);
     }
     sn(Interface, "Interface", UiInterface);

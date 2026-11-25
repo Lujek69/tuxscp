@@ -461,6 +461,45 @@ int main(int argc, char ** argv)
     CHECK(!found, "rozszerzenie: usunięte pomijane");
     QFile::remove(path);
   }
+  // Preferencje dopięte: klucze WinSCP (nazwy z REGCONFIG) i własny plik INI
+  {
+    Configuration & c = config();
+    c.NortonLikeMode = 2;
+    c.DDTransferConfirmation = 1;
+    c.SessionRememberPassword = false;
+    c.PanelSearch = -1;
+    c.TreeOnLeft = true;
+    c.ShowFullAddress = false;
+    c.AutoWorkspace = "Moja przestrzeń";
+    c.PuttyPath = "xterm -e ssh !U@!@";
+    c.save();
+    c.NortonLikeMode = 1; c.DDTransferConfirmation = 2; c.SessionRememberPassword = true; c.PanelSearch = 0;
+    c.TreeOnLeft = false; c.ShowFullAddress = true; c.AutoWorkspace.clear(); c.PuttyPath.clear();
+    c.load();
+    CHECK(c.NortonLikeMode == 2 && c.DDTransferConfirmation == 1 && !c.SessionRememberPassword && c.PanelSearch == -1 &&
+            c.TreeOnLeft && !c.ShowFullAddress && c.AutoWorkspace == "Moja przestrzeń" && c.PuttyPath == "xterm -e ssh !U@!@",
+          "nowe opcje Preferencji: zapis i odczyt");
+    QFile f(Configuration::iniPath());
+    f.open(QIODevice::ReadOnly);
+    const QString t = QString::fromUtf8(f.readAll());
+    CHECK(t.contains("ExplorerStyleSelection=2\n") && t.contains("DDTransferConfirmation2=1\n") &&
+            t.contains("QueueRememberPassword=0\n") && t.contains("PanelSearch=-1\n"),
+          "nowe opcje: nazwy kluczy jak w WinSCP");
+    f.close();
+    // Własny plik INI: wskazanie w ~/.config/TuxSCP/custom-ini, powrót do automatycznego
+    QTemporaryDir other;
+    const QString custom = other.filePath("inny.ini");
+    Configuration::setCustomIniPath(custom);
+    CHECK(Configuration::iniPath() == custom, "własny plik INI: ścieżka");
+    c.save();
+    CHECK(QFile::exists(custom), "własny plik INI: zapis do wskazanego pliku");
+    Configuration::setCustomIniPath(QString());
+    CHECK(Configuration::iniPath() == Configuration::defaultIniPath() && !QFile::exists(Configuration::customIniPointer()),
+          "automatyczny plik INI po wyłączeniu własnego");
+    c.NortonLikeMode = 1; c.DDTransferConfirmation = 2; c.SessionRememberPassword = true; c.PanelSearch = 0;
+    c.TreeOnLeft = false; c.ShowFullAddress = true; c.AutoWorkspace.clear(); c.PuttyPath.clear();
+    c.save();
+  }
   std::printf("\n%s (%d błędów)\n", failures ? "NIEUDANE" : "WSZYSTKO OK", failures);
   return failures ? 1 : 0;
 }

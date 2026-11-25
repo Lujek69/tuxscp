@@ -12,7 +12,7 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 
-find_package(Qt6 REQUIRED COMPONENTS Widgets DBus)
+find_package(Qt6 REQUIRED COMPONENTS Widgets DBus Network)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(LIBSSH REQUIRED IMPORTED_TARGET libssh>=0.10)
 pkg_check_modules(OPENSSL REQUIRED IMPORTED_TARGET openssl>=3.2)   # klucze .ppk (AES, Argon2)
@@ -67,6 +67,7 @@ qt_add_executable(tuxscp
   src/publickey.cpp src/publickey.h
   src/dirtree.cpp src/dirtree.h
   src/configtools.cpp src/configtools.h
+  src/integration.cpp src/integration.h
   src/sshconnection.cpp src/sshconnection.h
   src/ppkkey.cpp src/ppkkey.h src/netconnect.cpp src/netconnect.h
   src/sftpbackend.cpp src/scpbackend.cpp src/ftpbackend.cpp
@@ -120,7 +121,7 @@ qt_add_resources(tuxscp icon_theme
   PREFIX "/icons"
   BASE res/icons
   FILES ${ICON_THEME_FILES})
-target_link_libraries(tuxscp PRIVATE Qt6::Widgets Qt6::DBus PkgConfig::LIBSSH PkgConfig::OPENSSL)
+target_link_libraries(tuxscp PRIVATE Qt6::Widgets Qt6::DBus Qt6::Network PkgConfig::LIBSSH PkgConfig::OPENSSL)
 if(LIBCURL_FOUND)
   target_link_libraries(tuxscp PRIVATE PkgConfig::LIBCURL)
   target_compile_definitions(tuxscp PRIVATE HAVE_LIBCURL)

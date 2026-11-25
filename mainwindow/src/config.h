@@ -67,7 +67,11 @@ class Configuration : public QObject
   Q_OBJECT
 public:
   static Configuration & instance();
-  static QString iniPath();
+  static QString iniPath();            // własny plik INI albo domyślny
+  static QString defaultIniPath();     // ~/.config/TuxSCP/WinSCP.ini
+  static QString customIniPath();      // pusty = automatyczny plik INI
+  static void setCustomIniPath(const QString & path);
+  static QString customIniPointer();
 
   void load();
   // Program nazywał się wcześniej LinuxSCP: przy braku ~/.config/TuxSCP kopiuje ~/.config/LinuxSCP
@@ -84,6 +88,30 @@ public:
   int FormatSizeBytes = 1;          // fbNone = 0 (bajty), fbKilobytes = 1, fbShort = 2
   bool RenameWholeName = false;
   bool DefaultDirIsHome = true;
+  // Preferencje dopięte w całości (klucze i wartości domyślne WinSCP, [Configuration\Interface…])
+  bool SynchronizeSummary = true;          // podsumowanie po pełnej synchronizacji
+  int DDTransferConfirmation = 2;          // TAutoSwitch: 0 tak, 1 nie, 2 jak "Potwierdzaj przesyłanie" ("DDTransferConfirmation2")
+  bool ConfirmExitOnCompletion = true;     // pytanie przed wyjściem/rozłączeniem po zakończeniu kolejki
+  bool ConfirmCommandSession = true;       // pytanie przed poleceniem w osobnej sesji powłoki
+  bool BalloonNotifications = true;        // powiadomienia w zasobniku systemowym
+  bool PreservePanelState = true;          // stan paneli (bieżący plik) przy przełączaniu kart
+  int PanelSearch = 0;                     // TIncrementalSearch: -1 wył., 0 początek nazwy, 1 nazwa, 2 nazwa i rozszerzenie
+  int NortonLikeMode = 1;                  // TNortonLikeMode: 0 nigdy, 1 klawiatura, 2 zawsze ("ExplorerStyleSelection")
+  bool TreeOnLeft = false;                 // Commander: drzewo po lewej stronie listy
+  bool ExplorerKeyboardShortcuts = false;  // Commander: skróty klawiszowe Explorera
+  bool ShowFullAddress = true;             // Explorer: pełna ścieżka na pasku adresu
+  bool EditorCheckNotModified = false;     // przed zapisem: czy plik na serwerze się nie zmienił
+  bool EnableQueueByDefault = true;        // przetwarzanie kolejki włączone przy starcie
+  bool MinimizeToTray = false;             // minimalizacja do zasobnika systemowego
+  bool ExternalSessionInExistingInstance = true;   // sesje z zewnątrz w działającym oknie
+  bool AutoSaveWorkspace = false;          // zapis przestrzeni roboczej przy wyjściu
+  QString AutoWorkspace;
+  bool AutoSaveWorkspacePasswords = false;
+  bool SessionRememberPassword = true;     // "Zapamiętaj hasło dla tej sesji" domyślnie ("QueueRememberPassword")
+  QString PuttyPath;                       // "Otwórz w PuTTY": polecenie terminala (puste = automatycznie)
+  bool AutoOpenInPutty = false;            // nowa sesja od razu w terminalu
+  bool TryFtpWhenSshFails = true;          // odrzucone SFTP: sprawdź port FTP
+  bool ShowInaccesibleDirectories = true;  // katalogi bez dostępu widoczne na liście zdalnej
   bool NaturalOrderNumericalSorting = true;
   bool AlwaysSortDirectoriesByName = false;
   bool FullRowSelect = false;
@@ -152,7 +180,7 @@ public:
   QString RemotePanelDirViewParams = defaultDirViewParams(false);
   QString OtherLocalPanelDirViewParams = defaultDirViewParams(true);   // prawy panel karty lokalnej
   // Drzewo katalogów nad listą (Commander\LocalPanel|RemotePanel|OtherLocalPanel: DriveView, DriveViewHeight)
-  struct PanelTree { bool DriveView = false; int DriveViewHeight = 100; int ViewStyle = 3; };   // + ViewStyle (dvsReport)
+  struct PanelTree { bool DriveView = false; int DriveViewHeight = 100; int DriveViewWidth = 100; int ViewStyle = 3; };   // + ViewStyle (dvsReport)
   PanelTree LocalPanelTree, RemotePanelTree, OtherLocalPanelTree;
   // Interfejs (TInterface: 0 Commander, 1 Explorer) i drzewo Explorera po lewej (Interface\Explorer)
   int UiInterface = 0;

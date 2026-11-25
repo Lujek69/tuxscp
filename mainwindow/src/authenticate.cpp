@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "authenticate.h"
+#include "config.h"
 
 #include "winlook.h"
 
@@ -123,7 +124,7 @@ AuthenticateDialog::AuthenticateDialog(QWidget * parent, const QString & session
   pv->addSpacing(4);
   FRememberCheck = new QCheckBox(tr("&Remember password for this session"), FPasswordPanel);
   FRememberCheck->setObjectName("SessionRememberPasswordCheck");
-  FRememberCheck->setChecked(true);
+  FRememberCheck->setChecked(config().SessionRememberPassword);   // Preferencje > Bezpieczeństwo
   auto * rh = new QHBoxLayout;
   rh->setContentsMargins(6, 0, 0, 0);
   rh->addWidget(FRememberCheck);

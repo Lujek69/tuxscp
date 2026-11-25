@@ -51,6 +51,10 @@ private:
   void addEditEditor(bool add);
   void addEditCommand(bool add);
   void addExtension();
+  bool FRestartRequired = false;   // zmiana pliku INI: ponowne uruchomienie
+public:
+  bool restartRequired() const { return FRestartRequired; }
+private:
   void removeExtension(int index);
   // Strona Kolory plików
   QList<FileColor> FFileColors;

@@ -55,6 +55,7 @@ protected:
   void filterPanel(FilePanel * panel);
   void closeEvent(QCloseEvent * e) override;
   bool eventFilter(QObject * o, QEvent * e) override;
+  void changeEvent(QEvent * e) override;
 public:
   static CopyParam editCopyParam(bool text = false);
   void closeSession();
@@ -78,7 +79,8 @@ private:
   void setActivePanel(FilePanel * panel);
   void updateTitle();
   void copyFiles(FilePanel * source, bool move = false);
-  void transfer(bool upload, const QStringList & sources, const QString & targetDir, bool move);
+  void transfer(bool upload, const QStringList & sources, const QString & targetDir, bool move, bool dragDrop = false);
+  static bool confirmTransfer(bool dragDrop);   // ConfirmTransferring albo DDTransferConfirmation
   QList<QUrl> downloadForDrag(const QStringList & remotePaths);
   // Edycja (F4): lokalnie od razu, zdalnie przez kopię w ~/.cache/TuxSCP/edit i odsyłanie po zapisie
   // editor: "" = edytor wbudowany, "open" = aplikacja skojarzona, inaczej identyfikator pliku .desktop
@@ -101,7 +103,7 @@ private:
   int queueSelected() const;          // id elementu pod kursorem w liście kolejki, 0 = brak
   void connectQueueActions();
   void connectMiscActions();
-  void localLocalCopy(const QStringList & sources, const QString & targetDir, bool move);   // LocalLocalCopy
+  void localLocalCopy(const QStringList & sources, const QString & targetDir, bool move, bool dragDrop = false);   // LocalLocalCopy
   // Tryb karty lokalnej (IsLocalBrowserMode): przyciski kopiowania jak LocalLocal*/LocalOther*, bez kolejki
   void applyLocalBrowserMode(bool on);
   struct ActionLook { QString Text, ToolTip, StatusTip; QIcon Icon; };
@@ -118,6 +120,9 @@ private:
   void applyInterface(bool explorer);
   void applyInterfaceShortcuts();
   void applyInterfaceLayout();
+  void applyShortcutScheme();
+  void notify(const QString & title, const QString & message);
+  class QSystemTrayIcon * FTray = nullptr;
   class QShortcut * FTabShortcut = nullptr;
   void buildCommandLine();
   QStringList FTemporaryRoots;   // katalogi tymczasowe tego uruchomienia (usuwane przy zamknięciu)
@@ -143,7 +148,7 @@ private:
   void fillOpenedTabsMenu(QMenu * menu);
   void updateSessionActions();       // UPD: polecenia zależne od połączenia
   void openInTerminal();             // PuttyAction: sesja ssh w emulatorze terminala
-  void saveWorkspace(const QString & presetName = QString());   // SaveWorkspaceAction; nazwa podana – bez okna
+  void saveWorkspace(const QString & presetName = QString(), bool savePasswords = false);   // SaveWorkspaceAction; nazwa podana – bez okna
   void openWorkspace(const QString & name);
   static QStringList workspaceNames();
   void syncBrowse(FilePanel * from); // SynchronizeBrowsingAction2
@@ -175,7 +180,10 @@ private:
     QDateTime Start;
     QString LocalPath, RemotePath;   // karta lokalna: RemotePath = katalog prawego panelu (OtherLocalDirectory)
     bool Local = false;              // karta z dwoma panelami lokalnymi (LocalBrowser)
+    bool CommandSessionConfirmed = false;   // ConfirmCommandSession: zgoda na osobną sesję powłoki
+    QString PanelFocusLocal, PanelFocusRemote;   // PreservePanelState: bieżące pliki paneli
   };
+  bool ensureCommandSession();   // EnsureCommandSessionFallback: pytanie przed poleceniem w sesji SFTP
   QList<SessionTab *> FSessions;
   SessionTab * FCurrent = nullptr;
   void switchToSession(SessionTab * s);
@@ -188,6 +196,10 @@ private:
   void rebuildTabs();
   void applySessionLook();   // karta, kolory, pasek stanu dla bieżącej sesji (albo trybu lokalnego)
   QHash<QString, QPointer<TransferQueue>> FEditQueues;
+  // EditorCheckNotModified: czas modyfikacji pliku na serwerze przy otwarciu (SourceTimestamp) i sesja
+  QHash<QString, QDateTime> FEditSourceTime;
+  QHash<QString, QPointer<class RemoteFileSystem>> FEditFs;
+  QDateTime remoteModification(class RemoteFileSystem * fs, const QString & dir, const QString & name);
   QSet<QString> FEditTextMode;   // pliki edytowane w trybie tekstowym (ExternalEditorText)   // edytowany plik -> kolejka jego sesji
   RemoteFileSystem * FSftp = nullptr;
   class FileFindDialog * FFindDialog = nullptr;

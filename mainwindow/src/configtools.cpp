@@ -88,11 +88,7 @@ bool ConfigTools::importConfiguration(QWidget * parent)
     QFile(ini).setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
   }
   config().load();   // bez zapisu starej konfiguracji przy wyjściu
-  // ExecuteSelf + TerminateApplication: nowa instancja (w AppImage – sam plik AppImage)
-  const QString exe = qEnvironmentVariableIsSet("APPIMAGE") ? qEnvironmentVariable("APPIMAGE")
-                                                              : QCoreApplication::applicationFilePath();
-  QProcess::startDetached(exe, {});
-  QCoreApplication::exit(0);
+  restartApplication();
   return true;
 }
 
@@ -179,4 +175,13 @@ bool ConfigTools::cleanup(QWidget * parent)
   if (any)
     config().load();   // usunięty plik INI – w pamięci ustawienia domyślne (nie zapisze się z powrotem stary)
   return any;
+}
+
+void ConfigTools::restartApplication()
+{
+  config().save();
+  const QString exe = qEnvironmentVariableIsSet("APPIMAGE") ? qEnvironmentVariable("APPIMAGE")
+                                                              : QCoreApplication::applicationFilePath();
+  QProcess::startDetached(exe, {});
+  QCoreApplication::exit(0);
 }

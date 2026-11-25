@@ -12,4 +12,6 @@ namespace ConfigTools
   bool importConfiguration(QWidget * parent);
   // TCleanupDialog: true – coś usunięto (okno logowania odświeża listę stron)
   bool cleanup(QWidget * parent);
+  // ExecuteSelf + TerminateApplication: nowa instancja programu (w AppImage – plik AppImage), ta kończy
+  void restartApplication();
 }

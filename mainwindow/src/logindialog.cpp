@@ -175,7 +175,11 @@ void LoginDialog::buildSitesPanel(QWidget * p)
   toolsMenu->addSeparator();
   connect(toolsMenu->addAction(tr("&Preferences...")), &QAction::triggered, this, [this] {
     PreferencesDialog dlg(this);
-    dlg.exec();
+    if (dlg.exec() == QDialog::Accepted && dlg.restartRequired())
+    {
+      ConfigTools::restartApplication();
+      reject();
+    }
   });
   connect(toolsMenu->addAction(tr("A&bout...")), &QAction::triggered, this, [this] { InfoDialogs::about(this); });
   ToolsMenuButton = a->place(new QPushButton(tr("&Tools")), 8, 356, 108, 25, akLeft | akBottom);
