@@ -216,8 +216,12 @@ Skrypt można uruchamiać wielokrotnie – `~/dane` jest odtwarzany od zera.
   układ zapisywany w `DirViewParams` w formacie WinSCP.
 - Paski narzędzi: pokaż/ukryj (także pasek klawiszy skrótu), paski stanu, pasek kart, blokada,
   rozmiar ikon 16/24/32, etykiety tekstowe; menu kontekstowe pasków.
-- Do zrobienia: kopiowanie między dwoma panelami lokalnymi i karta lokalna
-  (Ctrl+Shift+N), zmiana hasła i instalacja klucza publicznego na serwerze, drzewo katalogów,
+- Kopiowanie i przenoszenie między panelami lokalnymi (okno z `CopyLocal.dfm`, w osobnym wątku, z prawami,
+  czasami, dowiązaniami i pytaniem o nadpisanie) oraz karty lokalne z dwoma panelami lokalnymi.
+- Duplikowanie (Shift+F5) i przenoszenie (Shift+F6) na serwerze: okno z `RemoteTransfer.dfm` z wyborem sesji
+  docelowej; SFTP i SCP przez `cp`, WebDAV przez COPY, S3 przez kopię obiektów, FTP i inne sesje przez lokalną
+  kopię tymczasową; wklejanie plików zdalnych do panelu zdalnego.
+- Do zrobienia: zmiana hasła i instalacja klucza publicznego na serwerze, drzewo katalogów,
   wiersz poleceń, `keepuptodate` w skryptach, grupy użytkowników i pełny czas `ls`
   na stronie SCP, pasek przycisków poleceń własnych, rozszerzenia WinSCP (polecenia z opcjami), suma
   kontrolna przy porównaniu, strona Miejsce zapisu (katalog tymczasowy), pozostałe okna z `.dfm`,

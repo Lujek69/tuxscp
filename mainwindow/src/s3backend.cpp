@@ -94,6 +94,7 @@ public:
   SessionInfo sessionInfo() override
   {
     SessionInfo i;
+    i.RemoteCopy = true;
     i.SecurityProtocol = FBase.startsWith("https") ? QStringLiteral("TLS") : QString();
     i.CertSha256 = FCert.Sha256;
     i.CertSha1 = FCert.Sha1;
@@ -214,6 +215,30 @@ public:
       if (!copyObject(src, dst, {}) || !check(send("DELETE", src, {}), {200, 204}))
         return false;
     }
+    return true;
+  }
+  bool canCopy() const override { return true; }
+  bool copyFile(const QString & from, const QString & to) override
+  {
+    const S3Path a = split(from), b = split(to);
+    if (a.Key.isEmpty() || b.Key.isEmpty())
+    {
+      FError = tr("The server does not support the operation.");
+      return false;
+    }
+    RemoteStat st;
+    if (!stat(from, st))
+      return false;
+    if (!st.IsDir)
+      return copyObject(a, b, {});
+    QStringList keys;
+    if (!listKeys(a.Bucket, a.Key + '/', keys))
+      return false;
+    if (!copyObject({a.Bucket, a.Key + '/'}, {b.Bucket, b.Key + '/'}, {}))   // znacznik katalogu (może nie istnieć)
+      FError.clear();
+    for (const QString & k : std::as_const(keys))
+      if (!copyObject({a.Bucket, k}, {b.Bucket, b.Key + '/' + k.mid(a.Key.size() + 1)}, {}))
+        return false;
     return true;
   }
   bool chmod(const QString &, quint32) override

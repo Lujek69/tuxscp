@@ -3,6 +3,7 @@
 #include "selectmask.h"
 #include "infodialogs.h"
 #include "localcopy.h"
+#include "remotetransfer.h"
 #include "customdialog.h"
 #include "generateurl.h"
 #include "passworddialogs.h"
@@ -543,6 +544,11 @@ void MainWindow::connectMiscActions()
   });
   on("CalculateDirectorySizesAction", [this] { if (FActive) FActive->calculateDirectorySizes(); });
   on("PuttyAction", [this] { openInTerminal(); });
+  // Duplikuj / Przenieś na serwerze (Shift+F5 / Shift+F6, menu Zdalny i kontekstowe)
+  on("RemoteCopyToAction", [this] { remoteTransferFiles(FRemote->selectedPaths(), false); });
+  on("RemoteMoveToAction", [this] { remoteTransferFiles(FRemote->selectedPaths(), true); });
+  on("RemoteCopyToFocusedAction", [this] { remoteTransferFiles(FRemote->selectedPaths(), false); });
+  on("RemoteMoveToFocusedAction", [this] { remoteTransferFiles(FRemote->selectedPaths(), true); });
   // Wyczyść pamięć podręczną: port nie buforuje listingów – ponowne wczytanie katalogu zdalnego
   on("ClearCachesAction", [this] { if (FSftp) FRemote->refresh(); });
   // Pasek sortowania (Current*): aktywny panel
@@ -768,7 +774,9 @@ void MainWindow::saveWorkspace(const QString & presetName)
   name->setEditText(tr("My Workspace"));   // NEW_WORKSPACE
   QCheckBox * passwords = d.addCheck(config().UseMasterPassword ? tr("Save &passwords (protected by master password)")
                                                                 : tr("Save &passwords (not recommended)"));
-  if (d.exec() != QDialog::Accepted || name->currentText().trimmed().isEmpty())
+  d.CanSubmit = [name] { return !name->currentText().trimmed().isEmpty(); };
+  QObject::connect(name, &QComboBox::editTextChanged, &d, [&d] { d.change(); });
+  if (d.run() != QDialog::Accepted)
     return;
   ws = name->currentText().trimmed();
   savePasswords = passwords->isChecked();
@@ -1049,7 +1057,10 @@ void MainWindow::pasteFromClipboard()
     return;
   const bool toRemote = FActive == FRemote && FSftp;
   if (fromRemote && toRemote)
-    return;   // zdalne → zdalne: kopiowanie na serwerze (jeszcze nie)
+  {
+    remoteTransferFiles(sources, false);   // zdalne → zdalne: duplikowanie
+    return;
+  }
   transfer(toRemote, sources, target, false);
 }
 
@@ -1074,6 +1085,92 @@ void MainWindow::localLocalCopy(const QStringList & sources, const QString & tar
   LocalCopy::run(this, sources, dir, mask, move);
   FLocal->refresh();
   FRemote->refresh();
+}
+
+bool MainWindow::waitQueueItem(TransferQueue * queue, int id)
+{
+  bool ok = false;
+  QMetaObject::Connection c = connect(queue, &TransferQueue::itemFinished, this,
+                                      [&](int i, bool, const QString &, const QString & error, bool canceled, bool) {
+    if (i == id) ok = error.isEmpty() && !canceled;
+  });
+  ProgressDialog progress(queue, id, this);
+  if (queue->item(id))
+    progress.exec();
+  disconnect(c);
+  return ok;
+}
+
+// TCustomScpExplorerForm::RemoteTransferFiles: na serwerze (cp/COPY/kopia obiektów, przeniesienie przez
+// zmianę nazwy) albo przez lokalną kopię tymczasową (pobranie i wysłanie – także do innej sesji)
+void MainWindow::remoteTransferFiles(const QStringList & sources, bool move)
+{
+  if (!FCurrent || FCurrent->Local || !FSftp || sources.isEmpty())
+    return;
+  QString dir = FRemote->model()->path();
+  QString mask = sources.size() == 1 ? sources.first().section('/', -1) : QStringLiteral("*.*");
+  const bool multi = sources.size() > 1;
+  auto finish = [this](int opId) {
+    auto * c = new QMetaObject::Connection;
+    *c = connect(FSftp, &FileSystem::operationFinished, this, [this, opId, c](int id, const QString & error) {
+      if (id != opId)
+        return;
+      disconnect(*c);
+      delete c;
+      if (!error.isEmpty())
+        QMessageBox::critical(this, tr("Error"), error);
+      FRemote->refresh();
+    });
+  };
+  if (move)
+  {
+    if (!RemoteTransfer::moveDialog(this, multi, dir, mask))
+      return;
+    FRemote->saveSelectedNames();
+    finish(FSftp->remoteTransfer(sources, dir, mask, true));
+    return;
+  }
+  QStringList names, dirs;
+  QList<SessionTab *> tabs;
+  for (SessionTab * t : std::as_const(FSessions))
+    if (!t->Local && t->Fs)
+    {
+      tabs << t;
+      names << tabCaption(t);
+      dirs << (t == FCurrent ? FRemote->model()->path() : t->RemotePath);
+    }
+  const int current = int(tabs.indexOf(FCurrent));
+  const bool allowDirect = FSftp->sessionInfo().RemoteCopy;
+  int session = current;
+  bool direct = allowDirect;
+  if (!RemoteTransfer::copyDialog(this, names, dirs, current, allowDirect, multi, session, dir, mask, direct))
+    return;
+  FRemote->saveSelectedNames();
+  SessionTab * target = tabs.value(session, FCurrent);
+  if (target == FCurrent && direct)
+  {
+    finish(FSftp->remoteTransfer(sources, dir, mask, false));
+    return;
+  }
+  // Kopia tymczasowa: pobranie bieżącą kolejką, wysłanie kolejką sesji docelowej (TemporarilyDownloadFiles)
+  const QString temp = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/duplicate/" +
+                       QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss-zzz");
+  QDir().mkpath(temp);
+  CopyParam params = config().currentCopyParam();
+  params.OperationMask.clear();
+  if (waitQueueItem(FQueue, FQueue->add(false, sources, temp, false, true, &params)))
+  {
+    QStringList local;
+    for (const QFileInfo & e : QDir(temp).entryInfoList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot))
+      local << e.filePath();
+    if (target != FCurrent)
+      switchToSession(target);   // TTerminalManager::ActiveSession = Session
+    params.OperationMask = mask;
+    if (!local.isEmpty())
+      waitQueueItem(target->Queue, target->Queue->add(true, local, dir, false, true, &params));
+    FRemote->refresh();
+  }
+  QDir(temp).removeRecursively();
 }
 
 // QueuePopup z NonVisual.dfm
@@ -2630,6 +2727,13 @@ void MainWindow::debugCopy(const QString & spec)
         });
       if (QAction * a = FUi->action("SessionGenerateUrlAction2"))
         a->trigger();
+    });
+    return;
+  }
+  if (op == "dupl" || op == "movr")
+  {
+    QTimer::singleShot(600, this, [this, op] {
+      remoteTransferFiles({FileSystem::join(FRemote->model()->path(), "dane")}, op == "movr");
     });
     return;
   }

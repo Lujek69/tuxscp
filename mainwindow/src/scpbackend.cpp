@@ -396,6 +396,11 @@ public:
     return runAllowFail(QString("readlink %1").arg(shellQuote(path)), &o) ? QString::fromUtf8(o).trimmed() : QString();
   }
 
+  bool canCopy() const override { return true; }
+  bool copyFile(const QString & from, const QString & to) override
+  {
+    return run(QString("cp -p -R -- %1 %2").arg(shellQuote(from), shellQuote(to)));
+  }
   bool createLink(const QString & link, const QString & target, bool hard) override
   {
     return run(QString("ln %1%2 %3").arg(hard ? "" : "-s ", shellQuote(target), shellQuote(link)));

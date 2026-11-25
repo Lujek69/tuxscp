@@ -69,7 +69,7 @@ qt_add_executable(linuxscp
   src/httpsession.cpp src/httpsession.h src/tlscert.cpp src/tlscert.h src/webdavbackend.cpp src/s3backend.cpp
   src/sessiondata.cpp src/sessiondata.h src/passwords.cpp src/passwords.h src/passworddialogs.cpp src/passworddialogs.h src/customdialog.h
   src/bookmarks.cpp src/bookmarks.h src/bookmarkdialogs.cpp src/bookmarkdialogs.h
-  src/findfiles.cpp src/findfiles.h src/editmask.cpp src/editmask.h src/selectmask.cpp src/selectmask.h src/infodialogs.cpp src/infodialogs.h src/generateurl.cpp src/generateurl.h src/localcopy.cpp src/localcopy.h
+  src/findfiles.cpp src/findfiles.h src/editmask.cpp src/editmask.h src/selectmask.cpp src/selectmask.h src/infodialogs.cpp src/infodialogs.h src/generateurl.cpp src/generateurl.h src/localcopy.cpp src/localcopy.h src/remotetransfer.cpp src/remotetransfer.h
   src/customcommand.cpp src/customcommand.h src/customcommanddialogs.cpp src/customcommanddialogs.h
   src/sessioncolor.cpp src/sessioncolor.h
   src/script.cpp src/script.h

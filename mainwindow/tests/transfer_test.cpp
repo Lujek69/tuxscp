@@ -432,6 +432,26 @@ int main(int argc, char ** argv)
             "dowiązanie twarde");
       CHECK(!wait(fs.createLink(base + "/dowiązanie", "inny", false)).isEmpty(), "dowiązanie na istniejącą nazwę = błąd");
     }
+    // Duplikowanie i przenoszenie na serwerze (Shift+F5/F6): cp, WebDAV COPY, kopia obiektów S3
+    if (s.Protocol != fsFTP)
+    {
+      config().ConfirmOverwriting = false;
+      CHECK(wait(fs.remoteTransfer({base + "/zmieniony ż.txt"}, base, "kopia.txt", false)).isEmpty() &&
+              remote(QString("cat '%1/kopia.txt'").arg(srv(base))) == "abc",
+            "duplikowanie pliku z nową nazwą");
+      CHECK(wait(fs.createDirectory(base + "/cel", -1)).isEmpty() &&
+              wait(fs.remoteTransfer({base + "/drzewo"}, base + "/cel", "*.*", false)).isEmpty() &&
+              remote(QString("test -f '%1/cel/drzewo/a/b/x' && echo tak").arg(srv(base))) == "tak",
+            "duplikowanie katalogu z zawartością");
+      remote(QString("printf xyz > '%1/cel/kopia.txt'").arg(srv(base)));
+      CHECK(wait(fs.remoteTransfer({base + "/kopia.txt"}, base + "/cel", "*.*", false)).isEmpty() &&
+              remote(QString("cat '%1/cel/kopia.txt'").arg(srv(base))) == "abc",
+            "duplikowanie z nadpisaniem istniejącego pliku");
+      CHECK(wait(fs.remoteTransfer({base + "/kopia.txt"}, base + "/cel", "przeniesiony.txt", true)).isEmpty() &&
+              remote(QString("test ! -e '%1/kopia.txt' && cat '%1/cel/przeniesiony.txt'").arg(srv(base))) == "abc",
+            "przenoszenie z nową nazwą");
+      config().ConfirmOverwriting = true;
+    }
     CHECK(wait(fs.rename(base + "/drzewo", base + "/drzewo ą")).isEmpty() &&
             remote(QString("test -f '%1/drzewo ą/a/b/x' && test ! -e '%1/drzewo' && echo tak").arg(srv(base))) == "tak",
           "Rename katalogu z zawartością");

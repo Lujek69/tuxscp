@@ -126,6 +126,9 @@ public:
 
   // Suma kontrolna SHA-256 pliku (porównanie "według sumy kontrolnej"); false = nieobsługiwane/błąd
   virtual bool checksum(const QString & path, QString & sha256) { Q_UNUSED(path); Q_UNUSED(sha256); return false; }
+  // Kopia na serwerze (TTerminal::CopyFiles, fcRemoteCopy), rekurencyjnie dla katalogów
+  virtual bool copyFile(const QString & from, const QString & to) { Q_UNUSED(from); Q_UNUSED(to); return false; }
+  virtual bool canCopy() const { return false; }
   // Dowiązanie symboliczne (link wskazuje na target) albo twarde
   virtual bool createLink(const QString & link, const QString & target, bool hard)
   { Q_UNUSED(link); Q_UNUSED(target); Q_UNUSED(hard); return false; }

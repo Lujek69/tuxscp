@@ -99,7 +99,10 @@ private:
   int queueSelected() const;          // id elementu pod kursorem w liście kolejki, 0 = brak
   void connectQueueActions();
   void connectMiscActions();
-  void localLocalCopy(const QStringList & sources, const QString & targetDir, bool move);   // LocalLocalCopy         // polecenia menu: schowek, karty, pomoc, ścieżki
+  void localLocalCopy(const QStringList & sources, const QString & targetDir, bool move);   // LocalLocalCopy
+  // RemoteTransferFiles: duplikowanie (Shift+F5) albo przenoszenie (Shift+F6) plików zdalnych
+  void remoteTransferFiles(const QStringList & sources, bool move);
+  bool waitQueueItem(TransferQueue * queue, int id);   // okno postępu do końca elementu; true = sukces         // polecenia menu: schowek, karty, pomoc, ścieżki
   void connectToolbarActions();      // Widok > Paski narzędzi, pasek stanu, karty, rozmiar ikon
   void applyToolbarLook();           // blokada, rozmiar ikon, etykiety tekstowe
   void saveToolbarsVisibility();

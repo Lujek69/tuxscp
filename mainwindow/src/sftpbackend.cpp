@@ -78,7 +78,7 @@ public:
   {
     SessionInfo i = FSsh.info();
     i.ModeChanging = i.AnyCommand = i.SymbolicLink = i.Checksum = true;
-    i.UserGroupListing = true;
+    i.UserGroupListing = i.RemoteCopy = true;
     i.CheckingSpace = sftp_extension_supported(FSftp, "statvfs@openssh.com", "2") != 0;
     i.HardLink = sftp_extension_supported(FSftp, "hardlink@openssh.com", "1") != 0;
     // FSINFO_SFTP_EXTENSIONS: rozszerzenia SFTP serwera
@@ -116,6 +116,19 @@ public:
       return false;
     sha256 = QString::fromLatin1(out.left(64)).toLower();
     return sha256.size() == 64;
+  }
+  // SFTP nie ma kopiowania: polecenie cp w powłoce tej samej sesji SSH (jak fcSecondaryShell w WinSCP)
+  bool canCopy() const override { return true; }
+  bool copyFile(const QString & from, const QString & to) override
+  {
+    FLocalError.clear();
+    QByteArray err;
+    if (FSsh.shell(QString("cp -p -R -- %1 %2").arg(shellQuote(from), shellQuote(to)), nullptr, &err) == 0)
+      return true;
+    FLocalError = QString::fromUtf8(err).trimmed();
+    if (FLocalError.isEmpty())
+      FLocalError = FSsh.sshError();
+    return false;
   }
   int execute(QString & dir, const QString & command, QString & output) override
   {

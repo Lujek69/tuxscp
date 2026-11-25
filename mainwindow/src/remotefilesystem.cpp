@@ -65,6 +65,7 @@ public slots:
   void rename(int id, const QString & from, const QString & to);
   void mkdir(int id, const QString & path, int mode);
   void createLink(int id, const QString & link, const QString & target, bool hard);
+  void remoteTransfer(int id, const QStringList & sources, const QString & targetDir, const QString & mask, bool move);
   void chmod(int id, const QStringList & paths, quint32 setBits, quint32 clearBits, bool recursive, bool addX);
   void calcSize(int id, const QStringList & paths);
   void syncCollect(int id, const SyncParams & params, const QString & localDir, const QString & remoteDir);
@@ -976,9 +977,88 @@ void RemoteWorker::createLink(int id, const QString & link, const QString & targ
 {
   Log::message(QString("Creating %1 link \"%2\" -> \"%3\".").arg(hard ? "hard" : "symbolic", link, target));
   const bool ok = FB && FB->createLink(link, target, hard);
-  const QString error = ok ? QString() : errorText(tr("Error creating link to '%1'."), target);
+  const QString error = ok ? QString() : errorText(tr("Cannot create link '%1'."), link);   // CREATE_LINK_ERROR
   if (!ok)
     Log::exception(error);
+  emit operationFinished(id, error);
+}
+
+// TTerminal::CopyFiles / MoveFiles: kopia albo przeniesienie na serwerze, z maską nazwy (OperationMask),
+// pytaniem o nadpisanie i błędami Przerwij/Ponów/Pomiń
+void RemoteWorker::remoteTransfer(int id, const QStringList & sources, const QString & targetDir, const QString & mask,
+                                  bool move)
+{
+  CopyParam p;
+  p.OperationMask = mask;
+  FSkipAllErrors = false;
+  int overwriteAll = 0;   // 1 = tak dla wszystkich, 2 = nie dla wszystkich
+  QString error;
+  for (const QString & src : sources)
+  {
+    const QString dst = FileSystem::join(targetDir, p.applyOperationMask(src.section('/', -1)));
+    if (dst == src)
+    {
+      error = move ? QString() : tr("Cannot duplicate file '%1' onto itself.").arg(src);
+      if (move) continue;
+      break;
+    }
+    RemoteStat from, existing;
+    FB->lstat(src, from);
+    if (FB->lstat(dst, existing))
+    {
+      if (existing.IsDir)
+      {
+        if (reportError(tr("Directory '%1' already exists.").arg(dst)) == 0)
+        {
+          error = tr("Directory '%1' already exists.").arg(dst);
+          break;
+        }
+        continue;
+      }
+      int answer = overwriteAll == 1 ? 0 : overwriteAll == 2 ? 2 : -1;
+      if (answer < 0 && !config().ConfirmOverwriting)
+        answer = 0;
+      if (answer < 0)
+      {
+        QMetaObject::invokeMethod(FUi, "askOverwrite", Qt::BlockingQueuedConnection, qReturnArg(answer), dst, true,
+                                  from.Size, QDateTime::fromSecsSinceEpoch(from.MTime), existing.Size,
+                                  QDateTime::fromSecsSinceEpoch(existing.MTime));
+        if (answer == 1) overwriteAll = 1;
+        if (answer == 3) overwriteAll = 2;
+      }
+      if (answer == 4)
+      {
+        error = tr("Operation was canceled.");
+        break;
+      }
+      if (answer == 2 || answer == 3)
+        continue;
+      if (move)
+        FB->unlink(dst);   // zmiana nazwy na istniejący plik nie nadpisuje (SFTP v3)
+    }
+    bool aborted = false;
+    for (;;)
+    {
+      Log::message(QString("%1 \"%2\" to \"%3\".").arg(move ? "Moving" : "Copying", src, dst));
+      const bool ok = move ? FB->rename(src, dst) : FB->copyFile(src, dst);
+      logAction(move ? "mv" : "cp", {{"filename", src}, {"destination", dst}}, ok, ok ? QString() : FB->lastError());
+      if (ok)
+        break;
+      const QString message = (move ? tr("Error moving file '%1' to '%2'.") : tr("Error copying file '%1' to '%2'."))
+                                .arg(src, dst) + "\n\n" + FB->lastError();
+      const int answer = reportError(message);
+      if (answer == 1)
+        continue;   // ponów
+      if (answer == 0)
+      {
+        error = message;
+        aborted = true;
+      }
+      break;
+    }
+    if (aborted)
+      break;
+  }
   emit operationFinished(id, error);
 }
 
@@ -1467,6 +1547,15 @@ int RemoteFileSystem::createDirectory(const QString & path, int mode)
   const int id = nextOperationId();
   QMetaObject::invokeMethod(FWorker, "mkdir", Qt::QueuedConnection, Q_ARG(int, id), Q_ARG(QString, path),
                             Q_ARG(int, mode));
+  return id;
+}
+
+int RemoteFileSystem::remoteTransfer(const QStringList & sources, const QString & targetDir, const QString & mask,
+                                     bool move)
+{
+  const int id = nextOperationId();
+  QMetaObject::invokeMethod(FWorker, "remoteTransfer", Qt::QueuedConnection, Q_ARG(int, id), Q_ARG(QStringList, sources),
+                            Q_ARG(QString, targetDir), Q_ARG(QString, mask), Q_ARG(bool, move));
   return id;
 }
 

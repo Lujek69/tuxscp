@@ -92,6 +92,7 @@ public:
   SessionInfo sessionInfo() override
   {
     SessionInfo i;
+    i.RemoteCopy = true;
     i.SecurityProtocol = FBase.startsWith("https") ? QStringLiteral("TLS") : QString();
     i.CertSha256 = FCert.Sha256;
     i.CertSha1 = FCert.Sha1;
@@ -158,6 +159,17 @@ public:
     q.Url = url(from, dir);
     // Bez nadpisywania (jak WinSCP przy zmianie nazwy); wysyłanie .filepart samo usuwa stary plik
     q.Headers << "Destination: " + url(to, dir).toUtf8() << "Overwrite: F";
+    return check(FHttp.perform(q), {201, 204});
+  }
+  bool canCopy() const override { return true; }
+  bool copyFile(const QString & from, const QString & to) override
+  {
+    RemoteStat st;
+    const bool dir = stat(from, st) && st.IsDir;
+    HttpSession::Request q;
+    q.Method = "COPY";   // RFC 4918, katalogi z Depth: infinity
+    q.Url = url(from, dir);
+    q.Headers << "Destination: " + url(to, dir).toUtf8() << "Overwrite: T" << "Depth: infinity";
     return check(FHttp.perform(q), {201, 204});
   }
   bool chmod(const QString &, quint32) override
