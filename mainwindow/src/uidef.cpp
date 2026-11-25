@@ -50,9 +50,8 @@ bool UiDef::load(const QString & path, bool explorer)
   if (!f.open(QIODevice::ReadOnly))
     return false;
   const QJsonObject root = QJsonDocument::fromJson(f.readAll()).object();
-  const QJsonObject layout = explorer ? root.value("explorer").toObject() : root;
-  FMenubar = layout.value("menubar").toArray();
-  FDocks = layout.value("docks").toObject();
+  FRoot = root;
+  selectLayout(explorer);
 
   QHash<int, QActionGroup *> groups;
   const QJsonObject acts = root.value("actions").toObject();
@@ -117,10 +116,21 @@ QAction * UiDef::itemAction(const QJsonObject & item) const
   return local;
 }
 
+void UiDef::selectLayout(bool explorer)
+{
+  const QJsonObject layout = explorer ? FRoot.value("explorer").toObject() : FRoot;
+  FMenubar = layout.value("menubar").toArray();
+  FDocks = layout.value("docks").toObject();
+  FRuntimeMenus.clear();
+  FActionSubmenus.clear();
+}
+
 void UiDef::updateSubmenuShortcuts() const
 {
   for (const auto & [sub, a] : FActionSubmenus)
   {
+    if (!sub)
+      continue;
     const QString base = sub->title().section('\t', 0, 0);
     sub->setTitle(a->shortcut().isEmpty() ? base : base + '\t' + a->shortcut().toString(QKeySequence::NativeText));
   }

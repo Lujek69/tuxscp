@@ -112,6 +112,12 @@ private:
   void applyToolbarLook();           // blokada, rozmiar ikon, etykiety tekstowe
   void saveToolbarsVisibility();
   QToolBar * toolbarByName(const QString & name) const;
+  void connectRuntimeMenus();
+  void connectBands();
+  void applyInterface(bool explorer);
+  void applyInterfaceShortcuts();
+  void applyInterfaceLayout();
+  class QShortcut * FTabShortcut = nullptr;
   void buildCommandLine();
   void updateCommandLine();
   bool commandLineLocal() const;

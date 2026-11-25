@@ -85,7 +85,6 @@ MainWindow::MainWindow(UiDef * ui, QWidget * parent) : QMainWindow(parent), FUi(
 {
   // Interfejs (TInterface): Commander – dwa panele; Explorer – jeden panel zdalny z drzewem (ScpExplorer)
   FExplorer = config().UiInterface == 1;
-  setObjectName(FExplorer ? "ScpExplorerForm" : "ScpCommanderForm");
   // ClientWidth = 898, ClientHeight = 670
   resize(898, 670);
 
@@ -170,16 +169,6 @@ MainWindow::MainWindow(UiDef * ui, QWidget * parent) : QMainWindow(parent), FUi(
   connect(FRemote, &FilePanel::pathChanged, this, &MainWindow::syncBrowse);
   connect(FRemote, &FilePanel::pathChanged, this, &MainWindow::transferPresetAutoSelect);
 
-  if (FExplorer)
-  {
-    // ScpExplorer: tylko panel zdalny (drzewo po lewej), adres na pasku Address, panel lokalny
-    // ukryty – jego katalog jest celem pobierania (LastLocalTargetDirectory)
-    FLocal->hide();
-    FRemote->setExplorerLayout(true);
-    if (FAddressHolder)
-      FAddressHolder->layout()->addWidget(FRemote->makeCombo(QJsonObject{{"name", "UnixPathComboBox"}}, FAddressHolder));
-  }
-
   FQueuePanel = buildQueue(central);
   v->addWidget(FQueuePanel);
   setQueueVisible(config().QueueViewShow == 0);  // QueueView.Show
@@ -204,17 +193,13 @@ MainWindow::MainWindow(UiDef * ui, QWidget * parent) : QMainWindow(parent), FUi(
     console->setEnabled(false);
 
   // Tab przełącza panele jak w trybie Commander (w Explorerze jest jeden panel)
-  if (!FExplorer)
-  {
-    auto * tab = new QShortcut(QKeySequence(Qt::Key_Tab), this);
-    connect(tab, &QShortcut::activated, this, [this] {
-      (FActive == FLocal ? FRemote : FLocal)->view()->setFocus();
-    });
-  }
-
-  FilePanel * start = FExplorer ? FRemote : FLocal;
-  setActivePanel(start);
-  start->view()->setFocus();
+  FTabShortcut = new QShortcut(QKeySequence(Qt::Key_Tab), this);
+  connect(FTabShortcut, &QShortcut::activated, this, [this] {
+    (FActive == FLocal ? FRemote : FLocal)->view()->setFocus();
+  });
+  connectRuntimeMenus();
+  applyInterfaceLayout();
+  applyInterfaceShortcuts();
   // Pozostałości przeciągania z poprzednich uruchomień
   QDir(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/drag").removeRecursively();
   QDir(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/edit").removeRecursively();
@@ -597,14 +582,6 @@ void MainWindow::connectMiscActions()
     if (FActive)
       FActive->focusTree();
   });
-  if (QAction * a = FUi->action("GoToTreeAction"); a && !FExplorer)
-    a->setShortcut(QKeySequence());   // w Commanderze Ctrl+Alt+T należy do Local/RemoteTreeAction
-  if (QAction * a = FUi->action("RemoteTreeAction"); a && FExplorer)
-    a->setShortcut(QKeySequence());   // w Explorerze Ctrl+Alt+T to "Przejdź do drzewa"
-  if (FExplorer)
-    for (const char * name : {"GoToCommandLineAction", "FileListToCommandLineAction", "CommandLinePanelAction"})
-      if (QAction * a = FUi->action(name))
-        a->setEnabled(false);
   // TCustomScpExplorerForm::PrivateKeyUpload: klucz z ustawień strony jako plik startowy
   on("PrivateKeyUploadAction", [this] {
     if (!FCurrent)
@@ -648,19 +625,6 @@ void MainWindow::connectMiscActions()
   on("LocalAddEditLinkAction", [this] { FLocal->addEditLink(false, false); });
   on("RemoteAddEditLinkAction", [this, hardLinks] { FRemote->addEditLink(false, hardLinks(FRemote)); });
   on("SaveWorkspaceAction", [this] { saveWorkspace(); });
-  if (QMenu * ws = FUi->runtimeMenu("WorkspacesAction"))
-    connect(ws, &QMenu::aboutToShow, this, [this, ws] {
-      ws->clear();
-      const QStringList names = workspaceNames();
-      for (const QString & n : names)
-      {
-        QAction * a = ws->addAction(QIcon::fromTheme("preferences-desktop"), n);
-        a->setToolTip(tr("Open workspace"));
-        connect(a, &QAction::triggered, this, [this, n] { openWorkspace(n); });
-      }
-      if (names.isEmpty())
-        ws->addAction(tr("(empty)"))->setEnabled(false);
-    });
   // Generuj adres URL/kod sesji; adresy zaznaczonych plików (panel zdalny)
   auto hostKey = [this] {
     const SessionInfo & i = FSftp ? FSftp->sessionInfo() : SessionInfo();
@@ -708,8 +672,6 @@ void MainWindow::connectMiscActions()
       FTabs->setTabText(int(FSessions.indexOf(FCurrent)), name.trimmed());
     }
   });
-  if (QMenu * opened = FUi->runtimeMenu("OpenedTabsAction"))
-    connect(opened, &QMenu::aboutToShow, this, [this, opened] { fillOpenedTabsMenu(opened); });
   on("SaveCurrentSessionAction2", [this] {
     if (!FCurrent) return;
     SessionData d = FCurrent->Session;
@@ -740,6 +702,103 @@ void MainWindow::connectMiscActions()
     a->setChecked(config().DefaultToNewRemoteTab);
     connect(a, &QAction::toggled, this, [](bool on) { config().DefaultToNewRemoteTab = on; config().save(); });
   }
+}
+
+// ---------------------------------------------------------------------------
+// Interfejs Commander/Explorer (TCustomWinConfiguration::Interface). Zmiana w Preferencjach przebudowuje
+// menu i paski okna od razu, jak WinSCP; sesje, karty i panele zostają.
+
+// Panele: Explorer – tylko panel zdalny (drzewo po lewej, adres na pasku Address), panel lokalny ukryty
+// (jego katalog jest celem pobierania, jak LastLocalTargetDirectory)
+void MainWindow::applyInterfaceLayout()
+{
+  setObjectName(FExplorer ? "ScpExplorerForm" : "ScpCommanderForm");
+  FLocal->setVisible(!FExplorer);
+  FRemote->setExplorerLayout(FExplorer);
+  if (FExplorer && FAddressHolder)
+    FAddressHolder->layout()->addWidget(FRemote->makeCombo(QJsonObject{{"name", "UnixPathComboBox"}}, FAddressHolder));
+  if (FTabShortcut)
+    FTabShortcut->setEnabled(!FExplorer);
+  FilePanel * start = FExplorer || FActive == FRemote ? FRemote : FLocal;
+  setActivePanel(start);
+  start->view()->setFocus();
+}
+
+// Ctrl+Alt+T: w Commanderze Local/RemoteTreeAction (w swoim panelu), w Explorerze "Przejdź do drzewa";
+// wiersz poleceń jest tylko w Commanderze
+void MainWindow::applyInterfaceShortcuts()
+{
+  auto set = [this](const char * name, bool keep) {
+    QAction * a = FUi->action(name);
+    if (!a)
+      return;
+    if (!a->property("defaultShortcut").isValid())
+      a->setProperty("defaultShortcut", a->shortcut());
+    a->setShortcut(keep ? a->property("defaultShortcut").value<QKeySequence>() : QKeySequence());
+  };
+  set("GoToTreeAction", FExplorer);
+  set("RemoteTreeAction", !FExplorer);
+  for (const char * name : {"GoToCommandLineAction", "FileListToCommandLineAction", "CommandLinePanelAction"})
+    if (QAction * a = FUi->action(name))
+      a->setEnabled(!FExplorer);
+}
+
+void MainWindow::applyInterface(bool explorer)
+{
+  if (explorer == FExplorer)
+    return;
+  saveToolbarsVisibility();
+  FExplorer = explorer;
+  FUi->selectLayout(explorer);
+  // Stare paski okna (panelowe i kolejka zostają) – bez nazwy, żeby toolbarByName ich nie znalazło
+  for (QToolBar * tb : findChildren<QToolBar *>(Qt::FindDirectChildrenOnly))
+  {
+    removeToolBar(tb);
+    tb->setObjectName(QString());
+    tb->hide();
+    tb->deleteLater();
+  }
+  FTransferCombos.clear();
+  FAddressHolder = nullptr;
+  FCommandLineBar = nullptr;
+  FCommandLinePrompt = nullptr;
+  FCommandLineCombo = nullptr;
+  for (QMenu * m : menuBar()->findChildren<QMenu *>(Qt::FindDirectChildrenOnly))
+    m->deleteLater();
+  menuBar()->clear();
+
+  buildMenu();
+  buildToolbars();
+  updateTransferCombos();
+  connectRuntimeMenus();
+  connectBands();
+  applyInterfaceLayout();
+  applyInterfaceShortcuts();
+  applyToolbarLook();
+  FUi->updateSubmenuShortcuts();
+  updateSessionActions();
+}
+
+// Podmenu wypełniane w czasie działania (UiDef::runtimeMenu) – po każdym zbudowaniu menu i pasków
+void MainWindow::connectRuntimeMenus()
+{
+  if (QMenu * ws = FUi->runtimeMenu("WorkspacesAction"))
+    connect(ws, &QMenu::aboutToShow, this, [this, ws] {
+      ws->clear();
+      const QStringList names = workspaceNames();
+      for (const QString & n : names)
+      {
+        QAction * a = ws->addAction(QIcon::fromTheme("preferences-desktop"), n);
+        a->setToolTip(tr("Open workspace"));
+        connect(a, &QAction::triggered, this, [this, n] { openWorkspace(n); });
+      }
+      if (names.isEmpty())
+        ws->addAction(tr("(empty)"))->setEnabled(false);
+    });
+
+  if (QMenu * opened = FUi->runtimeMenu("OpenedTabsAction"))
+    connect(opened, &QMenu::aboutToShow, this, [this, opened] { fillOpenedTabsMenu(opened); });
+
   // Karty > Kolor: kolor bieżącej karty (ColorMenuAction, CreateSessionColorMenu)
   if (QMenu * color = FUi->runtimeMenu("ColorMenuAction2"))
     connect(color, &QMenu::aboutToShow, this, [this, color] {
@@ -753,6 +812,29 @@ void MainWindow::connectMiscActions()
       });
       color->addActions(m->actions());
     });
+
+  // "Edytuj ▸" na przyciskach pasków (paneli i – w Explorerze – okna)
+  for (FilePanel * panel : {FLocal, FRemote})
+  {
+    QAction * edit = FUi->action(panel == FLocal ? "LocalEditAction2" : "RemoteEditAction2");
+    QList<QToolButton *> buttons = panel->findChildren<QToolButton *>();
+    for (QToolBar * tb : findChildren<QToolBar *>(Qt::FindDirectChildrenOnly))
+      buttons += tb->findChildren<QToolButton *>();
+    for (QToolButton * b : std::as_const(buttons))
+      if (b->defaultAction() == edit && !b->menu())
+      {
+        auto * menu = new QMenu(b);
+        connect(menu, &QMenu::aboutToShow, this, [this, menu, panel] { fillEditMenu(menu, panel); });
+        b->setMenu(menu);
+        b->setPopupMode(QToolButton::MenuButtonPopup);
+      }
+  }
+  if (QMenu * filesEdit = FUi->runtimeMenu("CurrentEditAction"))
+    connect(filesEdit, &QMenu::aboutToShow, this, [this, filesEdit] { fillEditMenu(filesEdit, nullptr); });
+
+  for (const auto & [name, file] : {std::pair{"CustomCommandsFileAction", true}, std::pair{"CustomCommandsNonFileAction", false}})
+    if (QMenu * m = FUi->runtimeMenu(name))
+      connect(m, &QMenu::aboutToShow, this, [this, m, file = file] { fillCustomCommandsMenu(m, file); });
 }
 
 // UPD z TNonVisualDataModule: polecenia sesji tylko przy połączeniu; nieobsługiwane – wyszarzone
@@ -977,21 +1059,37 @@ QToolBar * MainWindow::toolbarByName(const QString & name) const
   return nullptr;
 }
 
+// Widoczność pasków (LinuxSCPToolbars) – osobno dla Commandera i Explorera; paski, których w bieżącym
+// interfejsie nie ma (albo panele ukryte w Explorerze), zachowują zapisany stan
 void MainWindow::saveToolbarsVisibility()
 {
+  QString & setting = FExplorer ? config().ExplorerToolbarsVisibility : config().ToolbarsVisibility;
   QStringList items;
+  QSet<QString> done;
   for (const Band & b : Bands)
-    if (QToolBar * tb = toolbarByName(b.Toolbar))
+    if (QToolBar * tb = toolbarByName(b.Toolbar); tb && !(FExplorer && b.Panel != 0) && !done.contains(b.Toolbar))
+    {
       items << QString("%1=%2").arg(b.Toolbar).arg(tb->isVisibleTo(tb->parentWidget()) ? 1 : 0);
-  config().ToolbarsVisibility = items.join(',');
+      done.insert(b.Toolbar);
+    }
+  for (const QString & item : setting.split(',', Qt::SkipEmptyParts))
+    if (!done.contains(item.section('=', 0, 0)))
+      items << item;
+  setting = items.join(',');
 }
 
-void MainWindow::connectToolbarActions()
+// Przełączniki pasków (Commander*/Explorer*BandAction) i zapisana widoczność. Połączenia mają kontekst
+// paska, więc znikają z paskiem okna przy przebudowie; paski paneli są podłączane tylko raz.
+void MainWindow::connectBands()
 {
-  // Zapisana widoczność pasków
-  for (const QString & item : config().ToolbarsVisibility.split(',', Qt::SkipEmptyParts))
+  const QString & setting = FExplorer ? config().ExplorerToolbarsVisibility : config().ToolbarsVisibility;
+  for (const QString & item : setting.split(',', Qt::SkipEmptyParts))
     if (QToolBar * tb = toolbarByName(item.section('=', 0, 0)))
-      tb->setVisible(item.section('=', 1) == "1");
+    {
+      const bool panelBar = tb->parentWidget() == FLocal || tb->parentWidget() == FRemote;
+      if (!(FExplorer && panelBar))
+        tb->setVisible(item.section('=', 1) == "1");
+    }
   for (const Band & b : Bands)
   {
     QAction * a = FUi->action(b.Action);
@@ -1000,12 +1098,21 @@ void MainWindow::connectToolbarActions()
       continue;
     a->setCheckable(true);
     a->setChecked(tb->isVisibleTo(tb->parentWidget()));
-    connect(a, &QAction::triggered, this, [this, tb](bool on) {
+    const QByteArray key = QByteArray("band_") + b.Action;   // ta sama nazwa paska w Commanderze i Explorerze
+    if (tb->property(key.constData()).toBool())
+      continue;
+    tb->setProperty(key.constData(), true);
+    connect(a, &QAction::triggered, tb, [this, tb](bool on) {
       tb->setVisible(on);
       saveToolbarsVisibility();
     });
     connect(tb, &QToolBar::visibilityChanged, a, [a, tb] { a->setChecked(tb->isVisibleTo(tb->parentWidget())); });
   }
+}
+
+void MainWindow::connectToolbarActions()
+{
+  connectBands();
   for (const char * a : {"CommanderCustomCommandsBandAction", "CommanderMenuBandAction"})
     if (QAction * act = FUi->action(a))
     {
@@ -1071,19 +1178,30 @@ void MainWindow::applyToolbarLook()
 QMenu * MainWindow::createPopupMenu()
 {
   auto * menu = new QMenu(this);
-  for (const char * a : {"CommanderCommandsBandAction", "CommanderSessionBandAction2", "CommanderPreferencesBandAction",
-                         "CommanderSortBandAction", "CommanderTransferBandAction", "CommanderUpdatesBandAction",
-                         "CommanderCustomCommandsBandAction"})
-    if (QAction * act = FUi->action(a))
-      menu->addAction(act);
-  menu->addSeparator();
-  for (const auto & [title, panel] : {std::pair{tr("&Left Panel"), FLocal}, std::pair{tr("&Right Panel"), FRemote}})
-    if (QMenu * sub = panel->createPopupMenu())
-    {
-      sub->setTitle(title);
-      sub->setParent(menu, sub->windowFlags());
-      menu->addMenu(sub);
-    }
+  if (FExplorer)   // ExplorerBarPopup
+  {
+    for (const char * a : {"ExplorerAddressBandAction", "ExplorerToolbarBandAction", "ExplorerSelectionBandAction",
+                           "ExplorerSessionBandAction2", "ExplorerPreferencesBandAction", "ExplorerSortBandAction",
+                           "ExplorerUpdatesBandAction", "ExplorerTransferBandAction", "ExplorerCustomCommandsBandAction"})
+      if (QAction * act = FUi->action(a))
+        menu->addAction(act);
+  }
+  else
+  {
+    for (const char * a : {"CommanderCommandsBandAction", "CommanderSessionBandAction2", "CommanderPreferencesBandAction",
+                           "CommanderSortBandAction", "CommanderTransferBandAction", "CommanderUpdatesBandAction",
+                           "CommanderCustomCommandsBandAction"})
+      if (QAction * act = FUi->action(a))
+        menu->addAction(act);
+    menu->addSeparator();
+    for (const auto & [title, panel] : {std::pair{tr("&Left Panel"), FLocal}, std::pair{tr("&Right Panel"), FRemote}})
+      if (QMenu * sub = panel->createPopupMenu())
+      {
+        sub->setTitle(title);
+        sub->setParent(menu, sub->windowFlags());
+        menu->addMenu(sub);
+      }
+  }
   menu->addSeparator();
   for (const char * a : {"LockToolbarsAction", "SelectiveToolbarTextAction"})
     if (QAction * act = FUi->action(a))
@@ -1524,20 +1642,6 @@ void MainWindow::connectActions()
   on("NewFileAction", [this] { newFile(FActive); });
   on("LocalNewFileAction", [this] { newFile(FLocal); });
   on("RemoteNewFileAction", [this] { newFile(FRemote); });
-  for (FilePanel * panel : {FLocal, FRemote})
-  {
-    QAction * edit = FUi->action(panel == FLocal ? "LocalEditAction2" : "RemoteEditAction2");
-    auto * menu = new QMenu(this);
-    connect(menu, &QMenu::aboutToShow, this, [this, menu, panel] { fillEditMenu(menu, panel); });
-    for (QToolButton * b : panel->findChildren<QToolButton *>())
-      if (b->defaultAction() == edit)
-      {
-        b->setMenu(menu);
-        b->setPopupMode(QToolButton::MenuButtonPopup);
-      }
-  }
-  if (QMenu * filesEdit = FUi->runtimeMenu("CurrentEditAction"))
-    connect(filesEdit, &QMenu::aboutToShow, this, [this, filesEdit] { fillEditMenu(filesEdit, nullptr); });
 
   on("LocalMoveAction", [this] { copyFiles(FLocal, true); });
   on("RemoteMoveAction", [this] { copyFiles(FRemote, true); });
@@ -1573,9 +1677,6 @@ void MainWindow::connectActions()
       if (!FLastCustomCommand.Command.isEmpty() && customCommandState(FLastCustomCommand, 0) > 0)
         runCustomCommand(FLastCustomCommand);
     });
-  for (const auto & [name, file] : {std::pair{"CustomCommandsFileAction", true}, std::pair{"CustomCommandsNonFileAction", false}})
-    if (QMenu * m = FUi->runtimeMenu(name))
-      connect(m, &QMenu::aboutToShow, this, [this, m, file = file] { fillCustomCommandsMenu(m, file); });
   // Skróty trybu Commander – TNonVisualDataModule::CommanderShortcuts() z NonVisual.cpp.
   // Local*/Remote* mają kontekst swojego panelu, więc F5/F6 działają według aktywnego panelu.
   // Akcje Current* i ich odpowiedniki Local*/Remote* nie mogą mieć tego samego skrótu
@@ -2940,6 +3041,35 @@ void MainWindow::debugMark(const QString & spec)
     else if (cmd == "cmdline") { goToCommandLine(); FCommandLineCombo->setEditText(arg); }
     else if (cmd == "cmdexec") executeCommandLine();
     else if (cmd == "tree") (FActive ? FActive : FLocal)->setTreeVisible(arg != "0");
+    else if (cmd == "ui") applyInterface(arg == "1");
+    else if (cmd == "menus")   // każde podmenu "otwarte" (aboutToShow) – liczba pozycji na stderr
+    {
+      std::function<void(QMenu *, int)> walk = [&walk](QMenu * m, int depth) {
+        emit m->aboutToShow();
+        std::fprintf(stderr, "%*s%s: %d\n", depth * 2, "", qPrintable(m->title().remove('&')), int(m->actions().size()));
+        for (QAction * a : m->actions())
+          if (a->menu() && depth < 3)
+            walk(a->menu(), depth + 1);
+      };
+      for (QAction * a : menuBar()->actions())
+        if (a->menu())
+          walk(a->menu(), 0);
+    }
+    else if (cmd == "bands")
+    {
+      for (const Band & b : Bands)
+        if (QAction * a = FUi->action(b.Action); a && toolbarByName(b.Toolbar))
+          std::fprintf(stderr, "band %s=%d visible=%d\n", b.Action, a->isChecked(),
+                       toolbarByName(b.Toolbar)->isVisibleTo(toolbarByName(b.Toolbar)->parentWidget()));
+      QStringList live;
+      for (QToolBar * tb : findChildren<QToolBar *>(Qt::FindDirectChildrenOnly))
+        if (!tb->objectName().isEmpty())
+          live << tb->objectName();
+      std::fprintf(stderr, "live toolbars: %s\n", qPrintable(live.join(',')));
+      std::fprintf(stderr, "menus=%d toolbars=%d address=%d cmdline=%d local=%d\n", int(menuBar()->actions().size()),
+                   int(findChildren<QToolBar *>(Qt::FindDirectChildrenOnly).size()), FAddressHolder != nullptr,
+                   FCommandLineBar != nullptr, FLocal->isVisible());
+    }
     else if (cmd == "treeclick")   // kliknięcie gałęzi drzewa bieżącego panelu (nazwa katalogu)
     {
       DirTree * t = (FActive ? FActive : FLocal)->tree();
@@ -3520,7 +3650,10 @@ void MainWindow::showPreferences(const QString & sheet)
 }
 
 void MainWindow::applyConfiguration()
-{
+{  // Preferencje > Interfejs: przebudowa po zamknięciu okna (poza obsługą kliknięcia w menu/pasku)
+  if ((config().UiInterface == 1) != FExplorer)
+    QTimer::singleShot(0, this, [this] { applyInterface(config().UiInterface == 1); });
+
   // Commander: zamienione panele (lokalny po prawej) – SwappedPanels
   if (!FExplorer && (FSplitter->indexOf(FLocal) == 0) == config().SwappedPanels)
   {

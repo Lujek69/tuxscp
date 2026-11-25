@@ -574,13 +574,8 @@ void PreferencesDialog::saveConfiguration()
       cfg.setFileColors(FFileColors);
   }
   cfg.DDWarnLackOfTempSpace = c<QCheckBox>("DDWarnLackOfTempSpaceCheck")->isChecked();
-  // GetInterface: Commander/Explorer – nowy układ okna przy następnym uruchomieniu
-  const int ui = c<QRadioButton>("ExplorerInterfaceButton2")->isChecked() ? 1 : 0;
-  if (ui != cfg.UiInterface)
-  {
-    cfg.UiInterface = ui;
-    MessageDlg::information(this, tr("Changes will apply on the next start."));
-  }
+  // GetInterface: Commander/Explorer – okno główne przebudowuje się od razu (Configuration::changed)
+  cfg.UiInterface = c<QRadioButton>("ExplorerInterfaceButton2")->isChecked() ? 1 : 0;
   const int darkTheme = 2 - qMax(0, c<QComboBox>("ThemeCombo")->currentIndex());
   if (darkTheme != cfg.DarkTheme)
   {

@@ -8,6 +8,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QObject>
+#include <QPointer>
 #include <functional>
 
 class QAction;
@@ -22,12 +23,17 @@ public:
 
   // explorer – menu i paski interfejsu Explorer (sekcja "explorer"), akcje wspólne
   bool load(const QString & path, bool explorer = false);
+  // Wybór menu i pasków (Commander/Explorer) w trakcie działania; podmenu wypełniane w kodzie są
+  // wtedy zapominane – po zbudowaniu nowego menu trzeba je podłączyć ponownie
+  void selectLayout(bool explorer);
 
   QAction * action(const QString & name) const { return FActions.value(name); }
   const QHash<QString, QAction *> & actions() const { return FActions; }
 
   QJsonArray menubar() const { return FMenubar; }
   QJsonArray dock(const QString & name) const { return FDocks.value(name).toArray(); }
+  // Paski paneli Commandera (Local/RemoteTopDock) – niezależnie od wybranego układu
+  QJsonArray commanderDock(const QString & name) const { return FRoot.value("docks").toObject().value(name).toArray(); }
 
   void fillMenu(QMenu * menu, const QJsonArray & items) const;
 
@@ -49,8 +55,9 @@ private:
   QString itemText(const QJsonObject & item) const;
 
   QHash<QString, QAction *> FActions;
+  QJsonObject FRoot;
   QJsonArray FMenubar;
   QJsonObject FDocks;
-  mutable QHash<QString, QMenu *> FRuntimeMenus;
-  mutable QList<QPair<QMenu *, QAction *>> FActionSubmenus;
+  mutable QHash<QString, QPointer<QMenu>> FRuntimeMenus;
+  mutable QList<QPair<QPointer<QMenu>, QAction *>> FActionSubmenus;
 };

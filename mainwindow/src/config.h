@@ -134,6 +134,7 @@ public:
   bool LockToolbars = false, SelectiveToolbarText = true;
   int LargerToolbar = 0;
   QString ToolbarsVisibility;
+  QString ExplorerToolbarsVisibility;   // to samo dla interfejsu Explorer (Interface\Explorer)
   // Układ kolumn paneli ([Commander\LocalPanel|RemotePanel] DirViewParams, format WinSCP:
   // "kolumna;rosnąco;0|szerokość,widoczna;…;@96|kolejność")
   static QString defaultDirViewParams(bool local)   // ScpCommander*PanelDirViewParamsDefault

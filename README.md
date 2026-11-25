@@ -243,8 +243,9 @@ Skrypt można uruchamiać wielokrotnie – `~/dane` jest odtwarzany od zera.
 - Wiersz poleceń pod panelami (Widok > Wiersz poleceń, Ctrl+Shift+M): na panelu zdalnym polecenie w konsoli,
   na lokalnym w powłoce w katalogu panelu („Polecenie $” / „Polecenie >”), osobna historia poleceń zdalnych
   i lokalnych (`Configuration\History`), Ctrl+Enter wstawia nazwy zaznaczonych plików.
-- Interfejs Explorer (Preferencje > Interfejs, od następnego uruchomienia): menu i paski z `ScpExplorer.dfm`,
-  pasek adresu, jeden panel zdalny z drzewem po lewej.
+- Interfejs Explorer (Preferencje > Interfejs, przełączany od razu jak w WinSCP – sesje i karty zostają): menu
+  i paski z `ScpExplorer.dfm`, pasek adresu, jeden panel zdalny z drzewem po lewej; widoczność pasków zapisywana
+  osobno dla Commandera i Explorera.
 - Do zrobienia: `keepuptodate` w skryptach, grupy użytkowników i pełny czas `ls`
   na stronie SCP, pasek przycisków poleceń własnych, rozszerzenia WinSCP (polecenia z opcjami), suma
   kontrolna przy porównaniu, strona Miejsce zapisu (katalog tymczasowy), pozostałe okna z `.dfm`,

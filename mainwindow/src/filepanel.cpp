@@ -278,7 +278,7 @@ FilePanel::FilePanel(Side side, UiDef * ui, QWidget * parent)
 
   // LocalTopDock / RemoteTopDock – paski w rzędach wg ToolbarsLayout
   int row = -1;
-  for (const auto & v : ui->dock(prefix() + "TopDock"))
+  for (const auto & v : ui->commanderDock(prefix() + "TopDock"))
   {
     const QJsonObject def = v.toObject();
     if (row != -1 && def.value("row").toInt() != row)
@@ -594,21 +594,27 @@ QWidget * FilePanel::makeCombo(const QJsonObject & item, QWidget * parent)
   const QString name = item.value("name").toString();
   if (!name.endsWith("PathComboBox"))
     return nullptr;
-  FPathCombo = new QComboBox(parent);
-  FPathCombo->setEditable(FSide == Remote);
-  FPathCombo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-  FPathCombo->setMinimumContentsLength(6);
-  FPathCombo->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-  FPathCombo->setMinimumWidth(90);
-  FPathCombo->setMaxVisibleItems(20);
-  connect(FPathCombo, &QComboBox::activated, this, [this](int i) {
-    navigate(FPathCombo->itemData(i).toString());
+  // Pole panelu i (w Explorerze) pole na pasku adresu okna – oba pokazują ścieżkę panelu
+  auto * combo = new QComboBox(parent);
+  combo->setEditable(FSide == Remote);
+  combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+  combo->setMinimumContentsLength(6);
+  combo->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+  combo->setMinimumWidth(90);
+  combo->setMaxVisibleItems(20);
+  connect(combo, &QComboBox::activated, this, [this, combo](int i) {
+    navigate(combo->itemData(i).toString());
   });
-  if (FPathCombo->lineEdit())
-    connect(FPathCombo->lineEdit(), &QLineEdit::returnPressed, this, [this] {
-      navigate(FPathCombo->currentText());
+  if (combo->lineEdit())
+    connect(combo->lineEdit(), &QLineEdit::returnPressed, this, [this, combo] {
+      navigate(combo->currentText());
     });
-  return FPathCombo;
+  if (!FPathCombo)
+    FPathCombo = combo;   // pole na pasku panelu (szerokość paska, lista ścieżek)
+  FPathCombos.append(combo);
+  if (!FModel->path().isEmpty())
+    updatePathCombo();
+  return combo;
 }
 
 void FilePanel::setFileSystem(FileSystem * fs, const QString & startPath)
@@ -719,11 +725,7 @@ QStringList FilePanel::selectedNames() const
 
 void FilePanel::updatePathCombo()
 {
-  if (!FPathCombo)
-    return;
   // Lista jak w WinSCP: ścieżka i jej przodkowie
-  const QSignalBlocker b(FPathCombo);
-  FPathCombo->clear();
   QString p = FModel->path();
   QStringList chain;
   while (true)
@@ -735,11 +737,17 @@ void FilePanel::updatePathCombo()
   }
   const QIcon folder = QIcon::fromTheme("folder");
   const QIcon root = QIcon::fromTheme(FFs && FFs->isLocal() ? "drive-harddisk" : "folder-remote", folder);
-  for (int i = 0; i < chain.size(); ++i)
-    FPathCombo->addItem(i == 0 ? root : folder, chain[i], chain[i]);
-  FPathCombo->setCurrentIndex(FPathCombo->count() - 1);
-  if (FPathCombo->isEditable())
-    FPathCombo->setEditText(FModel->path());
+  FPathCombos.removeAll(nullptr);
+  for (QComboBox * combo : std::as_const(FPathCombos))
+  {
+    const QSignalBlocker b(combo);
+    combo->clear();
+    for (int i = 0; i < chain.size(); ++i)
+      combo->addItem(i == 0 ? root : folder, chain[i], chain[i]);
+    combo->setCurrentIndex(combo->count() - 1);
+    if (combo->isEditable())
+      combo->setEditText(FModel->path());
+  }
 }
 
 void FilePanel::openCurrent()
@@ -1355,10 +1363,15 @@ void FilePanel::calculateDirectorySizes()
 
 void FilePanel::showPathMenu()
 {
-  if (FPathCombo)
+  // Widoczne pole ścieżki: na pasku panelu albo (Explorer) na pasku adresu
+  QComboBox * combo = FPathCombo;
+  for (QComboBox * c : std::as_const(FPathCombos))
+    if (c && c->isVisible())
+      combo = c;
+  if (combo)
   {
-    FPathCombo->setFocus();
-    FPathCombo->showPopup();
+    combo->setFocus();
+    combo->showPopup();
   }
 }
 
@@ -1387,6 +1400,19 @@ void FilePanel::setExplorerLayout(bool explorer)
 {
   FExplorer = explorer;
   FPathLabel->setVisible(!explorer);   // Explorer: ścieżka na pasku adresu
+  // Paski panelu (RemoteTopDock) – w Explorerze ich nie ma; po powrocie poprzednia widoczność
+  for (QToolBar * tb : findChildren<QToolBar *>(Qt::FindDirectChildrenOnly))
+    if (explorer)
+    {
+      if (!tb->property("visibleBeforeExplorer").isValid())
+        tb->setProperty("visibleBeforeExplorer", tb->isVisibleTo(this));
+      tb->hide();
+    }
+    else if (tb->property("visibleBeforeExplorer").isValid())
+    {
+      tb->setVisible(tb->property("visibleBeforeExplorer").toBool());
+      tb->setProperty("visibleBeforeExplorer", QVariant());
+    }
   applyTreeLayout();
 }
 

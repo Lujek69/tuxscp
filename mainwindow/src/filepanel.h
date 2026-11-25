@@ -5,6 +5,8 @@
 
 #include "config.h"
 
+#include <QPointer>
+
 #include "dirmodel.h"
 
 #include <QMainWindow>
@@ -178,7 +180,8 @@ private:
   DirModel * FModel;
   QTreeView * FView;
   PathLabel * FPathLabel;
-  QComboBox * FPathCombo = nullptr;
+  QComboBox * FPathCombo = nullptr;          // pole na pasku panelu
+  QList<QPointer<QComboBox>> FPathCombos;   // wszystkie pola ścieżki panelu
   QToolBar * FStretchBar = nullptr;
   QList<QToolBar *> FFirstRow;
   QStringList FSavedNames;

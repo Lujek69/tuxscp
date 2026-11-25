@@ -303,6 +303,7 @@ void Configuration::load()
   LocalStatusBar = b(ini, Interface + "\\Commander\\LocalPanel", "StatusBar", true);
   RemoteStatusBar = b(ini, Interface + "\\Commander\\RemotePanel", "StatusBar", true);
   ToolbarsVisibility = ini.value(Interface + "\\Commander", "LinuxSCPToolbars");
+  ExplorerToolbarsVisibility = ini.value(Interface + "\\Explorer", "LinuxSCPToolbars");
   LockToolbars = b(ini, Interface, "LockToolbars", false);
   SelectiveToolbarText = b(ini, Interface, "SelectiveToolbarText", true);
   LargerToolbar = qBound(0, n(ini, Interface, "LargerToolbar", 0), 2);
@@ -494,6 +495,7 @@ bool Configuration::save()
   sb(Interface + "\\Commander\\LocalPanel", "StatusBar", LocalStatusBar);
   sb(Interface + "\\Commander\\RemotePanel", "StatusBar", RemoteStatusBar);
   ini.setValue(Interface + "\\Commander", "LinuxSCPToolbars", ToolbarsVisibility);
+  ini.setValue(Interface + "\\Explorer", "LinuxSCPToolbars", ExplorerToolbarsVisibility);
   sb(Interface, "LockToolbars", LockToolbars);
   sb(Interface, "SelectiveToolbarText", SelectiveToolbarText);
   sn(Interface, "LargerToolbar", LargerToolbar);
