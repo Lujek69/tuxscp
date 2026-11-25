@@ -2,7 +2,12 @@
 #include "filesystem.h"
 #include "config.h"
 
+#include <QCoreApplication>
 #include <QDir>
+#include <QSet>
+#include <QImageReader>
+#include <QPointer>
+#include <QThreadPool>
 #include <QFileIconProvider>
 #include <QFileInfo>
 #include <QDirIterator>
@@ -72,6 +77,61 @@ void LocalFileSystem::list(const QString & path)
     out.append(e);
   }
   emit listed(QDir::cleanPath(dir.absolutePath()), out);
+}
+
+QImage FileSystem::thumbnailFromFile(const QString & file, int size)
+{
+  QImageReader reader(file);
+  reader.setAutoTransform(true);
+  const QSize original = reader.size();
+  if (original.isValid())
+    reader.setScaledSize(original.scaled(size, size, Qt::KeepAspectRatio).boundedTo(original));
+  QImage image = reader.read();
+  if (!image.isNull() && (image.width() > size || image.height() > size))
+    image = image.scaled(size, size, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+  return image;
+}
+
+bool FileSystem::isThumbnailCandidate(const QString & name)
+{
+  static const QSet<QByteArray> formats = [] {
+    QSet<QByteArray> f;
+    for (const QByteArray & b : QImageReader::supportedImageFormats())
+      f.insert(b.toLower());
+    f.remove("pdf");
+    f.remove("svg");   // wektorowe – rysowanie bywa kosztowne; WinSCP też ich nie miniaturyzuje
+    f.remove("svgz");
+    return f;
+  }();
+  const int dot = int(name.lastIndexOf('.'));
+  return dot > 0 && formats.contains(name.mid(dot + 1).toLower().toLatin1());
+}
+
+// Miniatury lokalne w wątku z puli; nowe żądanie (zmiana katalogu) przerywa poprzednie
+void LocalFileSystem::requestThumbnails(const QString & dir, const QStringList & names, int size)
+{
+  const int generation = ++*FThumbGeneration;
+  QPointer<LocalFileSystem> self(this);
+  auto counter = FThumbGeneration;
+  QThreadPool::globalInstance()->start([self, counter, generation, dir, names, size] {
+    for (const QString & name : names)
+    {
+      if (*counter != generation)
+        return;
+      const QImage image = thumbnailFromFile(FileSystem::join(dir, name), size);
+      if (image.isNull())
+        continue;
+      QMetaObject::invokeMethod(qApp, [self, counter, generation, dir, name, image] {
+        if (self && *counter == generation)
+          emit self->thumbnailReady(dir, name, image);
+      }, Qt::QueuedConnection);
+    }
+  });
+}
+
+void LocalFileSystem::cancelThumbnails()
+{
+  ++*FThumbGeneration;
 }
 
 bool LocalFileSystem::usesTrash() const

@@ -146,12 +146,13 @@ public:
   QString RemotePanelDirViewParams = defaultDirViewParams(false);
   QString OtherLocalPanelDirViewParams = defaultDirViewParams(true);   // prawy panel karty lokalnej
   // Drzewo katalogów nad listą (Commander\LocalPanel|RemotePanel|OtherLocalPanel: DriveView, DriveViewHeight)
-  struct PanelTree { bool DriveView = false; int DriveViewHeight = 100; };
+  struct PanelTree { bool DriveView = false; int DriveViewHeight = 100; int ViewStyle = 3; };   // + ViewStyle (dvsReport)
   PanelTree LocalPanelTree, RemotePanelTree, OtherLocalPanelTree;
   // Interfejs (TInterface: 0 Commander, 1 Explorer) i drzewo Explorera po lewej (Interface\Explorer)
   int UiInterface = 0;
   bool ExplorerDriveView = true;
   int ExplorerDriveViewWidth = 180;
+  int ExplorerViewStyle = 0;   // ScpExplorer.ViewStyle = dvsIcon
   // Historia pól (Configuration\History\<nazwa>: wartości 0..n), np. "Commands", "LocalCommands"
   QHash<QString, QStringList> History;
   void addToHistory(const QString & name, const QString & value, int max = 30);

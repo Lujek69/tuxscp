@@ -330,10 +330,12 @@ void Configuration::load()
     {
       tree->DriveView = b(ini, commander + name, "DriveView", false);
       tree->DriveViewHeight = qBound(30, n(ini, commander + name, "DriveViewHeight", 100), 2000);
+      tree->ViewStyle = qBound(0, n(ini, commander + name, "ViewStyle", 3), 4);
     }
     UiInterface = qBound(0, n(ini, Interface, "Interface", 0), 1);
     ExplorerDriveView = b(ini, Interface + "\\Explorer", "DriveView", true);
     ExplorerDriveViewWidth = qBound(70, n(ini, Interface + "\\Explorer", "DriveViewWidth", 180), 2000);
+    ExplorerViewStyle = qBound(0, n(ini, Interface + "\\Explorer", "ViewStyle", 0), 4);
     History.clear();
     const QString prefix = "Configuration\\History\\";
     for (const QString & sec : ini.sections())
@@ -520,10 +522,12 @@ bool Configuration::save()
     {
       sb(commander + name, "DriveView", tree->DriveView);
       sn(commander + name, "DriveViewHeight", tree->DriveViewHeight);
+      sn(commander + name, "ViewStyle", tree->ViewStyle);
     }
     sn(Interface, "Interface", UiInterface);
     sb(Interface + "\\Explorer", "DriveView", ExplorerDriveView);
     sn(Interface + "\\Explorer", "DriveViewWidth", ExplorerDriveViewWidth);
+    sn(Interface + "\\Explorer", "ViewStyle", ExplorerViewStyle);
     ini.removeSectionsWithPrefix("Configuration\\History\\");
     for (auto it = History.cbegin(); it != History.cend(); ++it)
       for (int i = 0; i < it.value().size(); ++i)

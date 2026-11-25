@@ -15,6 +15,7 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QImage>
 #include <sys/stat.h>
 #include <fcntl.h>
 #include <QSet>
@@ -67,6 +68,7 @@ public slots:
   void mkdir(int id, const QString & path, int mode);
   void createLink(int id, const QString & link, const QString & target, bool hard);
   void uploadPublicKey(int id, const QString & line, const QString & comment);
+  void thumbnails(int generation, const QString & dir, const QStringList & names, int size);
   void remoteTransfer(int id, const QStringList & sources, const QString & targetDir, const QString & mask, bool move);
   void chmod(int id, const QStringList & paths, quint32 setBits, quint32 clearBits, bool recursive, bool addX);
   void calcSize(int id, const QStringList & paths);
@@ -78,6 +80,7 @@ public slots:
 
 public:
   std::atomic<int> FCancelId{0};   // ustawiane bezpośrednio z wątku GUI
+  std::atomic<int> FThumbGeneration{0};   // miniatury: nowe żądanie z GUI przerywa poprzednie
   std::atomic<bool> FPaused{false};      // kolejka: wstrzymany element (QueueItemPauseAction)
   std::atomic<int> FCpsOverride{-1};     // kolejka: limit prędkości zmieniony w trakcie (B/s, -1 = z ustawień)
 
@@ -101,6 +104,7 @@ signals:
   void commandOutput(int id, const QString & command, const QString & output);
   void commandFinished(int id, const QString & directory, const QString & error);
   void publicKeyInstalled(int id, const QString & result, const QString & error);
+  void thumbnailReady(int generation, const QString & dir, const QString & name, const QImage & image);
 
 private:
   struct PlanItem { QString Src, Dst; bool Dir = false; qint64 Size = 0; qint64 MTime = 0; quint32 Mode = 0; };
@@ -991,6 +995,35 @@ void RemoteWorker::createLink(int id, const QString & link, const QString & targ
   emit operationFinished(id, error);
 }
 
+// Miniatury zdalne (TThumbnailDownloadQueueItem): mały plik graficzny pobrany do pliku tymczasowego
+// i przeskalowany; po każdym pliku zadanie wraca na koniec kolejki wątku, więc listing i inne operacje
+// nie czekają na całą serię
+void RemoteWorker::thumbnails(int generation, const QString & dir, const QStringList & names, int size)
+{
+  if (generation != FThumbGeneration || names.isEmpty() || !connected())
+    return;
+  const QString name = names.first();
+  const QString remote = FileSystem::join(dir, name);
+  RemoteStat st;
+  constexpr qint64 sizeLimit = qint64(50) * 1024 * 1024;   // RemoteThumbnailSizeLimit = 50 MB
+  if (FB->stat(remote, st) && !st.IsDir && st.Size <= sizeLimit)
+  {
+    QTemporaryDir tmp;
+    const QString local = tmp.filePath("thumbnail");
+    const int gen = generation;
+    if (tmp.isValid() &&
+        FB->download(remote, local, st.Size, [this, gen](qint64) { return gen == FThumbGeneration; }, 0) == RemoteBackend::IoOk)
+    {
+      const QImage image = FileSystem::thumbnailFromFile(local, size);
+      if (!image.isNull())
+        emit thumbnailReady(generation, dir, name, image);
+    }
+  }
+  if (names.size() > 1)
+    QMetaObject::invokeMethod(this, "thumbnails", Qt::QueuedConnection, Q_ARG(int, generation), Q_ARG(QString, dir),
+                              Q_ARG(QStringList, names.mid(1)), Q_ARG(int, size));
+}
+
 // TTerminal::UploadPublicKey: dopisanie linii klucza do ~/.ssh/authorized_keys (OpenSSH), katalog .ssh
 // z prawami 700, nowy plik z prawami 600, ostrzeżenie o prawach zapisu dla grupy/innych
 void RemoteWorker::uploadPublicKey(int id, const QString & line, const QString & comment)
@@ -1597,6 +1630,11 @@ RemoteFileSystem::RemoteFileSystem(QWidget * dialogParent, QObject * parent)
   connect(FThread, &QThread::finished, FWorker, &QObject::deleteLater);
   connect(FWorker, &RemoteWorker::progress, this, &RemoteFileSystem::progress);
   connect(FWorker, &RemoteWorker::publicKeyInstalled, this, &RemoteFileSystem::publicKeyInstalled);
+  connect(FWorker, &RemoteWorker::thumbnailReady, this,
+          [this](int generation, const QString & dir, const QString & name, const QImage & image) {
+            if (generation == FWorker->FThumbGeneration)
+              emit thumbnailReady(dir, name, image);
+          });
   connect(FWorker, &RemoteWorker::opened, this, [this](const QString & home, const QString & proto, bool encrypted, bool canExecute) {
     FHome = home;
     FCanExecute = canExecute;
@@ -1694,6 +1732,19 @@ int RemoteFileSystem::createLink(const QString & link, const QString & target, b
   QMetaObject::invokeMethod(FWorker, "createLink", Qt::QueuedConnection, Q_ARG(int, id), Q_ARG(QString, link),
                             Q_ARG(QString, target), Q_ARG(bool, hard));
   return id;
+}
+
+void RemoteFileSystem::requestThumbnails(const QString & dir, const QStringList & names, int size)
+{
+  const int generation = ++FWorker->FThumbGeneration;
+  if (!names.isEmpty())
+    QMetaObject::invokeMethod(FWorker, "thumbnails", Qt::QueuedConnection, Q_ARG(int, generation), Q_ARG(QString, dir),
+                              Q_ARG(QStringList, names), Q_ARG(int, size));
+}
+
+void RemoteFileSystem::cancelThumbnails()
+{
+  ++FWorker->FThumbGeneration;
 }
 
 int RemoteFileSystem::uploadPublicKey(const QString & line, const QString & comment)

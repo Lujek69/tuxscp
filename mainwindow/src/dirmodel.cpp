@@ -127,8 +127,29 @@ QString DirModel::typeForName(const QString & name, bool dir)
   return mime.mimeTypeForFile(name, QMimeDatabase::MatchExtension).comment();
 }
 
+void DirModel::setThumbnailMode(bool on)
+{
+  if (on == FThumbnailMode)
+    return;
+  FThumbnailMode = on;
+  if (!FEntries.isEmpty())
+    emit dataChanged(index(0, 0), index(int(FEntries.size()) - 1, 0), {Qt::DecorationRole});
+}
+
+void DirModel::setThumbnail(const QString & name, const QImage & image)
+{
+  if (image.isNull())
+    return;
+  FThumbnails.insert(name, QPixmap::fromImage(image));
+  const int row = rowOf(name);
+  if (row >= 0)
+    emit dataChanged(index(row, 0), index(row, 0), {Qt::DecorationRole});
+}
+
 void DirModel::setListing(const QString & path, const QVector<DirEntry> & entries)
 {
+  if (path != FPath)
+    FThumbnails.clear();
   FPath = path;
   FAll = entries;
   rebuild();
@@ -259,7 +280,12 @@ QVariant DirModel::data(const QModelIndex & index, int role) const
   const Column col = FColumns[index.column()];
 
   if (role == Qt::DecorationRole && col == Name)
+  {
+    if (FThumbnailMode)
+      if (auto it = FThumbnails.constFind(e.Name); it != FThumbnails.constEnd())
+        return it.value();
     return e.Icon;
+  }
   if (role == Qt::TextAlignmentRole)
     return col == Size ? QVariant(Qt::AlignRight | Qt::AlignVCenter) : QVariant(Qt::AlignLeft | Qt::AlignVCenter);
   if (role == Qt::ForegroundRole)

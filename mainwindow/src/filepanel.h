@@ -57,6 +57,7 @@ private:
 };
 
 class DirTree;
+class QAbstractItemView;
 class QSplitter;
 
 class FilePanel : public QMainWindow
@@ -111,6 +112,12 @@ public:
   void focusTree();
   void setExplorerLayout(bool explorer);
   DirTree * tree() const { return FTree; }
+  // Widok listy (TDirViewStyle): 0 Ikony, 1 Małe ikony, 2 Lista, 3 Szczegóły, 4 Miniatury
+  enum ViewStyle { IconStyle, SmallIconStyle, ListStyle, ReportStyle, ThumbnailStyle };
+  static constexpr int ThumbnailSize = 128;
+  void setViewStyle(int style);
+  int viewStyle() const { return FViewStyle; }
+  QAbstractItemView * activeView() const;
   // Pole ścieżki (Local/RemotePathComboBox; w Explorerze UnixPathComboBox na pasku adresu)
   QWidget * makeCombo(const QJsonObject & item, QWidget * parent);
   QMenu * createPopupMenu() override;   // menu pasków panelu (CommanderLocalPanel/RemotePanel)
@@ -194,6 +201,12 @@ private:
   QSplitter * FTreeSplitter = nullptr;
   bool FTreeVisible = false;
   bool FExplorer = false;
+  class QListView * FIconView = nullptr;
+  class QStackedWidget * FViewStack = nullptr;
+  int FViewStyle = ReportStyle;
+  int & viewStyleSetting() const;
+  void applyViewStyle();
+  void requestThumbnails();
   Configuration::PanelTree & treeConfig() const;
   void applyTreeLayout();
   void saveTreeSize();

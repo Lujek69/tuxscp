@@ -48,6 +48,8 @@ public:
   int createLink(const QString & link, const QString & target, bool hard) override;
   // TTerminal::UploadPublicKey (tylko SFTP); wynik sygnałem publicKeyInstalled, postęp sygnałem progress
   int uploadPublicKey(const QString & line, const QString & comment);
+  void requestThumbnails(const QString & dir, const QStringList & names, int size) override;
+  void cancelThumbnails() override;
   // Duplikowanie/przenoszenie na serwerze (Shift+F5/F6); wynik sygnałem operationFinished
   int remoteTransfer(const QStringList & sources, const QString & targetDir, const QString & mask, bool move);
   int changeMode(const QStringList & paths, quint32 setBits, quint32 clearBits, bool recursive,

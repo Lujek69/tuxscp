@@ -37,6 +37,8 @@
 #include <QPainter>
 #include <QToolBar>
 #include <QTimer>
+#include <QListView>
+#include <QStackedWidget>
 #include <QSplitter>
 #include <QTreeView>
 #include <QVBoxLayout>
@@ -266,6 +268,21 @@ public:
   }
 };
 
+// Widoki ikon/listy: pozycja nie szersza niż siatka (długie nazwy skracane wielokropkiem)
+class IconViewDelegate : public RenameDelegate
+{
+public:
+  using RenameDelegate::RenameDelegate;
+  int MaxWidth = 0;
+  QSize sizeHint(const QStyleOptionViewItem & option, const QModelIndex & index) const override
+  {
+    QSize s = RenameDelegate::sizeHint(option, index);
+    if (MaxWidth > 0 && s.width() > MaxWidth)
+      s.setWidth(MaxWidth);
+    return s;
+  }
+};
+
 // ---------------------------------------------------------------------------
 FilePanel::FilePanel(Side side, UiDef * ui, QWidget * parent)
   : QMainWindow(parent), FSide(side), FUi(ui)
@@ -350,7 +367,35 @@ FilePanel::FilePanel(Side side, UiDef * ui, QWidget * parent)
   FTree->setObjectName(prefix() + "DriveView");
   FTree->hide();
   FTreeSplitter->addWidget(FTree);
-  FTreeSplitter->addWidget(FView);
+  // Widoki listy (TDirViewStyle): Szczegóły – FView; Ikony, Małe ikony, Lista, Miniatury – FIconView na tym
+  // samym modelu i modelu zaznaczenia (zaznaczenie, bieżący plik i sortowanie są wspólne)
+  FViewStack = new QStackedWidget(FTreeSplitter);
+  FViewStack->addWidget(FView);
+  FIconView = new QListView(FViewStack);
+  FIconView->setObjectName(prefix() + "DirViewIcons");
+  FIconView->setModel(FModel);
+  FIconView->setSelectionModel(FView->selectionModel());
+  FIconView->setSelectionMode(QAbstractItemView::ExtendedSelection);
+  FIconView->setEditTriggers(QAbstractItemView::NoEditTriggers);
+  FIconView->setFrameShape(QFrame::NoFrame);
+  FIconView->setProperty("filelist", true);
+  FIconView->setItemDelegate(new IconViewDelegate(FIconView));
+  FIconView->setMovement(QListView::Static);
+  FIconView->setResizeMode(QListView::Adjust);
+  FIconView->setTextElideMode(Qt::ElideMiddle);
+  FIconView->setDragEnabled(true);
+  FIconView->setAcceptDrops(true);
+  FIconView->setDragDropMode(QAbstractItemView::DragDrop);
+  FIconView->setDefaultDropAction(Qt::CopyAction);
+  FIconView->installEventFilter(this);
+  FIconView->viewport()->installEventFilter(this);
+  connect(FIconView, &QListView::activated, this, [this] { openCurrent(); });
+  connect(FView->selectionModel(), &QItemSelectionModel::currentChanged, this, [this](const QModelIndex & i) {
+    if (FIconView->isVisible() && i.isValid())
+      FIconView->scrollTo(i);
+  });
+  FViewStack->addWidget(FIconView);
+  FTreeSplitter->addWidget(FViewStack);
   FTreeSplitter->setStretchFactor(0, 0);
   FTreeSplitter->setStretchFactor(1, 1);
   FTreeSplitter->setToolTip(tr("Drag to resize directory tree. Double click to make size of directory trees equal."));
@@ -640,6 +685,10 @@ void FilePanel::setFileSystem(FileSystem * fs, const QString & startPath)
   if (!fs)
     return;
   connect(fs, &FileSystem::listed, this, &FilePanel::onListed);
+  connect(fs, &FileSystem::thumbnailReady, this, [this](const QString & dir, const QString & name, const QImage & image) {
+    if (dir == FModel->path())
+      FModel->setThumbnail(name, image);
+  });
   connect(fs, &FileSystem::failed, this, &FilePanel::onFailed);
   connect(fs, &FileSystem::operationFinished, this, &FilePanel::onOperationFinished);
   FOperations.clear();
@@ -670,6 +719,8 @@ void FilePanel::onListed(const QString & path, const QVector<DirEntry> & entries
   FModel->setListing(path, entries);
   if (FTree->isVisible() || FTreeVisible)
     FTree->setPath(path);
+  if (FModel->thumbnailMode())
+    requestThumbnails();
   if (req.AddToHistory && !old.isEmpty() && old != path)
   {
     FBack.prepend(old);
@@ -829,6 +880,11 @@ void FilePanel::connectActions()
   h->setContextMenuPolicy(Qt::CustomContextMenu);
   connect(h, &QWidget::customContextMenuRequested, this, &FilePanel::columnMenu);
   on("SelectAllAction2", [this] { FView->selectAll(); });
+  static const char * const styles[] = {"IconAction", "SmallIconAction", "ListAction", "ReportAction", "ThumbnailAction"};
+  for (int i = 0; i < 5; ++i)
+    on(styles[i], [this, i] { setViewStyle(i); });
+  // CycleStyleAction (pasek Explorera): Ikony → Małe ikony → Lista → Szczegóły → Ikony
+  on("CycleStyleAction", [this] { setViewStyle(FViewStyle >= ReportStyle ? IconStyle : FViewStyle + 1); });
 
   // Pozostałe akcje tego panelu też rejestrujemy jako lokalne dla panelu
   for (auto it = FUi->actions().begin(); it != FUi->actions().end(); ++it)
@@ -889,6 +945,7 @@ void FilePanel::setSessionColor(const QColor & color)
   // Arkusz stylu aplikacji (WinLook) pomija paletę widoku – kolor przez arkusz tej listy
   // (tylko obszar listy – arkusz na całym widoku zmieniłby nagłówek i wysokość wierszy)
   FView->viewport()->setStyleSheet(color.isValid() ? QString("background: %1;").arg(color.name()) : QString());
+  FIconView->viewport()->setStyleSheet(FView->viewport()->styleSheet());
   // GetWindowTextColor: tekst kontrastowy do koloru strony (np. jasne tło w ciemnym motywie)
   FModel->setTextColor(color.isValid() ? (color.lightness() > 128 ? QColor(Qt::black) : QColor(Qt::white)) : QColor());
 }
@@ -901,12 +958,12 @@ void FilePanel::setActive(bool active)
 
 bool FilePanel::eventFilter(QObject * o, QEvent * e)
 {
-  if (o == FView->viewport() &&
+  if ((o == FView->viewport() || (FIconView && o == FIconView->viewport())) &&
       (e->type() == QEvent::DragEnter || e->type() == QEvent::DragMove || e->type() == QEvent::Drop))
     return handleDrag(e);
-  if ((o == FView || o == FTree) && e->type() == QEvent::FocusIn)
+  if ((o == FView || o == FTree || o == FIconView) && e->type() == QEvent::FocusIn)
     emit activated(this);
-  if (o == FView && e->type() == QEvent::KeyPress)
+  if ((o == FView || o == FIconView) && e->type() == QEvent::KeyPress)
   {
     auto * k = static_cast<QKeyEvent *>(e);
     if (k->key() == Qt::Key_Backspace)
@@ -994,7 +1051,7 @@ void FilePanel::renameCurrent()
   const QModelIndex i = FView->currentIndex();
   if (!i.isValid() || FModel->entry(i.row()).IsParent)
     return;
-  FView->edit(FModel->index(i.row(), 0));
+  activeView()->edit(FModel->index(i.row(), 0));
 }
 
 void FilePanel::createDirectory()
@@ -1116,7 +1173,7 @@ QMimeData * FilePanel::createMimeData(const QStringList & names)
 // Upuszczenie na katalog = do niego, na ".." = do nadrzędnego, gdzie indziej = bieżący katalog
 QString FilePanel::dropTargetDir(const QPoint & pos) const
 {
-  const QModelIndex i = FView->indexAt(pos);
+  const QModelIndex i = activeView()->indexAt(pos);
   if (i.isValid())
   {
     const DirEntry & e = FModel->entry(i.row());
@@ -1206,6 +1263,8 @@ void FilePanel::applyConfiguration()
       font.setPointSize(config().PanelFontSize);
   }
   FView->setFont(font);
+  if (FIconView)
+    FIconView->setFont(font);
   if (FModel->showHidden() != config().ShowHiddenFiles)
     FModel->setShowHidden(config().ShowHiddenFiles);
   else
@@ -1436,6 +1495,7 @@ void FilePanel::applyTreeLayout()
     const QSignalBlocker b(a);
     a->setChecked(visible);
   }
+  applyViewStyle();   // widok listy z ustawień panelu albo Explorera
 }
 
 bool FilePanel::isTreeVisible() const
@@ -1470,4 +1530,112 @@ void FilePanel::saveTreeSize()
     config().ExplorerDriveViewWidth = size;
   else
     treeConfig().DriveViewHeight = size;
+}
+
+// ---------------------------------------------------------------------------
+// Widok listy (Local/Remote Icon|SmallIcon|List|Report|ThumbnailAction, TCustomDirView::DirViewStyle)
+
+QAbstractItemView * FilePanel::activeView() const
+{
+  return FViewStyle == ReportStyle ? static_cast<QAbstractItemView *>(FView) : static_cast<QAbstractItemView *>(FIconView);
+}
+
+int & FilePanel::viewStyleSetting() const
+{
+  if (FExplorer)
+    return config().ExplorerViewStyle;
+  return treeConfig().ViewStyle;
+}
+
+void FilePanel::setViewStyle(int style)
+{
+  style = qBound(0, style, int(ThumbnailStyle));
+  viewStyleSetting() = style;
+  applyViewStyle();
+}
+
+void FilePanel::applyViewStyle()
+{
+  const int style = qBound(0, viewStyleSetting(), int(ThumbnailStyle));
+  const bool hadFocus = FView->hasFocus() || FIconView->hasFocus();
+  FViewStyle = style;
+  const bool report = style == ReportStyle;
+  FViewStack->setCurrentWidget(report ? static_cast<QWidget *>(FView) : static_cast<QWidget *>(FIconView));
+  // Wywołania FView->setFocus() (panel, okno główne) trafiają do widocznego widoku
+  FView->setFocusProxy(report ? nullptr : FIconView);
+  switch (style)
+  {
+    case IconStyle:        // duże ikony w siatce
+      FIconView->setViewMode(QListView::IconMode);
+      FIconView->setFlow(QListView::LeftToRight);
+      FIconView->setIconSize(QSize(32, 32));
+      FIconView->setGridSize(QSize(100, 72));
+      FIconView->setWordWrap(true);
+      break;
+    case SmallIconStyle:   // małe ikony wierszami
+      FIconView->setViewMode(QListView::ListMode);
+      FIconView->setFlow(QListView::LeftToRight);
+      FIconView->setWrapping(true);
+      FIconView->setIconSize(QSize(16, 16));
+      FIconView->setGridSize(QSize(170, 22));
+      FIconView->setWordWrap(false);
+      break;
+    case ListStyle:        // lista w kolumnach
+      FIconView->setViewMode(QListView::ListMode);
+      FIconView->setFlow(QListView::TopToBottom);
+      FIconView->setWrapping(true);
+      FIconView->setIconSize(QSize(16, 16));
+      FIconView->setGridSize(QSize(190, 20));
+      FIconView->setWordWrap(false);
+      break;
+    case ThumbnailStyle:   // miniatury 128 px (ThumbnailSize)
+      FIconView->setViewMode(QListView::IconMode);
+      FIconView->setFlow(QListView::LeftToRight);
+      FIconView->setIconSize(QSize(ThumbnailSize, ThumbnailSize));
+      FIconView->setGridSize(QSize(ThumbnailSize + 28, ThumbnailSize + 40));
+      FIconView->setWordWrap(true);
+      break;
+    default:
+      break;
+  }
+  if (!report)
+  {
+    if (auto * d = dynamic_cast<IconViewDelegate *>(FIconView->itemDelegate()))
+      d->MaxWidth = FIconView->viewMode() == QListView::ListMode ? FIconView->gridSize().width() - 4 : 0;
+    FIconView->setSpacing(style == IconStyle || style == ThumbnailStyle ? 4 : 0);
+    FIconView->doItemsLayout();
+    if (FView->currentIndex().isValid())
+      FIconView->scrollTo(FView->currentIndex());
+  }
+  FModel->setThumbnailMode(style == ThumbnailStyle);
+  if (style == ThumbnailStyle)
+    requestThumbnails();
+  else if (FFs)
+    FFs->cancelThumbnails();
+  if (hadFocus)
+    activeView()->setFocus();
+  static const char * const names[] = {"IconAction", "SmallIconAction", "ListAction", "ReportAction", "ThumbnailAction"};
+  for (int i = 0; i < 5; ++i)
+    if (QAction * a = FUi->action(prefix() + names[i]))
+    {
+      const QSignalBlocker b(a);
+      a->setCheckable(true);
+      a->setChecked(i == style);
+    }
+}
+
+// Miniatury plików graficznych bieżącego katalogu (zdalnie – do RemoteThumbnailSizeLimit)
+void FilePanel::requestThumbnails()
+{
+  if (!FFs || FModel->path().isEmpty())
+    return;
+  QStringList names;
+  for (int row = 0; row < FModel->rowCount(); ++row)
+  {
+    const DirEntry & e = FModel->entry(row);
+    if (!e.IsDir && !e.IsParent && FileSystem::isThumbnailCandidate(e.Name) &&
+        (FFs->isLocal() || e.Size <= qint64(50) * 1024 * 1024))
+      names << e.Name;
+  }
+  FFs->requestThumbnails(FModel->path(), names, ThumbnailSize);
 }

@@ -563,6 +563,15 @@ void MainWindow::connectMiscActions()
   });
   on("CalculateDirectorySizesAction", [this] { if (FActive) FActive->calculateDirectorySizes(); });
   on("PuttyAction", [this] { openInTerminal(); });
+  // Ścieżka z drugiego panelu (Local/RemoteOtherDirAction)
+  on("LocalOtherDirAction", [this] {
+    if (FRemote->fileSystem() && FRemote->fileSystem()->isLocal() && FLocal->model()->path() != FRemote->model()->path())
+      FLocal->navigate(FRemote->model()->path());
+  });
+  on("RemoteOtherDirAction", [this] {
+    if (FRemote->fileSystem() && FRemote->fileSystem()->isLocal() && FLocal->model()->path() != FRemote->model()->path())
+      FRemote->navigate(FLocal->model()->path());
+  });
   // Wiersz poleceń: Ctrl+Shift+M – przejście do wiersza (CommandLinePanelAction w menu bez skrótu,
   // żeby skróty się nie blokowały), Ctrl+Enter – nazwy zaznaczonych plików do wiersza
   on("GoToCommandLineAction", [this] { goToCommandLine(); });
@@ -853,14 +862,18 @@ void MainWindow::updateSessionActions()
       act->setEnabled(session);
   if (QMenu * color = FUi->runtimeMenu("ColorMenuAction2"))
     color->setEnabled(session);
+  // OtherDirAction: tylko gdy oba panele są lokalne (IsLocalBrowserMode)
+  {
+    const bool localBrowser = FRemote->fileSystem() && FRemote->fileSystem()->isLocal();
+    for (const char * a : {"LocalOtherDirAction", "RemoteOtherDirAction"})
+      if (QAction * act = FUi->action(a))
+        act->setEnabled(localBrowser);
+  }
   // CanPrivateKeyUpload: tylko SFTP (katalog domowy i authorized_keys przez SFTP)
   if (QAction * act = FUi->action("PrivateKeyUploadAction"))
     act->setEnabled(session && (FProtocol == fsSFTP || FProtocol == fsSFTPonly));
   static const char * const notYet[] = {
-    "ChangePasswordAction", "LockAction", "UnlockAction",
-    
-    "LocalThumbnailAction", "RemoteThumbnailAction", "LocalReportAction", "RemoteReportAction",
-    "LocalOtherDirAction", "RemoteOtherDirAction", "QueueFileListAction"};
+    "ChangePasswordAction", "LockAction", "UnlockAction", "QueueFileListAction"};
   for (const char * a : notYet)
     if (QAction * act = FUi->action(a))
     {
@@ -3042,6 +3055,8 @@ void MainWindow::debugMark(const QString & spec)
     else if (cmd == "cmdexec") executeCommandLine();
     else if (cmd == "tree") (FActive ? FActive : FLocal)->setTreeVisible(arg != "0");
     else if (cmd == "ui") applyInterface(arg == "1");
+    else if (cmd == "view") (FActive ? FActive : FLocal)->setViewStyle(arg.toInt());
+    else if (cmd == "go") (FActive ? FActive : FLocal)->navigate(arg);
     else if (cmd == "menus")   // każde podmenu "otwarte" (aboutToShow) – liczba pozycji na stderr
     {
       std::function<void(QMenu *, int)> walk = [&walk](QMenu * m, int depth) {

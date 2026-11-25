@@ -2,6 +2,9 @@
 // Model listy plików – odpowiednik TDirView (lokalny) i TUnixDirView (zdalny).
 // Model tylko prezentuje listing; dane dostarcza FileSystem (lokalny lub SFTP).
 #pragma once
+#include <QImage>
+#include <QPixmap>
+#include <QHash>
 
 #include <QAbstractTableModel>
 #include <QColor>
@@ -66,6 +69,10 @@ public:
 
   const DirEntry & entry(int row) const { return FEntries[row]; }
   int rowOf(const QString & name) const;
+  // Widok miniatur (dvsThumbnail): obraz zamiast ikony pliku; czyszczone przy nowym listingu
+  void setThumbnailMode(bool on);
+  bool thumbnailMode() const { return FThumbnailMode; }
+  void setThumbnail(const QString & name, const QImage & image);
   QVector<Column> columns() const { return FColumns; }
   static int defaultWidth(Style style, Column c);
 
@@ -96,6 +103,8 @@ public:
   static QString typeForName(const QString & name, bool dir);
 
 private:
+  bool FThumbnailMode = false;
+  QHash<QString, QPixmap> FThumbnails;
   void rebuild();
 
   Style FStyle;

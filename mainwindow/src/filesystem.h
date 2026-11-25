@@ -6,8 +6,11 @@
 
 #include "dirmodel.h"
 
+#include <QImage>
 #include <QObject>
 #include <QVector>
+#include <atomic>
+#include <memory>
 
 class FileSystem : public QObject
 {
@@ -32,8 +35,16 @@ public:
   // Dowiązanie (Symlink.dfm): link wskazuje na target; hard – dowiązanie twarde
   virtual int createLink(const QString & link, const QString & target, bool hard) = 0;
   virtual bool usesTrash() const { return false; }
+  // Miniatury (widok dvsThumbnail): obrazy z katalogu dir w rozmiarze size px, wynik sygnałem
+  // thumbnailReady; nowe żądanie i cancelThumbnails przerywają poprzednie
+  virtual void requestThumbnails(const QString & dir, const QStringList & names, int size)
+  { Q_UNUSED(dir); Q_UNUSED(names); Q_UNUSED(size); }
+  virtual void cancelThumbnails() {}
 
   static QString parentOf(const QString & path);
+  // Miniatura z pliku graficznego (proporcje zachowane, najwyżej size×size); pusta, gdy to nie obraz
+  static QImage thumbnailFromFile(const QString & file, int size);
+  static bool isThumbnailCandidate(const QString & name);   // rozszerzenie obsługiwane przez QImageReader
   static QString join(const QString & dir, const QString & name);
 
 signals:
@@ -41,6 +52,7 @@ signals:
   void failed(const QString & path, const QString & message);
   void operationFinished(int id, const QString & error);
   void sizeCalculated(int id, qint64 bytes, int files, int directories);
+  void thumbnailReady(const QString & dir, const QString & name, const QImage & image);
 
 protected:
   int nextOperationId() { return FNextOp++; }
@@ -65,7 +77,10 @@ public:
   int calculateSize(const QStringList & paths) override;
   int createLink(const QString & link, const QString & target, bool hard) override;
   bool usesTrash() const override;   // DeleteToRecycleBin
+  void requestThumbnails(const QString & dir, const QStringList & names, int size) override;
+  void cancelThumbnails() override;
 
 private:
+  std::shared_ptr<std::atomic<int>> FThumbGeneration = std::make_shared<std::atomic<int>>(0);
   int finish(const QString & error);   // emituje operationFinished asynchronicznie
 };
