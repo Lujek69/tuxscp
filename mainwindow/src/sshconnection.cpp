@@ -313,8 +313,9 @@ bool SshConnection::authPublicKeyFile(const QString & file, QString & error)
 }
 
 // password: zapisane hasło jako odpowiedź na pierwsze ukryte pytanie (AuthKIPassword)
-bool SshConnection::authKeyboardInteractive(const QString & password)
+int SshConnection::authKeyboardInteractive(const QString & password, bool & prompted)
 {
+  prompted = false;
   bool passwordUsed = password.isEmpty();
   int rc = ssh_userauth_kbdint(FSsh, nullptr, nullptr);
   while (rc == SSH_AUTH_INFO)
@@ -332,21 +333,24 @@ bool SshConnection::authKeyboardInteractive(const QString & password)
     {
       char echo = 0;
       const QString prompt = QString::fromUtf8(ssh_userauth_kbdint_getprompt(FSsh, i, &echo));
+      prompted = true;
+      Log::message(QString("Prompt (keyboard interactive, \"%1\", \"%2\")").arg(name, prompt.trimmed()));
       if (!passwordUsed && !echo && n == 1)
       {
         passwordUsed = true;
+        FCb.Progress(tr("Authenticating with pre-entered password."));
         ssh_userauth_kbdint_setanswer(FSsh, i, password.toUtf8().constData());
         continue;
       }
       const QString answer = FCb.Ask(name.isEmpty() ? tr("Server prompt") : name,
                                      instr.isEmpty() ? prompt : instr + "\n\n" + prompt, echo);
       if (answer.isNull())
-        return false;
+        return -1;
       ssh_userauth_kbdint_setanswer(FSsh, i, answer.toUtf8().constData());
     }
     rc = ssh_userauth_kbdint(FSsh, nullptr, nullptr);
   }
-  return rc == SSH_AUTH_SUCCESS;
+  return rc == SSH_AUTH_SUCCESS ? 1 : 0;
 }
 
 // Kolejność szyfrów i wymiany kluczy z WinSCP (strony SSH i Wymiana klucza) na nazwy algorytmów
@@ -459,7 +463,29 @@ bool SshConnection::authenticate(const SessionData & d, QString & error)
     QString password = d.Password;
     for (int attempt = 0; attempt < 3; ++attempt)
     {
-      if (methods & SSH_AUTH_METHOD_PASSWORD)
+      // Kolejność jak w PuTTY/WinSCP: keyboard-interactive przed hasłem – tylko tak PAM może poprosić
+      // o zmianę wygasłego hasła (metoda "password" przyjęłaby je, a serwer zamknąłby potem sesję)
+      if (methods & SSH_AUTH_METHOD_INTERACTIVE)
+      {
+        bool prompted = false;
+        const int r = authKeyboardInteractive(authKIPassword ? password : QString(), prompted);
+        if (r > 0)
+          return true;
+        if (r < 0)
+          break;   // anulowane pytanie
+        password.clear();
+        if (!prompted)
+        {
+          // Serwer nie zadał żadnego pytania (keyboard-interactive bez PAM) – dalej samym hasłem
+          Log::message("Keyboard-interactive authentication without prompts failed, trying password.");
+          methods &= ~SSH_AUTH_METHOD_INTERACTIVE;
+          --attempt;
+          continue;
+        }
+        FCb.Progress(tr("Access denied."));
+        Log::message("Access denied");
+      }
+      else if (methods & SSH_AUTH_METHOD_PASSWORD)
       {
         if (password.isEmpty())
           password = FCb.Ask(tr("Password"), tr("Password:"), false);
@@ -473,8 +499,6 @@ bool SshConnection::authenticate(const SessionData & d, QString & error)
         Log::message("Access denied");
         password.clear();
       }
-      else if (authKeyboardInteractive(authKIPassword ? password : QString()))
-        return true;
       else
         break;
     }

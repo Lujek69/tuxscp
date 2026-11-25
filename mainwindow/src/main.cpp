@@ -221,7 +221,7 @@ int main(int argc, char ** argv)
           fs.askError(QCoreApplication::translate("x", "Cannot open remote file '%1'.").arg("/etc/shadow") +
                       "\n\nPermission denied.\nError code: 3\nError message from server: Permission denied");
       }
-      else if (which == "authprompt" || which == "authbanner" || which == "authlog")
+      else if (which == "authprompt" || which == "authbanner" || which == "authlog" || which == "authexpire")
       {
         auto * a = new AuthenticateDialog(&w, "test@192.168.100.6 - LinuxSCP");
         for (const char * m : {"Searching for host...", "Connecting to host...", "Authenticating...",
@@ -233,6 +233,9 @@ int main(int argc, char ** argv)
           if (which == "authprompt")
             a->prompt(QCoreApplication::translate("x", "Password"), QCoreApplication::translate("x", "Password:"), false,
                       true, &flag);
+          else if (which == "authexpire")
+            a->prompt("Server prompt", "You are required to change your password immediately (administrator enforced).\n"
+                                       "Changing password for test.\nCurrent password: ", false, false, nullptr);
           else if (which == "authbanner")
             a->banner("Authorized access only.\nAll activity on this system is logged and monitored.\n\n"
                       "Maintenance window: Sunday 02:00-04:00 UTC.", flag);

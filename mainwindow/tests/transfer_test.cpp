@@ -181,6 +181,51 @@ int main(int argc, char ** argv)
     q.setLog(sessionLog, QString());   // nagłówek sesji dopisuje kolejka przy łączeniu
   }
 
+  if (qEnvironmentVariableIsSet("EXPIRE_OLD_FILE"))
+  {
+    // Wygasłe hasło (PAM przez keyboard-interactive): odpowiedzi z plików, wypisywane są tylko pytania.
+    // EXPIRE_PHASE=2 – logowanie nowym hasłem po zmianie.
+    auto readFile = [](const QString & f) {
+      QFile file(f);
+      return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()).trimmed() : QString();
+    };
+    const QString oldPassword = readFile(qEnvironmentVariable("EXPIRE_OLD_FILE"));
+    const QString newPassword = readFile(qEnvironmentVariable("EXPIRE_NEW_FILE"));
+    const bool phase2 = qEnvironmentVariable("EXPIRE_PHASE") == "2";
+    SessionData e = s;
+    e.PublicKeyFile.clear();
+    e.Password.clear();
+    e.setOption("TryAgent", "0", "1");
+    RemoteFileSystem fs(nullptr);
+    int prompts = 0;
+    RemoteFileSystem::Prompter prompter;
+    prompter.Password = [&](const QString & title, const QString & prompt, bool echo) {
+      ++prompts;
+      std::printf("  [pytanie %d] %s | %s%s\n", prompts, qPrintable(title), qPrintable(QString(prompt).replace('\n', " / ")),
+                  echo ? " (echo)" : "");
+      if (prompts > 8)
+        return QString();
+      const QString p = prompt.toLower();
+      if (p.contains("new") || p.contains("retype") || p.contains("nowe") || p.contains("ponownie"))
+        return newPassword;
+      return phase2 ? newPassword : oldPassword;
+    };
+    fs.setPrompter(prompter);
+    QObject::connect(&fs, &RemoteFileSystem::progress, [](const QString & m) {
+      std::printf("  [postęp] %s\n", qPrintable(QString(m).replace('\n', " / ")));
+    });
+    QEventLoop loop;
+    bool opened = false;
+    QString failure;
+    QObject::connect(&fs, &RemoteFileSystem::opened, &loop, [&] { opened = true; loop.quit(); });
+    QObject::connect(&fs, &RemoteFileSystem::openFailed, &loop, [&](const QString & m) { failure = m; loop.quit(); });
+    QTimer::singleShot(60000, &loop, &QEventLoop::quit);
+    fs.open(e);
+    loop.exec();
+    std::printf("%s %s\n", opened ? "POŁĄCZONO" : "BŁĄD:", qPrintable(QString(failure).replace('\n', " / ")));
+    return opened ? 0 : 1;
+  }
+
   if (qEnvironmentVariableIsSet("SMALL_FILES"))
   {
     // Wiele małych plików: katalog duzo_plikow (2000 plików) w obie strony, czas i pliki/s

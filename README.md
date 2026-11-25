@@ -233,7 +233,9 @@ Skrypt można uruchamiać wielokrotnie – `~/dane` jest odtwarzany od zera.
   klucz OpenSSH, katalog `~/.ssh` z prawami 700, dopisanie linii do `authorized_keys` tylko gdy jej brak, nowy plik
   z prawami 600, ostrzeżenie o złych uprawnieniach i pytanie przy serwerze innym niż OpenSSH. „Wyświetl klucz
   publiczny” pokazuje linię do wklejenia z przyciskiem „Kopiuj klucz”.
-- Wygasłe hasło: pytania serwera (PAM przez keyboard-interactive) w oknie łączenia z instrukcją nad polem.
+- Wygasłe hasło: keyboard-interactive jest próbowane przed metodą „password” (kolejność PuTTY/WinSCP), więc
+  PAM może poprosić o zmianę hasła; pytania serwera w oknie łączenia z instrukcją nad polem (sprawdzone na
+  OpenSSH z kontem z `chage -d 0`).
   „Zmień hasło” jest wyłączone jak w WinSCP dla OpenSSH i ProFTPD (żądanie zmiany hasła SSH nie jest obsługiwane
   przez libssh).
 - Do zrobienia: drzewo katalogów,

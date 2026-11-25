@@ -203,11 +203,19 @@ QString AuthenticateDialog::prompt(const QString & title, const QString & prompt
   // Instrukcje: tytuł pytania, gdy różni się od etykiety (np. pytania serwera keyboard-interactive)
   // Pytanie serwera (keyboard-interactive) "instrukcja\n\npytanie": instrukcja nad polem (InstructionsLabel)
   QString label = prompt, instructions;
-  const int split = int(prompt.lastIndexOf("\n\n"));
+  // Bez pustego wiersza (np. PAM: "You are required to change…\nCurrent password:") – ostatni wiersz to pytanie
+  const QString trimmed = prompt.trimmed();
+  int split = int(trimmed.lastIndexOf("\n\n"));
+  int skip = 2;
+  if (split < 0)
+  {
+    split = int(trimmed.lastIndexOf('\n'));
+    skip = 1;
+  }
   if (split >= 0)
   {
-    instructions = prompt.left(split).trimmed();
-    label = prompt.mid(split + 2).trimmed();
+    instructions = trimmed.left(split).trimmed();
+    label = trimmed.mid(split + skip).trimmed();
   }
   const QString plainLabel = QString(label).remove('&').remove(':').trimmed();
   if (!label.contains('&'))
