@@ -243,6 +243,7 @@ QToolBar * UiDef::makeToolBar(const QJsonObject & def, QWidget * parent, const C
       }
       b->setToolButtonStyle(showText || b->icon().isNull() ? Qt::ToolButtonTextBesideIcon
                                                            : Qt::ToolButtonIconOnly);
+      b->setProperty("selectiveText", showText && !b->icon().isNull());   // SelectiveToolbarText
       b->setIconSize(QSize(16, 16));
       tb->addWidget(b);
       continue;
@@ -252,7 +253,10 @@ QToolBar * UiDef::makeToolBar(const QJsonObject & def, QWidget * parent, const C
     tb->addAction(a);
     if (showText || a->icon().isNull())
       if (auto * b = qobject_cast<QToolButton *>(tb->widgetForAction(a)))
+      {
         b->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        b->setProperty("selectiveText", showText && !a->icon().isNull());
+      }
   }
   return tb;
 }

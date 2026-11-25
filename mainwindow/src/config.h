@@ -126,6 +126,13 @@ public:
   QString PanelFontName;               // pusta = czcionka domyślna
   int PanelFontSize = 0;
   bool SwappedPanels = false;
+  // Paski: Commander\StatusBar, SessionsTabs, Local/RemotePanel\StatusBar; [Interface] LockToolbars,
+  // SelectiveToolbarText, LargerToolbar (0 normalne, 1 duże, 2 bardzo duże); widoczność pasków
+  // (port: "Nazwa=0/1,…", WinSCP trzyma ją w złożonym ToolbarsLayout2)
+  bool StatusBar = true, SessionsTabs = true, LocalStatusBar = true, RemoteStatusBar = true;
+  bool LockToolbars = false, SelectiveToolbarText = true;
+  int LargerToolbar = 0;
+  QString ToolbarsVisibility;
   // Układ kolumn paneli ([Commander\LocalPanel|RemotePanel] DirViewParams, format WinSCP:
   // "kolumna;rosnąco;0|szerokość,widoczna;…;@96|kolejność")
   static QString defaultDirViewParams(bool local)   // ScpCommander*PanelDirViewParamsDefault

@@ -345,6 +345,7 @@ FilePanel::FilePanel(Side side, UiDef * ui, QWidget * parent)
 
   // LocalStatusBar / RemoteStatusBar: wybór | ukryte | filtr
   auto * status = new QWidget(central);
+  FStatusBar = status;
   status->setFixedHeight(19);
   auto * h = new QHBoxLayout(status);
   h->setContentsMargins(4, 0, 4, 0);
@@ -455,6 +456,25 @@ void FilePanel::resetColumnLayout()
 {
   loadColumnLayout(Configuration::defaultDirViewParams(FSide == Local));
   saveColumnLayout();
+}
+
+void FilePanel::setStatusBarVisible(bool visible)
+{
+  if (FStatusBar)
+    FStatusBar->setVisible(visible);
+}
+
+// Prawy przycisk na paskach panelu: przyciski panelu (Commander*BandAction2) i pasek stanu
+QMenu * FilePanel::createPopupMenu()
+{
+  auto * menu = new QMenu(this);
+  for (const char * band : {"HistoryBandAction2", "NavigationBandAction2", "FileBandAction2", "SelectionBandAction2"})
+    if (QAction * a = FUi->action(QString("Commander%1%2").arg(prefix(), band)))
+      menu->addAction(a);
+  menu->addSeparator();
+  if (QAction * a = FUi->action(prefix() + "StatusBarAction2"))
+    menu->addAction(a);
+  return menu;
 }
 
 void FilePanel::autoSizeColumns()

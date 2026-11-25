@@ -97,6 +97,8 @@ public:
   void setSortOrder(Qt::SortOrder order);
   void resetColumnLayout();
   void autoSizeColumns();
+  void setStatusBarVisible(bool visible);
+  QMenu * createPopupMenu() override;   // menu pasków panelu (CommanderLocalPanel/RemotePanel)
   QString filterMask() const;
 
   // Operacje na plikach (Current*/Local*/Remote* akcje z WinSCP)
@@ -165,6 +167,7 @@ private:
   QToolBar * FStretchBar = nullptr;
   QList<QToolBar *> FFirstRow;
   QStringList FSavedNames;
+  QWidget * FStatusBar = nullptr;
   QLabel * FStatusSelection;
   QLabel * FStatusHidden;
   QLabel * FStatusFilter;

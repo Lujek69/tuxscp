@@ -171,6 +171,7 @@ MainWindow::MainWindow(UiDef * ui, QWidget * parent) : QMainWindow(parent), FUi(
   connectActions();
   connectQueueActions();
   connectMiscActions();
+  connectToolbarActions();
   updateCustomCommandShortcuts();
   applyConfiguration();
   updateBookmarkShortcuts();
@@ -253,6 +254,17 @@ void MainWindow::buildToolbars()
       return c;
     });
     addToolBar(Qt::TopToolBarArea, tb);
+  }
+  // BottomDock: pasek klawiszy skrótu (Toolbar2Toolbar, domyślnie ukryty); wiersz poleceń – jeszcze nie
+  for (const auto & v : FUi->dock("BottomDock"))
+  {
+    const QJsonObject def = v.toObject();
+    if (def.value("name").toString() != "Toolbar2Toolbar")
+      continue;
+    QToolBar * tb = FUi->makeToolBar(def, this, nullptr);
+    for (QToolButton * b : tb->findChildren<QToolButton *>())
+      b->setToolButtonStyle(Qt::ToolButtonTextOnly);   // "F2 Zmień nazwę", "F4 Edytuj"… – tylko tekst
+    addToolBar(Qt::BottomToolBarArea, tb);
   }
 }
 
@@ -829,6 +841,156 @@ void MainWindow::openInTerminal()
     if (!QStandardPaths::findExecutable(program).isEmpty() && QProcess::startDetached(program, sep + ssh))
       return;
   QMessageBox::warning(this, AppName, tr("Cannot find a terminal emulator. Set the TERMINAL environment variable."));
+}
+
+// ---------------------------------------------------------------------------
+// Paski narzędzi (TNonVisualDataModule: Commander*BandAction, StatusBarAction, SessionsTabsAction,
+// LockToolbarsAction, SelectiveToolbarTextAction, ToolbarIconSize*Action)
+
+namespace {
+struct Band { const char * Action; const char * Toolbar; int Panel; };   // Panel: 0 okno, 1 lokalny, 2 zdalny
+const Band Bands[] = {
+  {"CommanderCommandsBandAction", "CommandsToolbar", 0}, {"CommanderPreferencesBandAction", "PreferencesToolbar", 0},
+  {"CommanderTransferBandAction", "TransferToolbar", 0}, {"CommanderUpdatesBandAction", "UpdatesToolbar", 0},
+  {"CommanderSessionBandAction2", "SessionToolbar2", 0}, {"CommanderSortBandAction", "SortToolbar", 0},
+  {"ToolBar2Action", "Toolbar2Toolbar", 0},
+  {"CommanderLocalHistoryBandAction2", "LocalHistoryToolbar", 1}, {"CommanderLocalNavigationBandAction2", "LocalNavigationToolbar", 1},
+  {"CommanderLocalFileBandAction2", "LocalFileToolbar", 1}, {"CommanderLocalSelectionBandAction2", "LocalSelectionToolbar", 1},
+  {"CommanderRemoteHistoryBandAction2", "RemoteHistoryToolbar", 2}, {"CommanderRemoteNavigationBandAction2", "RemoteNavigationToolbar", 2},
+  {"CommanderRemoteFileBandAction2", "RemoteFileToolbar", 2}, {"CommanderRemoteSelectionBandAction2", "RemoteSelectionToolbar", 2},
+};
+}
+
+QToolBar * MainWindow::toolbarByName(const QString & name) const
+{
+  for (QWidget * w : {static_cast<QWidget *>(const_cast<MainWindow *>(this)), static_cast<QWidget *>(FLocal),
+                      static_cast<QWidget *>(FRemote)})
+    if (auto * tb = w->findChild<QToolBar *>(name))
+      return tb;
+  return nullptr;
+}
+
+void MainWindow::saveToolbarsVisibility()
+{
+  QStringList items;
+  for (const Band & b : Bands)
+    if (QToolBar * tb = toolbarByName(b.Toolbar))
+      items << QString("%1=%2").arg(b.Toolbar).arg(tb->isVisibleTo(tb->parentWidget()) ? 1 : 0);
+  config().ToolbarsVisibility = items.join(',');
+}
+
+void MainWindow::connectToolbarActions()
+{
+  // Zapisana widoczność pasków
+  for (const QString & item : config().ToolbarsVisibility.split(',', Qt::SkipEmptyParts))
+    if (QToolBar * tb = toolbarByName(item.section('=', 0, 0)))
+      tb->setVisible(item.section('=', 1) == "1");
+  for (const Band & b : Bands)
+  {
+    QAction * a = FUi->action(b.Action);
+    QToolBar * tb = toolbarByName(b.Toolbar);
+    if (!a || !tb)
+      continue;
+    a->setCheckable(true);
+    a->setChecked(tb->isVisibleTo(tb->parentWidget()));
+    connect(a, &QAction::triggered, this, [this, tb](bool on) {
+      tb->setVisible(on);
+      saveToolbarsVisibility();
+    });
+    connect(tb, &QToolBar::visibilityChanged, a, [a, tb] { a->setChecked(tb->isVisibleTo(tb->parentWidget())); });
+  }
+  for (const char * a : {"CommanderCustomCommandsBandAction", "CommanderMenuBandAction", "CommandLinePanelAction"})
+    if (QAction * act = FUi->action(a))
+    {
+      act->setEnabled(false);
+      act->setToolTip(tr("Not supported yet"));
+    }
+  // Paski stanu i karty
+  auto toggle = [this](const char * name, bool & setting, std::function<void(bool)> apply) {
+    apply(setting);
+    if (QAction * a = FUi->action(name))
+    {
+      a->setCheckable(true);
+      a->setChecked(setting);
+      connect(a, &QAction::toggled, this, [&setting, apply](bool on) {
+        setting = on;
+        apply(on);
+      });
+    }
+  };
+  toggle("StatusBarAction", config().StatusBar, [this](bool on) { statusBar()->setVisible(on); });
+  toggle("LocalStatusBarAction2", config().LocalStatusBar, [this](bool on) { FLocal->setStatusBarVisible(on); });
+  toggle("RemoteStatusBarAction2", config().RemoteStatusBar, [this](bool on) { FRemote->setStatusBarVisible(on); });
+  toggle("SessionsTabsAction2", config().SessionsTabs, [this](bool on) { FTabs->setVisible(on); });
+  toggle("LockToolbarsAction", config().LockToolbars, [this](bool) { applyToolbarLook(); });
+  toggle("SelectiveToolbarTextAction", config().SelectiveToolbarText, [this](bool) { applyToolbarLook(); });
+  // Rozmiar ikon pasków: normalne / duże / bardzo duże
+  auto * sizes = new QActionGroup(this);
+  const char * const sizeActions[] = {"ToolbarIconSizeNormalAction", "ToolbarIconSizeLargeAction", "ToolbarIconSizeVeryLargeAction"};
+  for (int i = 0; i < 3; ++i)
+    if (QAction * a = FUi->action(sizeActions[i]))
+    {
+      a->setCheckable(true);
+      a->setChecked(config().LargerToolbar == i);
+      sizes->addAction(a);
+      connect(a, &QAction::triggered, this, [this, i] {
+        config().LargerToolbar = i;
+        applyToolbarLook();
+      });
+    }
+  applyToolbarLook();
+}
+
+void MainWindow::applyToolbarLook()
+{
+  const int px = config().LargerToolbar == 2 ? 32 : config().LargerToolbar == 1 ? 24 : 16;
+  QList<QToolBar *> bars = findChildren<QToolBar *>();
+  for (QToolBar * tb : std::as_const(bars))
+  {
+    tb->setIconSize(QSize(px, px));
+    // Pasek ścieżki i kolejki są stałe (TBX: ToolbarsLayout bez przesuwania)
+    if (!FQueuePanel || !FQueuePanel->isAncestorOf(tb))
+      tb->setMovable(!config().LockToolbars);
+    for (QToolButton * b : tb->findChildren<QToolButton *>())
+    {
+      b->setIconSize(QSize(px, px));
+      if (b->property("selectiveText").toBool())
+        b->setToolButtonStyle(config().SelectiveToolbarText ? Qt::ToolButtonTextBesideIcon : Qt::ToolButtonIconOnly);
+    }
+  }
+}
+
+// Prawy przycisk na paskach okna: przyciski okna i panele (CommanderBarPopup)
+QMenu * MainWindow::createPopupMenu()
+{
+  auto * menu = new QMenu(this);
+  for (const char * a : {"CommanderCommandsBandAction", "CommanderSessionBandAction2", "CommanderPreferencesBandAction",
+                         "CommanderSortBandAction", "CommanderTransferBandAction", "CommanderUpdatesBandAction",
+                         "CommanderCustomCommandsBandAction"})
+    if (QAction * act = FUi->action(a))
+      menu->addAction(act);
+  menu->addSeparator();
+  for (const auto & [title, panel] : {std::pair{tr("&Left Panel"), FLocal}, std::pair{tr("&Right Panel"), FRemote}})
+    if (QMenu * sub = panel->createPopupMenu())
+    {
+      sub->setTitle(title);
+      sub->setParent(menu, sub->windowFlags());
+      menu->addMenu(sub);
+    }
+  menu->addSeparator();
+  for (const char * a : {"LockToolbarsAction", "SelectiveToolbarTextAction"})
+    if (QAction * act = FUi->action(a))
+      menu->addAction(act);
+  if (QAction * normal = FUi->action("ToolbarIconSizeNormalAction"))
+  {
+    QMenu * sizes = menu->addMenu(FUi->action("ToolbarIconSizeAction") ? FUi->action("ToolbarIconSizeAction")->text()
+                                                                         : tr("Toolbar Icons Size"));
+    sizes->addAction(normal);
+    for (const char * a : {"ToolbarIconSizeLargeAction", "ToolbarIconSizeVeryLargeAction"})
+      if (QAction * act = FUi->action(a))
+        sizes->addAction(act);
+  }
+  return menu;
 }
 
 // Karty > Otwarte karty: lista kart z zaznaczoną bieżącą

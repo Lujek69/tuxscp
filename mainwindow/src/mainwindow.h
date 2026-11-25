@@ -99,6 +99,11 @@ private:
   int queueSelected() const;          // id elementu pod kursorem w liście kolejki, 0 = brak
   void connectQueueActions();
   void connectMiscActions();         // polecenia menu: schowek, karty, pomoc, ścieżki
+  void connectToolbarActions();      // Widok > Paski narzędzi, pasek stanu, karty, rozmiar ikon
+  void applyToolbarLook();           // blokada, rozmiar ikon, etykiety tekstowe
+  void saveToolbarsVisibility();
+  QToolBar * toolbarByName(const QString & name) const;
+  QMenu * createPopupMenu() override;
   void pasteFromClipboard();         // PasteAction3: pliki ze schowka do aktywnego panelu
   void fillOpenedTabsMenu(QMenu * menu);
   void updateSessionActions();       // UPD: polecenia zależne od połączenia
