@@ -255,9 +255,50 @@ Skrypt można uruchamiać wielokrotnie – `~/dane` jest odtwarzany od zera.
   i ścieżką zdalną, tryb deterministyczny, czyszczenie pozostawionych katalogów przy starcie (z pytaniem).
 - Okno logowania > Narzędzia: eksport/kopia i import/przywracanie konfiguracji, czyszczenie danych programu,
   O programie.
+- Rozszerzenia w formacie WinSCP (`*.WinSCPextension.*`): wszystkie dyrektywy, okno opcji (`-run` przed
+  wykonaniem, `-config` w Preferencjach > Polecenia > Konfiguruj), skróty, menu i pasek poleceń własnych;
+  dodawanie z pliku i usuwanie w Preferencjach. Dołączone przykłady: „Weryfikuj sumę kontrolną” i „Spakuj
+  i pobierz” (opis niżej, w części „Rozszerzenia”).
 - Do zrobienia: `keepuptodate` w skryptach, grupy użytkowników i pełny czas `ls` na stronie SCP, suma
-  kontrolna przy porównaniu, pozostałe opcje Preferencji, rozszerzenia WinSCP (oficjalne są skryptami
-  PowerShell dla .NET WinSCP – na Linuksie nie zadziałają), docelowo przeniesiony rdzeń WinSCP.
+  kontrolna przy porównaniu, pozostałe opcje Preferencji, docelowo przeniesiony rdzeń WinSCP.
+
+## Rozszerzenia
+
+LinuxSCP wczytuje rozszerzenia w formacie WinSCP z dwóch katalogów:
+`/usr/share/linuxscp/extensions` (dołączone do programu) i `~/.config/LinuxSCP/Extensions` (własne;
+tam trafiają też rozszerzenia dodane w Preferencjach > Polecenia > Dodaj > Dodaj rozszerzenie).
+
+Rozszerzenie to dowolny skrypt o nazwie `Nazwa.WinSCPextension.<rozszerzenie>` z nagłówkiem w komentarzach,
+np.:
+
+```bash
+#!/bin/bash
+# @name &Moje rozszerzenie...
+# @command bash "%EXTENSION_PATH%" "%WINSCP_PATH%" "!E" "!K" "!/" "!\" "%Tryb%" !&
+# @description Co robi rozszerzenie
+# @flag RemoteFiles
+# @flag ShowResults
+# @option Tryb -run dropdownlist "&Tryb:" szybki szybki=Szybki dokladny=Dokładny
+```
+
+Polecenie wykonuje się lokalnie (domyślne `@side Local`); z `@flag RemoteFiles` działa na plikach
+zaznaczonych w panelu zdalnym. Wzorce jak w poleceniach własnych WinSCP: `!E` – adres bieżącej sesji
+z hasłem, `!K` – plik klucza, `!/` – katalog zdalny, `!\` – katalog lokalny, `!&` – lista plików
+(pełne ścieżki zdalne). `%WINSCP_PATH%` to program LinuxSCP (w AppImage – plik AppImage).
+
+**Przerabianie rozszerzenia z WinSCP dla Windows.** Oficjalne rozszerzenia to skrypty PowerShell, które
+ładują `WinSCPnet.dll` i łączą się przez `WinSCP.exe` – na Linuksie nie zadziałają. Nagłówek (dyrektywy
+`@…`) zostaje bez zmian; zmienia się ciało skryptu: zamiast obiektów .NET (`Session.Open`,
+`Session.GetFiles`, `Session.CalculateFileChecksum` …) wywołuje się tryb skryptowy LinuxSCP, zgodny
+z `winscp.com`:
+
+```bash
+"$LINUXSCP" /command "open \"$SESSION\" -privatekey=\"$KEY\"" "cd /katalog" "get plik.txt" "exit"
+```
+
+Przykłady w `mainwindow/extensions/` (instalowane do `/usr/share/linuxscp/extensions`):
+„Weryfikuj sumę kontrolną” (SHA-256 pliku zdalnego i lokalnego, polecenie `checksum`) oraz „Spakuj
+i pobierz” (archiwum `tar.gz` na serwerze przez `call`, pobranie, opcjonalnie rozpakowanie i usunięcie).
 
 ## Instalacja
 

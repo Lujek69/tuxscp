@@ -4,6 +4,7 @@
 #include "authenticate.h"
 #include "publickey.h"
 #include "dirtree.h"
+#include "extensiondialog.h"
 #include "selectmask.h"
 #include "infodialogs.h"
 #include "localcopy.h"
@@ -79,6 +80,7 @@
 #include <QPointer>
 #include <QKeyEvent>
 #include <QListWidget>
+#include <QFontDatabase>
 #include <QProgressDialog>
 #include <QCheckBox>
 
@@ -2030,6 +2032,27 @@ void MainWindow::fillCustomCommandsMenu(QMenu * menu, bool fileCommands)
     return n;
   };
   addList(menu, fileCommands ? 1 : 2);
+  // Rozszerzenia po poleceniach własnych (CreateCustomCommandsMenu: ExtensionList)
+  bool extensionSeparator = false;
+  for (const Extension & e : std::as_const(config().ExtensionList))
+  {
+    const int state = customCommandState(e.Command, fileCommands ? 1 : 2);
+    if (state < 0)
+      continue;
+    if (!extensionSeparator)
+    {
+      menu->addSeparator();
+      extensionSeparator = true;
+    }
+    QAction * a = menu->addAction(e.Command.Name);
+    a->setEnabled(state > 0);
+    a->setToolTip(e.Description.isEmpty() ? e.Command.Command : e.Description);
+    if (const int k = CustomCommand::toQtKey(e.Command.ShortCut))
+      a->setShortcut(QKeySequence(k));
+    connect(a, &QAction::triggered, this, [this, e] { runExtension(e); });
+  }
+  if (extensionSeparator)
+    menu->addSeparator();
   menu->addAction(FUi->action("CustomCommandsEnterAction"));
   if (!FLastCustomCommand.Command.isEmpty())
   {
@@ -2072,6 +2095,17 @@ void MainWindow::updateCustomCommandsToolbar()
   if (QAction * a = FUi->action("CustomCommandsLastAction"); a && !FLastCustomCommand.Command.isEmpty())
     FCustomCommandsBar->addAction(a);   // "Ostatnie: …" dopiero po wykonaniu polecenia
   FCustomCommandsBar->addSeparator();
+  const QList<Extension> & extensions = config().ExtensionList;
+  for (int i = 0; i < extensions.size(); ++i)
+  {
+    const Extension e = extensions[i];
+    QAction * a = FCustomCommandsBar->addAction(e.Command.Name);
+    a->setProperty("extension", i);
+    a->setToolTip(e.Description.isEmpty() ? e.Command.Command : e.Description);
+    connect(a, &QAction::triggered, this, [this, e] { runExtension(e); });
+  }
+  if (!extensions.isEmpty())
+    FCustomCommandsBar->addSeparator();
   if (QAction * a = FUi->action("CustomCommandsCustomizeAction"))
     FCustomCommandsBar->addAction(a);
   updateCustomCommandsToolbarState();
@@ -2087,6 +2121,9 @@ void MainWindow::updateCustomCommandsToolbarState()
     const QVariant v = a->property("customCommand");
     if (v.isValid() && v.toInt() < list.size())
       a->setEnabled(customCommandState(list[v.toInt()], 0) > 0);
+    const QVariant x = a->property("extension");
+    if (x.isValid() && x.toInt() < config().ExtensionList.size())
+      a->setEnabled(customCommandState(config().ExtensionList[x.toInt()].Command, 0) > 0);
   }
   if (QAction * last = FUi->action("CustomCommandsLastAction"))
   {
@@ -2167,6 +2204,30 @@ void MainWindow::updateCustomCommandShortcuts()
       addAction(a);
       FCustomCommandShortcuts << a;
     }
+  for (const Extension & e : std::as_const(config().ExtensionList))
+    if (const int k = CustomCommand::toQtKey(e.Command.ShortCut))
+    {
+      auto * a = new QAction(this);
+      a->setShortcut(QKeySequence(k));
+      connect(a, &QAction::triggered, this, [this, e] {
+        if (customCommandState(e.Command, 0) > 0)
+          runExtension(e);
+      });
+      addAction(a);
+      FCustomCommandShortcuts << a;
+    }
+}
+
+// Rozszerzenie: opcje -run w oknie przed wykonaniem, potem polecenie z podstawionymi opcjami
+// (GetCommandWithExpandedOptions) wykonane jak polecenie własne
+void MainWindow::runExtension(const Extension & e)
+{
+  const QString site = FCurrent ? FCurrent->Data.sessionName() : QString();
+  if (e.hasOptions(ExtensionOption::Run) && !ExtensionDialog::execute(this, e, ExtensionOption::Run, site))
+    return;
+  CustomCommandType c = e.Command;
+  c.Command = Extensions::expandOptions(e, config().CustomCommandOptions, site);
+  runCustomCommand(c);
 }
 
 // Polecenie zdalne w wątku połączenia; okno postępu z możliwością przerwania
@@ -2338,7 +2399,7 @@ void MainWindow::runCustomCommand(const CustomCommandType & command)
     else if (fileList)
     {
       QStringList quoted;
-      for (const QString & f : files) quoted << """ + f + """;
+      for (const QString & f : files) quoted << "\"" + f + "\"";
       ok = runLocalCommand(expand(QString(), quoted.join(' ')), localPath, wait, capture ? &output : nullptr);
     }
     else
@@ -2359,6 +2420,36 @@ void MainWindow::runCustomCommand(const CustomCommandType & command)
     QApplication::clipboard()->setText(output);
   if ((command.Params & ccShowResultsInMsgBox) && !output.isEmpty())
     MessageDlg::information(this, output);
+  // Polecenie lokalne z "Pokaż wyniki": w Windowsie wynik widać w oknie konsoli procesu, tu – okno wyników
+  else if (local && (command.Params & ccShowResults) && !(command.Params & ccShowResultsInMsgBox))
+    showCommandOutput(QString(command.Name).remove('&').remove("..."), output);
+}
+
+void MainWindow::showCommandOutput(const QString & title, const QString & output)
+{
+  QDialog d(this);
+  d.setWindowTitle(title);
+  d.resize(620, 380);
+  auto * v = new QVBoxLayout(&d);
+  auto * text = new QPlainTextEdit(output, &d);
+  text->setReadOnly(true);
+  text->setLineWrapMode(QPlainTextEdit::NoWrap);
+  text->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+  v->addWidget(text);
+  auto * h = new QHBoxLayout;
+  h->addStretch(1);
+  auto * copyButton = new QPushButton(tr("&Copy"), &d);
+  auto * closeButton = new QPushButton(tr("Close"), &d);
+  for (QPushButton * b : {copyButton, closeButton})
+  {
+    b->setMinimumWidth(80);
+    h->addWidget(b);
+  }
+  closeButton->setDefault(true);
+  connect(copyButton, &QPushButton::clicked, &d, [output] { QApplication::clipboard()->setText(output); });
+  connect(closeButton, &QPushButton::clicked, &d, &QDialog::accept);
+  v->addLayout(h);
+  d.exec();
 }
 
 // TCustomScpExplorerForm::RemoteFindFiles / ShowFileFindDialog: jedno niemodalne okno,
@@ -3265,7 +3356,11 @@ void MainWindow::debugMark(const QString & spec)
     else if (cmd == "clear") FLocal->selectAll(FilePanel::SelectNone);
     else if (cmd == "save") FLocal->saveSelectedNames();
     else if (cmd == "restore") FLocal->restoreSelectedNames();
-    else if (cmd == "focus") FLocal->view()->setCurrentIndex(FLocal->model()->index(FLocal->model()->rowOf(arg), 0));
+    else if (cmd == "focus")
+    {
+      FilePanel * p = FActive ? FActive : FLocal;
+      p->view()->setCurrentIndex(p->model()->index(p->model()->rowOf(arg), 0));
+    }
     else if (cmd == "sameext") FLocal->selectSameExt(true);
     else if (cmd == "insert") FLocal->selectCurrentItem();
     else if (cmd == "filter") FLocal->setFilterMask(arg);
@@ -3274,6 +3369,15 @@ void MainWindow::debugMark(const QString & spec)
     else if (cmd == "cmdexec") executeCommandLine();
     else if (cmd == "tree") (FActive ? FActive : FLocal)->setTreeVisible(arg != "0");
     else if (cmd == "ui") applyInterface(arg == "1");
+    else if (cmd == "ext")   // rozszerzenie o nazwie zawierającej arg na zaznaczonych plikach
+    {
+      for (const Extension & e : std::as_const(config().ExtensionList))
+        if (QString(e.Command.Name).remove('&').contains(arg, Qt::CaseInsensitive))
+        {
+          runExtension(e);
+          break;
+        }
+    }
     else if (cmd == "view") (FActive ? FActive : FLocal)->setViewStyle(arg.toInt());
     else if (cmd == "go") (FActive ? FActive : FLocal)->navigate(arg);
     else if (cmd == "menus")   // każde podmenu "otwarte" (aboutToShow) – liczba pozycji na stderr
@@ -3893,7 +3997,8 @@ void MainWindow::showPreferences(const QString & sheet)
 
 void MainWindow::applyConfiguration()
 {
-  updateCustomCommandsToolbar();  // Preferencje > Interfejs: przebudowa po zamknięciu okna (poza obsługą kliknięcia w menu/pasku)
+  updateCustomCommandsToolbar();
+  // Preferencje > Interfejs: przebudowa po zamknięciu okna (poza obsługą kliknięcia w menu/pasku)
   if ((config().UiInterface == 1) != FExplorer)
     QTimer::singleShot(0, this, [this] { applyInterface(config().UiInterface == 1); });
 

@@ -353,6 +353,11 @@ void Configuration::load()
         History.insert(sec.mid(prefix.size()), values.values());
       }
   }
+  ExtensionsDeleted = ini.value(Interface, "FExtensionsDeleted").split('|', Qt::SkipEmptyParts);
+  CustomCommandOptions.clear();
+  for (const auto & kv : ini.keys(Interface + "\\CustomCommandOptions"))
+    CustomCommandOptions.insert(IniFile::unmungeName(kv.first), kv.second);
+  reloadExtensions();
   Banners.clear();
   for (const auto & kv : ini.keys("Configuration\\Banners"))
     Banners.insert(IniFile::unmungeName(kv.first), kv.second);
@@ -547,6 +552,10 @@ bool Configuration::save()
       for (int i = 0; i < it.value().size(); ++i)
         ini.setValue("Configuration\\History\\" + it.key(), QString::number(i), it.value()[i]);
   }
+  ini.setValue(Interface, "FExtensionsDeleted", ExtensionsDeleted.join('|'));
+  ini.removeSection(Interface + "\\CustomCommandOptions");
+  for (auto it = CustomCommandOptions.cbegin(); it != CustomCommandOptions.cend(); ++it)
+    ini.setValue(Interface + "\\CustomCommandOptions", IniFile::mungeName(it.key()), it.value());
   ini.removeSection("Configuration\\Banners");
   for (auto it = Banners.cbegin(); it != Banners.cend(); ++it)
     ini.setValue("Configuration\\Banners", IniFile::mungeName(it.key()), it.value());
@@ -808,4 +817,10 @@ QStringList Configuration::findTemporaryFolders() const
   for (const QFileInfo & fi : base.entryInfoList({"scp*"}, QDir::Dirs | QDir::NoDotAndDotDot | QDir::Hidden))
     out << fi.absoluteFilePath();
   return out;
+}
+
+void Configuration::reloadExtensions()
+{
+  ExtensionErrors.clear();
+  ExtensionList = Extensions::loadAll(ExtensionsDeleted, &ExtensionErrors);
 }

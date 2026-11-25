@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "preferences.h"
+#include <QFileInfo>
+#include <QDir>
+#include <QFileDialog>
+#include "extensiondialog.h"
 #include "msgdlg.h"
 #include "passworddialogs.h"
 #include "copyparamsframe.h"
@@ -73,7 +77,7 @@ PreferencesDialog::PreferencesDialog(QWidget * parent, const QString & startShee
     "CopyParamListView", "AddCopyParamButton", "RemoveCopyParamButton", "UpCopyParamButton", "DownCopyParamButton",
     "EditCopyParamButton", "DuplicateCopyParamButton",
     "CustomCommandsView", "AddCommandButton", "RemoveCommandButton", "UpCommandButton", "DownCommandButton",
-    "EditCommandButton",
+    "EditCommandButton", "ConfigureCommandButton",
     "SessionReopenAutoCheck", "SessionReopenAutoEdit", "SessionReopenTimeoutEdit", "SessionReopenAutoIdleCheck",
     "SessionReopenAutoIdleEdit", "SessionReopenAutoInactiveCheck",
     "RetrieveExternalIpAddressButton", "CustomExternalIpAddressButton", "CustomExternalIpAddressEdit",
@@ -190,15 +194,30 @@ PreferencesDialog::PreferencesDialog(QWidget * parent, const QString & startShee
       c<QWidget>(n)->setEnabled(false);
   }
   // Strona Polecenia (TPreferencesDialog: AddCommandButtonClick, RemoveCommandButtonClick, ...)
-  c<QWidget>("ConfigureCommandButton")->hide();   // rozszerzenia – jeszcze nie
   auto * ccView = c<QTreeWidget>("CustomCommandsView");
+  // Rozszerzenia (pozycje za poleceniami własnymi): Konfiguruj (opcje -config), Dodaj > Dodaj rozszerzenie
+  connect(c<QPushButton>("ConfigureCommandButton"), &QPushButton::clicked, this, [this, ccView] {
+    const int i = ccView->indexOfTopLevelItem(ccView->currentItem()) - int(FCustomCommands.size());
+    if (i >= 0 && i < config().ExtensionList.size())
+      ExtensionDialog::execute(this, config().ExtensionList[i], ExtensionOption::Config, QString());
+  });
+  {
+    auto * addMenu = new QMenu(this);   // AddCommandMenu
+    connect(addMenu->addAction(tr("Add &Custom Command...")), &QAction::triggered, this, [this] { addEditCommand(true); });
+    connect(addMenu->addAction(tr("Add &Extension...")), &QAction::triggered, this, [this] { addExtension(); });
+    c<QPushButton>("AddCommandButton")->setMenu(addMenu);
+  }
   connect(ccView, &QTreeWidget::currentItemChanged, this, &PreferencesDialog::updateControls);
   connect(ccView, &QTreeWidget::itemDoubleClicked, this, [this] { addEditCommand(false); });
-  connect(c<QPushButton>("AddCommandButton"), &QPushButton::clicked, this, [this] { addEditCommand(true); });
   connect(c<QPushButton>("EditCommandButton"), &QPushButton::clicked, this, [this] { addEditCommand(false); });
   connect(c<QPushButton>("RemoveCommandButton"), &QPushButton::clicked, this, [this, ccView] {
     const int i = ccView->indexOfTopLevelItem(ccView->currentItem());
     if (i < 0) return;
+    if (i >= FCustomCommands.size())
+    {
+      removeExtension(i - int(FCustomCommands.size()));
+      return;
+    }
     FCustomCommands.removeAt(i);
     FCustomCommandsDefaults = false;
     updateCustomCommandsView(i);
@@ -703,10 +722,17 @@ void PreferencesDialog::updateControls()
     // Strona Polecenia
     auto * view = c<QTreeWidget>("CustomCommandsView");
     const int i = view->indexOfTopLevelItem(view->currentItem());
-    c<QWidget>("EditCommandButton")->setEnabled(i >= 0);
+    const int commands = int(FCustomCommands.size());
+    const int ext = i - commands;   // >= 0: rozszerzenie
+    // Edytuj i Konfiguruj w tym samym miejscu: polecenie własne – Edytuj, rozszerzenie – Konfiguruj
+    c<QWidget>("EditCommandButton")->setVisible(ext < 0);
+    c<QWidget>("ConfigureCommandButton")->setVisible(ext >= 0);
+    c<QWidget>("EditCommandButton")->setEnabled(i >= 0 && ext < 0);
     c<QWidget>("RemoveCommandButton")->setEnabled(i >= 0);
-    c<QWidget>("UpCommandButton")->setEnabled(i > 0);
-    c<QWidget>("DownCommandButton")->setEnabled(i >= 0 && i < view->topLevelItemCount() - 1);
+    c<QWidget>("UpCommandButton")->setEnabled(i > 0 && ext < 0);
+    c<QWidget>("DownCommandButton")->setEnabled(i >= 0 && i < commands - 1);
+    c<QWidget>("ConfigureCommandButton")->setEnabled(ext >= 0 && ext < config().ExtensionList.size() &&
+                                                     config().ExtensionList[ext].hasOptions(ExtensionOption::Config));
   }
   {
     // Strona Dziennik (TPreferencesDialog::UpdateControls)
@@ -807,16 +833,105 @@ void PreferencesDialog::updateCustomCommandsView(int select)
                                             cmd.Params & ccLocal ? tr("L") : tr("R")});
     item->setToolTip(1, cmd.Command);
   }
+  // Rozszerzenia: pochylone, opis w podpowiedzi
+  for (const Extension & e : std::as_const(config().ExtensionList))
+  {
+    auto * item = new QTreeWidgetItem(view, {QString(e.Command.Name).remove('&'), e.Command.Command,
+                                            e.Command.Params & ccLocal ? tr("L") : tr("R")});
+    QFont f = item->font(0);
+    f.setItalic(true);
+    for (int col = 0; col < 3; ++col)
+      item->setFont(col, f);
+    item->setToolTip(0, e.Description.isEmpty() ? e.FileName : e.Description + "\n" + e.FileName);
+    item->setToolTip(1, e.Command.Command);
+  }
   if (view->topLevelItemCount() > 0)
     view->setCurrentItem(view->topLevelItem(qBound(0, select, view->topLevelItemCount() - 1)));
+}
+
+// AddExtension: plik rozszerzenia sprawdzony i skopiowany do katalogu rozszerzeń użytkownika
+void PreferencesDialog::addExtension()
+{
+  const QString file = QFileDialog::getOpenFileName(this, tr("Add Extension"), QDir::homePath(),
+                                                    tr("WinSCP extensions (*.WinSCPextension*)") + ";;" +
+                                                      tr("All Files (*.*)").replace("(*.*)", "(*)"));
+  if (file.isEmpty())
+    return;
+  Extension e;
+  QString error;
+  if (Extensions::baseName(QFileInfo(file).fileName()).isEmpty())
+    error = tr("No extension found in the document.");
+  else if (!Extensions::loadFile(file, e, error))
+    error = tr("Error loading an extension from \"%1\".").arg(file) + "\n\n" + error;
+  if (!error.isEmpty())
+  {
+    MessageDlg::operationError(this, error);
+    return;
+  }
+  for (const Extension & x : std::as_const(config().ExtensionList))
+    if (QString(x.Command.Name).remove('&').compare(QString(e.Command.Name).remove('&'), Qt::CaseInsensitive) == 0)
+    {
+      MessageDlg::error(this, QFileInfo(x.FileName) == QFileInfo(file)
+                                ? tr("The extension is installed already.")
+                                : tr("There is already an extension with the name \"%1\".").arg(QString(e.Command.Name).remove('&')));
+      return;
+    }
+  const QString dir = Extensions::userDirectory();
+  QDir().mkpath(dir);
+  const QString target = dir + "/" + QFileInfo(file).fileName();
+  if (QFile::exists(target))
+    QFile::remove(target);
+  if (!QFile::copy(file, target))
+  {
+    MessageDlg::operationError(this, tr("Cannot write to file '%1'.").arg(target));
+    return;
+  }
+  QFile(target).setPermissions(QFile(file).permissions() | QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+  const QString id = "userext\\" + Extensions::baseName(QFileInfo(target).fileName());
+  config().ExtensionsDeleted.removeAll(id);
+  config().reloadExtensions();
+  config().save();
+  int row = int(FCustomCommands.size());
+  for (int i = 0; i < config().ExtensionList.size(); ++i)
+    if (config().ExtensionList[i].FileName == target)
+      row += i;
+  updateCustomCommandsView(row);
+  updateControls();
+}
+
+// Usunięcie rozszerzenia: z katalogu użytkownika – plik, dołączone do programu – na listę usuniętych
+void PreferencesDialog::removeExtension(int index)
+{
+  if (index < 0 || index >= config().ExtensionList.size())
+    return;
+  const Extension e = config().ExtensionList[index];
+  if (e.Id.startsWith("userext\\"))
+    QFile::remove(e.FileName);
+  else if (!config().ExtensionsDeleted.contains(e.Id))
+    config().ExtensionsDeleted << e.Id;
+  config().reloadExtensions();
+  config().save();
+  updateCustomCommandsView(int(FCustomCommands.size()) + index);
+  updateControls();
 }
 
 void PreferencesDialog::addEditCommand(bool add)
 {
   auto * view = c<QTreeWidget>("CustomCommandsView");
-  const int index = view->indexOfTopLevelItem(view->currentItem());
+  int index = view->indexOfTopLevelItem(view->currentItem());
   if (!add && index < 0)
     return;
+  if (index >= FCustomCommands.size())
+  {
+    if (!add)   // rozszerzenie: zamiast edycji – opcje (Konfiguruj)
+    {
+      const int ext = index - int(FCustomCommands.size());
+      if (ext < config().ExtensionList.size() && config().ExtensionList[ext].hasOptions(ExtensionOption::Config))
+        ExtensionDialog::execute(this, config().ExtensionList[ext], ExtensionOption::Config, QString());
+      return;
+    }
+    index = int(FCustomCommands.size()) - 1;   // nowe polecenie własne na końcu poleceń (przed rozszerzeniami)
+  }
   CustomCommandType cmd = add ? CustomCommandType() : FCustomCommands[index];
   if (!CustomCommandDialogs::edit(this, add ? CustomCommandDialogs::Add : CustomCommandDialogs::Edit, cmd, FCustomCommands))
     return;

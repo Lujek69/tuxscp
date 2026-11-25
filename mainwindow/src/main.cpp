@@ -11,6 +11,7 @@
 #include "authenticate.h"
 #include "publickey.h"
 #include "configtools.h"
+#include "extensiondialog.h"
 #include "remotefilesystem.h"
 #include "customcommanddialogs.h"
 #include <QAbstractButton>
@@ -246,6 +247,15 @@ int main(int argc, char ** argv)
       }
       else if (which.startsWith("pubkey:"))
         PublicKey::display(&w, which.mid(7));
+      else if (which.startsWith("extoptions:"))   // okno opcji rozszerzenia nr N (run|config)
+      {
+        const int n = which.section(':', 1, 1).toInt();
+        if (n < config().ExtensionList.size())
+          ExtensionDialog::execute(&w, config().ExtensionList[n],
+                                   which.section(':', 2, 2) == "config" ? ExtensionOption::Config : ExtensionOption::Run, QString());
+        else
+          qWarning("Brak rozszerzenia %d (%s)", n, qPrintable(config().ExtensionErrors.join(" | ")));
+      }
       else if (which == "cleanupdlg")
         ConfigTools::cleanup(&w);
       else if (which == "cleanup")
@@ -395,7 +405,7 @@ int main(int argc, char ** argv)
       QObject::connect(&w, &MainWindow::sessionOpened, &w, [&] {   // tylko pierwsza sesja
         if (cli.isSet(copy))
           QTimer::singleShot(800, &w, [&] { w.debugCopy(cli.value(copy)); });
-        QTimer::singleShot(cli.value(copy).startsWith("editsave") ? 5000 : cli.value(copy).startsWith("keepuptodate") ? 14000 : cli.value(copy).startsWith("find") ? 6000 : cli.value(copy).startsWith("duplicate") ? 7000 : cli.value(copy).startsWith("queue") || cli.value(copy).startsWith("gen") || cli.value(copy).startsWith("dupl") || cli.value(copy).startsWith("movr") ? 4000 : 1500, &w, takeShot);
+        QTimer::singleShot(cli.value(copy).startsWith("editsave") ? 5000 : cli.value(copy).startsWith("keepuptodate") ? 14000 : cli.value(copy).startsWith("find") ? 6000 : cli.value(copy).startsWith("duplicate") ? 7000 : cli.value(copy).startsWith("queue") || cli.value(copy).startsWith("gen") || cli.value(copy).startsWith("dupl") || cli.value(copy).startsWith("movr") ? 4000 : cli.value(copy).contains(";ext:") ? 9000 : 1500, &w, takeShot);
       }, Qt::SingleShotConnection);
       QTimer::singleShot(30000, &app, [&] { qWarning("Przekroczono czas połączenia"); takeShot(); });
     }

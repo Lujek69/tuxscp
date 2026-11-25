@@ -50,6 +50,8 @@ private:
   void updateEditorList(int select);
   void addEditEditor(bool add);
   void addEditCommand(bool add);
+  void addExtension();
+  void removeExtension(int index);
   // Strona Kolory plików
   QList<FileColor> FFileColors;
   void updateFileColorsView(int select);

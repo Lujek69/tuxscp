@@ -124,6 +124,8 @@ private:
   void updateQueueFileList();
   class QListWidget * FQueueFileList = nullptr;
   void updateCustomCommandsToolbar();
+  void runExtension(const struct Extension & e);
+  void showCommandOutput(const QString & title, const QString & output);
   void updateCustomCommandsToolbarState();
   QToolBar * FCustomCommandsBar = nullptr;
   void updateCommandLine();

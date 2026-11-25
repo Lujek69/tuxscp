@@ -131,5 +131,6 @@
  "Uploading": "Wysyłanie",
  "Version %1": "Wersja %1",
  "Waiting...": "Oczekiwanie...",
+ "WinSCP extensions (*.WinSCPextension*)": "Rozszerzenia WinSCP (*.WinSCPextension*)",
  "You are about to transfer multiple files into a single file '%1'.": "Próbujesz przesłać wiele plików do jednego pliku '%1'."
 }

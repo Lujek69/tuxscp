@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Test konfiguracji: zapis/odczyt WinSCP.ini, współistnienie ustawień i stron.
 // Uruchamiać z tymczasowym XDG_CONFIG_HOME (nie rusza prawdziwej konfiguracji).
+#include "extensions.h"
 #include "bookmarks.h"
 #include "config.h"
 #include "filemasks.h"
@@ -396,6 +397,69 @@ int main(int argc, char ** argv)
     c.TemporaryDirectoryDeterministic = false;
     c.TemporaryDirectoryAppendSession = false;
     CHECK(c.expandedTemporaryDirectory() == Configuration::systemTemporaryDirectory(), "systemowy katalog tymczasowy");
+  }
+  // Rozszerzenia (TCustomCommandType::LoadExtension, ParseOption, GetCommandWithExpandedOptions)
+  {
+    const QStringList lines = {
+      "#!/bin/bash",
+      "# @name &Test Extension",
+      "# @command bash \"%EXTENSION_PATH%\" \"%Mode%\" \"%Name%\" ^",
+      "#   \"%Flag%\" !&",
+      "# @description Opis",
+      "# @flag RemoteFiles",
+      "# @flag ShowResults",
+      "# @side Remote",
+      "# @shortcut Ctrl+Shift+F9",
+      "# @option - -run group \"Grupa\"",
+      "# @option Name -run textbox \"&Name:\" \"a!b\"",
+      "# @option Mode -config dropdownlist \"&Mode:\" fast fast=Szybko \"slow=Powoli \"\"bezpiecznie\"\"\"",
+      "# @option Flag checkbox \"&Flag\" \"\" \"-flag\"",
+      "echo kod",
+      "# @name Ignorowane po kodzie"};
+    Extension e;
+    QString error;
+    CHECK(Extensions::parse(lines, "/x/Test.WinSCPextension.sh", e, error), qPrintable("rozszerzenie: parsowanie " + error));
+    CHECK(e.Command.Name == "&Test Extension" && e.Description == "Opis", "rozszerzenie: @name, @description (pierwsza linia kodu kończy nagłówek)");
+    CHECK(e.Command.Command == "bash \"%EXTENSION_PATH%\" \"%Mode%\" \"%Name%\" \"%Flag%\" !&", qPrintable("rozszerzenie: @command z ^: " + e.Command.Command));
+    CHECK(!(e.Command.Params & ccLocal) && (e.Command.Params & ccRemoteFiles) && (e.Command.Params & ccShowResults),
+          "rozszerzenie: @side Remote, @flag");
+    CHECK(CustomCommand::shortCutText(e.Command.ShortCut) == "Ctrl+Shift+F9", "rozszerzenie: @shortcut");
+    CHECK(e.Options.size() == 4 && e.Options[0].OptionKind == ExtensionOption::Group && !e.Options[0].isControl(),
+          "rozszerzenie: opcja grupy");
+    CHECK(e.Options[2].Params == QStringList({"fast=Szybko", "slow=Powoli \"bezpiecznie\""}) && (e.Options[2].Flags & ExtensionOption::Config),
+          qPrintable("rozszerzenie: lista z cudzysłowami: " + e.Options[2].Params.join("|")));
+    CHECK((e.Options[3].Flags & ExtensionOption::Config) && e.Options[3].Default.isEmpty() && e.Options[3].Params == QStringList({"-flag"}),
+          "rozszerzenie: pole wyboru (domyślnie -config)");
+    e.Id = "userext\\Test";
+    QHash<QString, QString> values;
+    values.insert("userext\\Test\\Mode", "slow!");
+    const QString cmd = Extensions::expandOptions(e, values, "strona");
+    CHECK(cmd == "bash \"%EXTENSION_PATH%\" \"slow!!\" \"a!b\" \"\" !&", qPrintable("rozszerzenie: podstawianie opcji: " + cmd));
+    Extension bad;
+    CHECK(!Extensions::parse({"# @command x"}, "/x/B.WinSCPextension.sh", bad, error) && error.contains("@name"),
+          "rozszerzenie: brak @name = błąd");
+    CHECK(!Extensions::parse({"# @name A", "# @command x", "# @flag Nieznana"}, "/x/C.WinSCPextension.sh", bad, error),
+          "rozszerzenie: nieznany @flag = błąd");
+    CHECK(!Extensions::parse({"# @name A", "# @command x", "# @option A textbox \"a\"", "# @option a textbox \"b\""},
+                             "/x/D.WinSCPextension.sh", bad, error), "rozszerzenie: powtórzony identyfikator opcji = błąd");
+    CHECK(Extensions::baseName("Verify.WinSCPextension.sh") == "Verify" && Extensions::baseName("Verify.WinSCPextension") == "Verify" &&
+          Extensions::baseName("Verify.sh").isEmpty() && Extensions::baseName("x.WinSCPextensionX").isEmpty(), "rozszerzenie: nazwa bazowa");
+    // Katalog użytkownika (XDG_CONFIG_HOME testu): wczytanie, %EXTENSION_PATH%, lista usuniętych
+    QDir().mkpath(Extensions::userDirectory());
+    const QString path = Extensions::userDirectory() + "/Moje.WinSCPextension.py";
+    { QFile f(path); f.open(QIODevice::WriteOnly); f.write("# @name Moje\n# @command python3 \"%EXTENSION_PATH%\" !\nprint(1)\n"); }
+    QList<Extension> all = Extensions::loadAll({});
+    bool found = false;
+    for (const Extension & x : all)
+      if (x.Id == "userext\\Moje" && x.Command.Command == "python3 \"" + path + "\" !" && (x.Command.Params & ccLocal))
+        found = true;
+    CHECK(found, "rozszerzenie: wczytanie z katalogu użytkownika");
+    all = Extensions::loadAll({"userext\\Moje"});
+    found = false;
+    for (const Extension & x : all)
+      found = found || x.Id == "userext\\Moje";
+    CHECK(!found, "rozszerzenie: usunięte pomijane");
+    QFile::remove(path);
   }
   std::printf("\n%s (%d błędów)\n", failures ? "NIEUDANE" : "WSZYSTKO OK", failures);
   return failures ? 1 : 0;

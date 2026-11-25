@@ -7,6 +7,7 @@
 #include <QObject>
 #include "copyparam.h"
 #include "customcommand.h"
+#include "extensions.h"
 #include <functional>
 #include <QPair>
 #include <QHash>
@@ -207,6 +208,12 @@ public:
   bool QueueNoConfirmation = true;   // okno przy automatycznym wyborze presetu
   // Polecenia własne ([...\Interface\CustomCommands]); domyślne nie są zapisywane
   QList<CustomCommandType> CustomCommandList;
+  // Rozszerzenia (TWinConfiguration::ExtensionList): wczytywane z katalogów rozszerzeń przy load()
+  QList<Extension> ExtensionList;
+  QStringList ExtensionErrors;          // błędy wczytywania (Preferencje > Polecenia)
+  QStringList ExtensionsDeleted;        // FExtensionsDeleted: usunięte rozszerzenia wspólne ("commonext\Nazwa")
+  QHash<QString, QString> CustomCommandOptions;   // [CustomCommandOptions] "id\opcja" = wartość
+  void reloadExtensions();
   bool CustomCommandsDefaults = true;
   QString CopyParamCurrent;               // [Configuration\Interface] – pusty = "Domyślne"
   CopyParam currentCopyParam() const;     // CopyParamPreset[CopyParamCurrent]
