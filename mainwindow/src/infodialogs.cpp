@@ -266,7 +266,7 @@ void InfoDialogs::about(QWidget * parent)
   if (QWidget * panel = d.findChild<QWidget *>("Panel"))
     for (QObject * o : panel->children())
       if (auto * host = dynamic_cast<AnchorHost *>(o))
-        for (const char * n : {"VersionLabel", "WinSCPCopyrightLabel", "ProductSpecificMessageLabel"})
+        for (const char * n : {"VersionLabel", "WinSCPCopyrightLabel", "ProductSpecificMessageLabel", "HomepageLabel"})
           if (QWidget * w = panel->findChild<QWidget *>(n))
           {
             QRect r = host->designRect(w);
