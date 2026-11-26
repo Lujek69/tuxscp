@@ -21,3 +21,5 @@ SHA256SUMS
 *.swp
 *~
 .cache/
+# pliki wydania do wgrania w GitHub Releases
+release/
