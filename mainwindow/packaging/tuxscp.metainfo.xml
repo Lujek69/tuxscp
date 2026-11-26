@@ -17,6 +17,8 @@
     stronami zapisanymi w WinSCP.ini, kolejką przesyłania, synchronizacją, poleceniami własnymi
     i skryptami.</p>
   </description>
+  <url type="homepage">https://github.com/Lujek69/tuxscp</url>
+  <url type="bugtracker">https://github.com/Lujek69/tuxscp/issues</url>
   <launchable type="desktop-id">tuxscp.desktop</launchable>
   <categories>
     <category>Network</category>

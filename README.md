@@ -8,7 +8,7 @@ edycja plików, tryb skryptowy zgodny z `winscp.com`, protokoły SFTP, SCP, FTP/
 > practically identically to WinSCP (Commander/Explorer interface, transfer queue, synchronization,
 > scripting compatible with `winscp.com`; SFTP, SCP, FTP/FTPS, WebDAV, S3). The user interface is
 > currently translated to Polish and English. Download the AppImage or `.deb` from
-> [Releases](../../releases).
+> [Releases](https://github.com/Lujek69/tuxscp/releases).
 
 Projekt jest oparty na kodzie WinSCP (GPL v3), ale nie jest oficjalnym produktem WinSCP.
 Ikony WinSCP nie są objęte GPL, więc ich nie używamy – TuxSCP ma własny motyw ikon
@@ -44,7 +44,7 @@ Sumy kontrolne są w pliku `SHA256SUMS`.
 Źródła z podmodułem WinSCP (potrzebny przy budowaniu – z niego powstają okna i tłumaczenia):
 
 ```bash
-git clone --recurse-submodules --shallow-submodules <adres repozytorium>
+git clone --recurse-submodules --shallow-submodules https://github.com/Lujek69/tuxscp.git
 # albo w istniejącym klonie:
 git submodule update --init --depth 1
 ```
@@ -71,8 +71,8 @@ cmake --build mainwindow/build
 ./mainwindow/build/tuxscp
 ```
 
-Adres strony projektu w oknie „O programie” ustawia się przy konfiguracji:
-`-DTUXSCP_HOMEPAGE=https://github.com/LOGIN/tuxscp` (bez niego odnośnik jest ukryty).
+Adres strony projektu w oknie „O programie” można zmienić przy konfiguracji
+(`-DTUXSCP_HOMEPAGE=…`; pusty ukrywa odnośnik).
 
 ## Serwer testowy
 
