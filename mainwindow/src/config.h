@@ -110,6 +110,7 @@ public:
   bool SessionRememberPassword = true;     // "Zapamiętaj hasło dla tej sesji" domyślnie ("QueueRememberPassword")
   QString PuttyPath;                       // "Otwórz w PuTTY": polecenie terminala (puste = automatycznie)
   bool AutoOpenInPutty = false;            // nowa sesja od razu w terminalu
+  bool PuttyPassword = false;              // hasło sesji przekazywane do PuTTY (-pw)
   bool TryFtpWhenSshFails = true;          // odrzucone SFTP: sprawdź port FTP
   bool ShowInaccesibleDirectories = true;  // katalogi bez dostępu widoczne na liście zdalnej
   bool NaturalOrderNumericalSorting = true;

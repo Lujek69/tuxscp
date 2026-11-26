@@ -332,6 +332,7 @@ void Configuration::load()
   SessionRememberPassword = b(ini, Interface, "QueueRememberPassword", true);
   PuttyPath = ini.value(Interface, "PuttyPath");
   AutoOpenInPutty = b(ini, Interface, "AutoOpenInPutty", false);
+  PuttyPassword = b(ini, Interface, "PuttyPassword", false);
   TryFtpWhenSshFails = b(ini, Interface, "TryFtpWhenSshFails", true);
   ShowInaccesibleDirectories = b(ini, Interface, "ShowInaccesibleDirectories", true);
   NaturalOrderNumericalSorting = b(ini, Interface, "NaturalOrderNumericalSorting", true);
@@ -565,6 +566,7 @@ bool Configuration::save()
   sb(Interface, "QueueRememberPassword", SessionRememberPassword);
   ini.setValue(Interface, "PuttyPath", PuttyPath);
   sb(Interface, "AutoOpenInPutty", AutoOpenInPutty);
+  sb(Interface, "PuttyPassword", PuttyPassword);
   sb(Interface, "TryFtpWhenSshFails", TryFtpWhenSshFails);
   sb(Interface, "ShowInaccesibleDirectories", ShowInaccesibleDirectories);
   sb(Interface, "NaturalOrderNumericalSorting", NaturalOrderNumericalSorting);

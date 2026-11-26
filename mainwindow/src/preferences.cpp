@@ -73,7 +73,7 @@ PreferencesDialog::PreferencesDialog(QWidget * parent, const QString & startShee
     "ShowFullAddressCheck", "EditorCheckNotModifiedCheck", "EnableQueueByDefaultCheck", "CopyParamAutoSelectNoticeCheck",
     "MinimizeToTrayCheck", "ExternalSessionInExistingInstanceCheck", "AutoSaveWorkspaceCheck", "AutoWorkspaceCombo",
     "AutoSaveWorkspacePasswordsCheck", "SessionRememberPasswordCheck", "PuttyPathEdit", "PuttyPathBrowseButton",
-    "AutoOpenInPuttyCheck", "TryFtpWhenSshFailsCheck", "ShowInaccesibleDirectoriesCheck",
+    "AutoOpenInPuttyCheck", "TryFtpWhenSshFailsCheck", "ShowInaccesibleDirectoriesCheck", "PuttyPasswordCheck2",
     "DesktopIconButton", "RegisterAsUrlHandlersButton", "AddSearchPathButton",
     "CustomIniFileStorageButton", "CustomIniFileStorageEdit",
     "CommanderInterfaceButton2", "ExplorerInterfaceButton2",
@@ -493,6 +493,7 @@ void PreferencesDialog::loadConfiguration()
          {"ExternalSessionInExistingInstanceCheck", cfg.ExternalSessionInExistingInstance},
          {"AutoSaveWorkspaceCheck", cfg.AutoSaveWorkspace}, {"AutoSaveWorkspacePasswordsCheck", cfg.AutoSaveWorkspacePasswords},
          {"SessionRememberPasswordCheck", cfg.SessionRememberPassword}, {"AutoOpenInPuttyCheck", cfg.AutoOpenInPutty},
+         {"PuttyPasswordCheck2", cfg.PuttyPassword},
          {"TryFtpWhenSshFailsCheck", cfg.TryFtpWhenSshFails}, {"ShowInaccesibleDirectoriesCheck", cfg.ShowInaccesibleDirectories}})
     c<QCheckBox>(name)->setChecked(value);
   {
@@ -519,7 +520,7 @@ void PreferencesDialog::loadConfiguration()
     auto * putty = c<QComboBox>("PuttyPathEdit");
     putty->setEditable(true);
     putty->setEditText(cfg.PuttyPath);
-    putty->lineEdit()->setPlaceholderText(tr("Automatic (terminal emulator with ssh)"));
+    putty->lineEdit()->setPlaceholderText(tr("Automatic (PuTTY if installed, otherwise terminal emulator with ssh)"));
     connect(c<QPushButton>("PuttyPathBrowseButton"), &QPushButton::clicked, this, [this, putty] {
       const QString file = QFileDialog::getOpenFileName(this, QString(), "/usr/bin");
       if (!file.isEmpty())
@@ -560,7 +561,6 @@ void PreferencesDialog::loadConfiguration()
          {"RegistryStorageButton", QT_TRANSLATE_NOOP("PreferencesDialog", "Linux has no registry; configuration is stored in an INI file.")},
          {"SendToHookButton", QT_TRANSLATE_NOOP("PreferencesDialog", "The \"Send to\" menu is a feature of Windows Explorer.")},
          {"SystemContextMenuCheck", QT_TRANSLATE_NOOP("PreferencesDialog", "Linux file managers do not provide a system file context menu to other programs.")},
-         {"PuttyPasswordCheck2", QT_TRANSLATE_NOOP("PreferencesDialog", "OpenSSH (ssh) does not accept a password on the command line.")},
          {"TelnetForFtpInPuttyCheck", QT_TRANSLATE_NOOP("PreferencesDialog", "Telnet sessions are a PuTTY feature.")},
          {"PuttyRegistryStorageKeyEdit", QT_TRANSLATE_NOOP("PreferencesDialog", "PuTTY registry storage is a Windows feature.")},
          {"AuthAgentCombo", QT_TRANSLATE_NOOP("PreferencesDialog", "The SSH agent from the SSH_AUTH_SOCK environment variable is always used.")},
@@ -775,6 +775,7 @@ void PreferencesDialog::saveConfiguration()
     cfg.AutoWorkspace = c<QComboBox>("AutoWorkspaceCombo")->currentText().trimmed();
   cfg.SessionRememberPassword = c<QCheckBox>("SessionRememberPasswordCheck")->isChecked();
   cfg.AutoOpenInPutty = c<QCheckBox>("AutoOpenInPuttyCheck")->isChecked();
+  cfg.PuttyPassword = c<QCheckBox>("PuttyPasswordCheck2")->isChecked();
   cfg.TryFtpWhenSshFails = c<QCheckBox>("TryFtpWhenSshFailsCheck")->isChecked();
   cfg.ShowInaccesibleDirectories = c<QCheckBox>("ShowInaccesibleDirectoriesCheck")->isChecked();
   cfg.PuttyPath = c<QComboBox>("PuttyPathEdit")->currentText().trimmed();

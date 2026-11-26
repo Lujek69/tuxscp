@@ -1162,6 +1162,51 @@ void MainWindow::openInTerminal()
       MessageDlg::operationError(this, tr("Cannot execute '%1'.").arg(command));
     return;
   }
+  // OpenSessionInPutty: PuTTY (natywny na Linuksie) z parametrami sesji, gdy jest zainstalowany
+  const bool sshProtocol = FProtocol == fsSFTP || FProtocol == fsSFTPonly || FProtocol == fsSCPonly;
+  if (const QString putty = QStandardPaths::findExecutable("putty"); !putty.isEmpty() && sshProtocol)
+  {
+    const SessionData & full = FCurrent->Session;   // z odszyfrowanym hasłem
+    QStringList args = {"-ssh", d.HostName};
+    if (!d.UserName.isEmpty())
+      args << "-l" << d.UserName;
+    if (d.PortNumber != 22)
+      args << "-P" << QString::number(d.PortNumber);
+    if (!d.PublicKeyFile.isEmpty())
+      args << "-i" << d.PublicKeyFile;
+    const bool agent = d.optionBool("TryAgent", true);
+    args << (agent ? "-agent" : "-noagent");
+    if (agent)
+      args << (d.optionBool("AgentFwd", false) ? "-A" : "-a");
+    if (d.optionBool("Compression", false))
+      args << "-C";
+    if (d.optionInt("AddressFamily", 0) == 1)
+      args << "-4";
+    else if (d.optionInt("AddressFamily", 0) == 2)
+      args << "-6";
+    // PuttyPassword: hasło sesji (widoczne w liście procesów – dlatego domyślnie wyłączone, jak w WinSCP)
+    if (config().PuttyPassword && !full.Password.isEmpty())
+      args << "-pw" << full.Password;
+    // Bieżący katalog zdalny: polecenie z pliku (-m) w terminalu (-t); plik usuwany po chwili
+    const QString dir = FRemote->model()->path();
+    QString script;
+    if (!dir.isEmpty())
+    {
+      const QString tmp = config().uniqueTemporaryDir();
+      script = tmp + "/putty-command";
+      QFile f(script);
+      if (!tmp.isEmpty() && f.open(QIODevice::WriteOnly))
+      {
+        f.write(QString("cd '%1' 2>/dev/null; exec \"$SHELL\" -l\n").arg(QString(dir).replace("'", "'\\''")).toUtf8());
+        f.close();
+        args << "-t" << "-m" << script;
+        QTimer::singleShot(30000, this, [tmp] { QDir(tmp).removeRecursively(); });
+      }
+    }
+    if (!QProcess::startDetached(putty, args))
+      MessageDlg::operationError(this, tr("Cannot execute '%1'.").arg(putty));
+    return;
+  }
   QStringList ssh = {"ssh", "-p", QString::number(d.PortNumber)};
   if (!d.PublicKeyFile.isEmpty())
     ssh << "-i" << d.PublicKeyFile;
