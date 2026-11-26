@@ -142,6 +142,9 @@ public:
 
 signals:
   void activated(FilePanel * panel);
+  // Prawy przycisk w liście plików (RemoteFilePopup/LocalFilePopup albo *DirViewPopup, gdy pod kursorem
+  // nie ma pliku); plik pod kursorem staje się bieżący, jeśli nie był zaznaczony
+  void contextMenuRequested(FilePanel * panel, const QPoint & globalPos, bool onFile);
   // Upuszczenie na panel. sourceSide: 0 = panel lokalny, 1 = panel zdalny, 2 = inny program (pliki lokalne)
   void filesDropped(FilePanel * target, int sourceSide, const QStringList & sourcePaths, const QString & targetDir,
                     bool move);

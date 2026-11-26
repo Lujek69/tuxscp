@@ -19,6 +19,7 @@
 #include <QCheckBox>
 #include <QDir>
 #include <QEvent>
+#include <QGuiApplication>
 #include <QHeaderView>
 #include <QHBoxLayout>
 #include <QItemSelectionModel>
@@ -418,6 +419,26 @@ FilePanel::FilePanel(Side side, UiDef * ui, QWidget * parent)
   FIconView->setMovement(QListView::Static);
   FIconView->setResizeMode(QListView::Adjust);
   FIconView->setTextElideMode(Qt::ElideMiddle);
+  for (QAbstractItemView * v : {static_cast<QAbstractItemView *>(FView), static_cast<QAbstractItemView *>(FIconView)})
+  {
+    v->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(v, &QWidget::customContextMenuRequested, this, [this, v](const QPoint & pos) {
+      // Z klawiatury (Menu, Shift+F10) – bieżący plik; myszą – plik pod kursorem
+      QModelIndex i = v->indexAt(pos);
+      const bool mouse = v->viewport()->rect().contains(pos) && QGuiApplication::mouseButtons() != Qt::NoButton;
+      if (!mouse && !i.isValid())
+        i = v->currentIndex();
+      const bool onFile = i.isValid() && !FModel->entry(i.row()).IsParent;
+      if (onFile && !v->selectionModel()->isSelected(i))
+      {
+        v->selectionModel()->clearSelection();
+        v->selectionModel()->setCurrentIndex(FModel->index(i.row(), 0), QItemSelectionModel::NoUpdate);
+      }
+      emit activated(this);
+      const QPoint at = i.isValid() && !v->visualRect(i).contains(pos) ? v->visualRect(i).center() : pos;
+      emit contextMenuRequested(this, v->viewport()->mapToGlobal(at), onFile);
+    });
+  }
   FIconView->setDragEnabled(true);
   FIconView->setAcceptDrops(true);
   FIconView->setDragDropMode(QAbstractItemView::DragDrop);

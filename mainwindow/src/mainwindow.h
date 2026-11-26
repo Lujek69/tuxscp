@@ -94,7 +94,8 @@ private:
   void newFile(FilePanel * panel);
   void editRemote(const QString & remotePath, const QString & editor, bool isNew, bool text = false);
   bool launchExternal(const QString & editor, const QString & file);
-  void fillEditMenu(QMenu * menu, FilePanel * panel);   // podmenu "Edytuj" jak w WinSCP; panel = nullptr – aktywny
+  void fillEditMenu(QMenu * menu, FilePanel * panel);
+  void panelContextMenu(FilePanel * panel, const QPoint & globalPos, bool onFile);   // *FilePopup / *DirViewPopup   // podmenu "Edytuj" jak w WinSCP; panel = nullptr – aktywny
   void editWith(FilePanel * panel);
   void uploadEdited(const QString & localFile, const QString & remoteDir, class EditorWindow * editor);
   bool runModal(int queueItemId);   // okno postępu do końca elementu kolejki; true = sukces

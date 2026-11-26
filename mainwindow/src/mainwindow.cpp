@@ -90,6 +90,29 @@
 #include <QDirIterator>
 #include <QCheckBox>
 
+// Pozycja menu z podmenu i akcją domyślną (właściwość "defaultAction"): zwolnienie przycisku myszy na niej
+// wykonuje akcję i zamyka menu (TTBXSubmenuItem z DropdownCombo jak "Edytuj", "Pobierz..." w WinSCP)
+class SubmenuDefaultFilter : public QObject
+{
+public:
+  using QObject::QObject;
+protected:
+  bool eventFilter(QObject * o, QEvent * e) override
+  {
+    auto * menu = qobject_cast<QMenu *>(o);
+    if (!menu || e->type() != QEvent::MouseButtonRelease)
+      return false;
+    QAction * a = menu->actionAt(static_cast<QMouseEvent *>(e)->position().toPoint());
+    auto * target = a && a->menu() ? qobject_cast<QAction *>(a->property("defaultAction").value<QObject *>()) : nullptr;
+    if (!target || !a->isEnabled())
+      return false;
+    for (QWidget * w = menu; w; w = qobject_cast<QMenu *>(w->parentWidget()))
+      w->close();
+    QTimer::singleShot(0, target, &QAction::trigger);
+    return true;
+  }
+};
+
 MainWindow::MainWindow(UiDef * ui, QWidget * parent) : QMainWindow(parent), FUi(ui)
 {
   // Interfejs (TInterface): Commander – dwa panele; Explorer – jeden panel zdalny z drzewem (ScpExplorer)
@@ -159,10 +182,12 @@ MainWindow::MainWindow(UiDef * ui, QWidget * parent) : QMainWindow(parent), FUi(
   FSplitter->setSizes({449, 449});
   v->addWidget(FSplitter, 1);
   connect(FLocal, &FilePanel::activated, this, &MainWindow::setActivePanel);
+  connect(FLocal, &FilePanel::contextMenuRequested, this, &MainWindow::panelContextMenu);
   for (FilePanel * p : {FLocal, FRemote})
     connect(p->view()->selectionModel(), &QItemSelectionModel::selectionChanged, this,
             [this] { updateCustomCommandsToolbarState(); });
   connect(FRemote, &FilePanel::activated, this, &MainWindow::setActivePanel);
+  connect(FRemote, &FilePanel::contextMenuRequested, this, &MainWindow::panelContextMenu);
   connect(FLocal, &FilePanel::pathChanged, this, &MainWindow::updateTitle);
   connect(FLocal, &FilePanel::pathChanged, this, &MainWindow::syncBrowse);
   connect(FLocal, &FilePanel::pathChanged, this, &MainWindow::transferPresetAutoSelect);
@@ -3798,6 +3823,44 @@ void MainWindow::debugMark(const QString & spec)
       });
       t->start(400);
     }
+    else if (cmd == "ctxmenu")   // ctxmenu:plik (pusty = wolne miejsce) – menu kontekstowe aktywnego panelu, zrzut do TUXSCP_POPUP_SHOT
+    {
+      FilePanel * panel = FActive ? FActive : FRemote;
+      const int row = panel->model()->rowOf(arg);
+      QAbstractItemView * v = panel->view();
+      if (row >= 0)
+      {
+        v->selectionModel()->clearSelection();
+        v->setCurrentIndex(panel->model()->index(row, 0));
+      }
+      const QPoint at = row >= 0 ? v->visualRect(panel->model()->index(row, 0)).center() : QPoint(60, v->viewport()->height() - 20);
+      QTimer::singleShot(400, [] {
+        if (QWidget * m = QApplication::activePopupWidget())
+        {
+          if (qEnvironmentVariableIsSet("TUXSCP_POPUP_SHOT"))
+            m->grab().save(qEnvironmentVariable("TUXSCP_POPUP_SHOT"));
+          for (QAction * a : m->actions())
+            std::fprintf(stderr, "menu: %s%s\n", qPrintable(a->isSeparator() ? QString("----") : a->text()),
+                         a->menu() ? " >" : a->isEnabled() ? "" : " (wyłączone)");
+          // TUXSCP_CTX_CLICK=podpis: kliknięcie pozycji (także z podmenu – akcja domyślna)
+          const QString click = qEnvironmentVariable("TUXSCP_CTX_CLICK");
+          auto * menu = qobject_cast<QMenu *>(m);
+          for (QAction * a : m->actions())
+            if (menu && !click.isEmpty() && QString(a->text()).remove('&') == click)
+            {
+              const QPoint c = menu->actionGeometry(a).center();
+              QMouseEvent press(QEvent::MouseButtonPress, c, m->mapToGlobal(c), Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+              QMouseEvent release(QEvent::MouseButtonRelease, c, m->mapToGlobal(c), Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+              QApplication::sendEvent(m, &press);
+              QApplication::sendEvent(m, &release);
+              std::fprintf(stderr, "kliknięto: %s\n", qPrintable(click));
+              return;
+            }
+          m->close();
+        }
+      });
+      QTimer::singleShot(0, this, [this, panel, v, at, row] { panelContextMenu(panel, v->viewport()->mapToGlobal(at), row >= 0); });
+    }
     else if (cmd == "props") QTimer::singleShot(0, FRemote, &FilePanel::showProperties);   // okno Właściwości (modalne)
     else if (cmd == "chown")   // chown:plik,właściciel,grupa[,r] – jak OK we Właściwościach
     {
@@ -4174,6 +4237,156 @@ bool MainWindow::launchExternal(const QString & editor, const QString & file)
 
 // Podmenu "Edytuj": Edytuj (F4) | Wewnętrzny edytor | aplikacja skojarzona | edytory z systemu |
 // Edytuj z… | Konfiguruj – układ jak TCustomScpExplorerForm::EditMenuItemPopup
+// Menu kontekstowe panelu (NonVisual.dfm): RemoteFilePopup/LocalFilePopup na pliku,
+// RemoteDirViewPopup/LocalDirViewPopup na pustym miejscu. Akcje "…Focused…" wykonują swój
+// odpowiednik (operacja na zaznaczonych albo bieżącym pliku); pozycje z podmenu (Edytuj, Pobierz…)
+// po kliknięciu wykonują akcję domyślną, jak w WinSCP.
+void MainWindow::panelContextMenu(FilePanel * panel, const QPoint & globalPos, bool onFile)
+{
+  setActivePanel(panel);
+  QMenu menu(this);
+  const bool remote = panel == FRemote && panel->fileSystem() && !panel->fileSystem()->isLocal();
+  const bool localBrowser = FRemote->fileSystem() && FRemote->fileSystem()->isLocal();
+  // Pozycja z podpisem/ikoną akcji `look` (np. …Focused…), wykonująca akcję `run`
+  auto item = [this](QMenu * m, const char * look, const char * run = nullptr) -> QAction * {
+    QAction * shown = FUi->action(look);
+    QAction * target = FUi->action(run ? run : look);
+    if (!shown || !target)
+      return nullptr;
+    QAction * a = m->addAction(shown->icon(), shown->text());
+    a->setShortcut(target->shortcut());
+    a->setEnabled(target->isEnabled());
+    connect(a, &QAction::triggered, target, &QAction::trigger);
+    return a;
+  };
+  // Podmenu z akcją domyślną (TTBXSubmenuItem z Action): kliknięcie pozycji wykonuje akcję
+  auto submenu = [this, &menu](QMenu * m, const char * look, const char * run) -> QMenu * {
+    QAction * shown = FUi->action(look);
+    QAction * target = FUi->action(run);
+    auto * sub = new QMenu(shown ? shown->text() : QString(), m);
+    if (shown)
+      sub->setIcon(shown->icon());
+    QAction * a = m->addMenu(sub);
+    if (target)
+    {
+      a->setShortcut(target->shortcut());
+      a->setEnabled(target->isEnabled());
+      a->setProperty("defaultAction", QVariant::fromValue(static_cast<QObject *>(target)));
+    }
+    Q_UNUSED(menu);
+    return sub;
+  };
+  auto plainSub = [](QMenu * m, const QString & title) { return m->addMenu(title); };
+
+  if (onFile)
+  {
+    const QList<DirEntry> sel = panel->selectedEntries();
+    if (remote && sel.size() == 1 && sel.first().IsLink)
+      item(&menu, "CurrentAddEditLinkContextAction", "CurrentAddEditLinkAction");
+    if (QAction * open = item(&menu, "CurrentOpenAction"))
+      if (sel.size() == 1 && sel.first().IsDir)
+      {
+        QFont f = open->font();
+        f.setBold(true);
+        open->setFont(f);
+      }
+    QMenu * edit = submenu(&menu, "CurrentEditFocusedAction", "CurrentEditAction");
+    edit->menuAction()->setShortcut(QKeySequence());   // w WinSCP bez skrótu przy "Edytuj"
+    connect(edit, &QMenu::aboutToShow, this, [this, edit, panel] { fillEditMenu(edit, panel); });
+    if (!(sel.size() == 1 && sel.first().IsDir))
+    {
+      QFont f = edit->menuAction()->font();
+      f.setBold(true);
+      edit->menuAction()->setFont(f);
+    }
+    if (remote)
+    {
+      QMenu * copy = submenu(&menu, "RemoteCopyFocusedAction", "RemoteCopyAction");
+      item(copy, "RemoteCopyFocusedNonQueueAction", "RemoteCopyNonQueueAction");
+      item(copy, "RemoteCopyFocusedQueueAction", "RemoteCopyQueueAction");
+      copy->addSeparator();
+      item(copy, "RemoteMoveFocusedAction", "RemoteMoveAction");
+      item(&menu, "RemoteCopyToFocusedAction", "RemoteCopyToAction");
+      item(&menu, "RemoteMoveToFocusedAction", "RemoteMoveToAction");
+    }
+    else if (localBrowser)
+    {
+      item(&menu, "LocalLocalCopyFocusedAction");
+      item(&menu, "LocalLocalMoveFocusedAction");
+    }
+    else
+    {
+      QMenu * copy = submenu(&menu, "LocalCopyFocusedAction", "LocalCopyAction");
+      item(copy, "LocalCopyFocusedNonQueueAction", "LocalCopyNonQueueAction");
+      item(copy, "LocalCopyFocusedQueueAction", "LocalCopyQueueAction");
+      copy->addSeparator();
+      item(copy, "LocalMoveFocusedAction", "LocalMoveAction");
+    }
+    item(&menu, "CurrentDeleteFocusedAction", "CurrentDeleteAction");
+    item(&menu, "CurrentRenameAction");
+    menu.addSeparator();
+    item(&menu, "CurrentCopyToClipboardFocusedAction2", "CurrentCopyToClipboardAction2");
+    menu.addSeparator();
+    QMenu * commands = submenu(&menu, "CustomCommandsFileAction", "CustomCommandsFileAction");
+    commands->menuAction()->setProperty("defaultAction", QVariant());
+    connect(commands, &QMenu::aboutToShow, this, [this, commands] { fillCustomCommandsMenu(commands, true); });
+    QMenu * names = plainSub(&menu, tr("&File Names"));
+    item(names, "FileListToCommandLineAction");
+    item(names, "FileListToClipboardAction");
+    item(names, "FullFileListToClipboardAction");
+    if (remote)
+      item(names, "FileGenerateUrlAction2");
+    menu.addSeparator();
+    item(&menu, "CurrentPropertiesFocusedAction", "CurrentPropertiesAction");
+  }
+  else
+  {
+    const char * side = panel == FLocal || !remote ? "Local" : "Remote";
+    auto act = [side](const char * name) { return QByteArray(side) + name; };
+    QMenu * go = plainSub(&menu, tr("&Go To"));
+    item(go, act("OpenDirAction"));
+    item(go, act("ExploreDirectoryAction"));
+    go->addSeparator();
+    item(go, act("ParentDirAction"));
+    item(go, act("RootDirAction"));
+    item(go, act("HomeDirAction"));
+    go->addSeparator();
+    item(go, act("BackAction"));
+    item(go, act("ForwardAction"));
+    item(&menu, act("RefreshAction"));
+    if (remote)
+    {
+      item(&menu, act("AddBookmarkAction2"));
+      item(&menu, act("FilterAction"));
+    }
+    else
+    {
+      item(&menu, act("FilterAction"));
+      item(&menu, act("AddBookmarkAction2"));
+    }
+    item(&menu, act("PathToClipboardAction2"));
+    menu.addSeparator();
+    QMenu * create = plainSub(&menu, tr("&New"));
+    item(create, "NewFileAction");
+    item(create, "NewDirAction");
+    if (remote)
+      item(create, "NewLinkAction");
+    item(&menu, "PasteAction3");
+    if (remote)
+    {
+      QMenu * commands = submenu(&menu, "CustomCommandsNonFileAction", "CustomCommandsNonFileAction");
+      commands->menuAction()->setProperty("defaultAction", QVariant());
+      connect(commands, &QMenu::aboutToShow, this, [this, commands] { fillCustomCommandsMenu(commands, false); });
+    }
+  }
+  // Kliknięcie pozycji z podmenu – akcja domyślna (np. "Pobierz..." = F5)
+  auto * clicks = new SubmenuDefaultFilter(&menu);
+  for (QMenu * m : menu.findChildren<QMenu *>())
+    m->installEventFilter(clicks);
+  menu.installEventFilter(clicks);
+  menu.exec(globalPos);
+}
+
 void MainWindow::fillEditMenu(QMenu * menu, FilePanel * panel)
 {
   menu->clear();
