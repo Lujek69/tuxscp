@@ -237,7 +237,9 @@ public:
   bool QueueKeepDoneItems = true;
   int QueueKeepDoneItemsFor = 15;   // sekundy, -1 = zawsze
   bool QueueByDefault = false;      // "Przesyłaj domyślnie w tle"
-  bool QueueNoConfirmation = true;   // okno przy automatycznym wyborze presetu
+  bool QueueNoConfirmation = true;
+  bool QueueParallel = true;          // "Użyj wielu połączeń dla jednego transferu" (DefaultCopyParam.QueueParallel)
+  int ParallelTransferThreshold = -1; // KB; pojedynczy plik powyżej – w częściach (≤ 0 = wyłączone)   // okno przy automatycznym wyborze presetu
   // Polecenia własne ([...\Interface\CustomCommands]); domyślne nie są zapisywane
   QList<CustomCommandType> CustomCommandList;
   // Rozszerzenia (TWinConfiguration::ExtensionList): wczytywane z katalogów rozszerzeń przy load()

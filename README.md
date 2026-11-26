@@ -285,9 +285,14 @@ Skrypt można uruchamiać wielokrotnie – `~/dane` jest odtwarzany od zera.
   pytanie” albo dwuklik; powiadomienie, gdy kolejki nie widać), przestrzeń robocza łącząca tylko pierwszą
   sesję (pozostałe karty po przełączeniu) albo wszystkie, ukrywanie katalogów bez dostępu, własny plik INI, Integracja (ikona na pulpicie, obsługa
   adresów `sftp://` itd. przez `xdg-mime`, `~/.local/bin/tuxscp`). Opcje bez odpowiednika na Linuksie
-  (rejestr, „Wyślij do”, klucz rejestru PuTTY, Pageant, wiele połączeń na transfer, urzędy certyfikacji hostów) są wyłączone
+  (rejestr, „Wyślij do”, klucz rejestru PuTTY, Pageant, urzędy certyfikacji hostów) są wyłączone
   z wyjaśnieniem w podpowiedzi; strona Aktualizacje jest ukryta.
-- Do zrobienia: transfery równoległe, urzędy certyfikacji kluczy hosta, wykrywanie zawieszonego połączenia,
+- Transfery równoległe jak w WinSCP (`TParallelOperation`), dla transferów w tle: pliki jednej pozycji kolejki
+  (np. katalogu) rozdzielane na kilka połączeń do limitu „Maksymalna liczba transferów” (SFTP, FTP, WebDAV,
+  S3; nie SCP) – najpierw katalogi, potem wspólna lista plików, wspólne „Tak/Nie na wszystkie”, połączenia
+  pomocnicze ustępują innym czekającym pozycjom; duży pojedynczy plik powyżej progu pobierany przez SFTP
+  w częściach (każda innym połączeniem) i łączony lokalnie.
+- Do zrobienia: urzędy certyfikacji kluczy hosta, wykrywanie zawieszonego połączenia,
   docelowo przeniesiony rdzeń WinSCP. „Zmień hasło” (Sesja) jest wyłączone jak w WinSCP dla OpenSSH/ProFTPD,
   a libssh nie wysyła żądania zmiany hasła – wygasłe hasło zmienia się przy logowaniu.
 

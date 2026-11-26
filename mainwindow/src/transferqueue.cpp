@@ -53,14 +53,15 @@ QueueItem * TransferQueue::byId(int id)
 }
 
 int TransferQueue::add(bool upload, const QStringList & sources, const QString & target, bool move, bool noConfirm,
-                       const CopyParam * params)
+                       const CopyParam * params, bool background)
 {
   QueueItem i;
+  i.Background = background;
   i.Params = params ? *params : config().currentCopyParam();
   i.Id = FNextId++;
   i.Upload = upload;
   i.Move = move;
-  i.NoConfirm = noConfirm || config().QueueNoConfirmation;   // "Bez potwierdzeń dla transferów w tle"
+  i.NoConfirm = noConfirm || (background && config().QueueNoConfirmation);   // "Bez potwierdzeń dla transferów w tle"
   i.Sources = sources;
   i.Target = target;
   FItems.append(i);
@@ -93,11 +94,18 @@ void TransferQueue::cancel(int id)
     QueueItem & i = FItems[n];
     if (i.Id != id)
       continue;
-    if (i.UserAction && i.Conn)
+    if (i.UserAction && (i.UserActionConn || i.Conn))
     {
       // Czekające pytanie: najpierw zwolnienie wątku (pytanie pokaże się i przerwie operację)
       i.UserAction = 0;
-      static_cast<Connection *>(i.Conn)->Fs->releaseUserAction();
+      static_cast<Connection *>(i.UserActionConn ? i.UserActionConn : i.Conn)->Fs->releaseUserAction();
+      i.UserActionConn = nullptr;
+    }
+    if (i.Par)
+    {
+      i.Par->Canceled = true;
+      for (const QueueItem::Helper & h : std::as_const(i.Helpers))
+        static_cast<Connection *>(h.Conn)->Fs->cancelTransfer(h.TransferId);
     }
     if (i.St == QueueItem::Running && i.Conn)
       static_cast<Connection *>(i.Conn)->Fs->cancelTransfer(i.TransferId);   // koniec sygnałem transferFinished
@@ -140,7 +148,8 @@ void TransferQueue::showUserAction(int id)
     return;
   i->UserAction = 0;
   emit changed();
-  static_cast<Connection *>(i->Conn)->Fs->releaseUserAction();
+  static_cast<Connection *>(i->UserActionConn ? i->UserActionConn : i->Conn)->Fs->releaseUserAction();
+  i->UserActionConn = nullptr;
 }
 
 void TransferQueue::execute(int id)
@@ -159,6 +168,8 @@ void TransferQueue::setPaused(int id, bool pause)
     return;
   i->Paused = pause;
   static_cast<Connection *>(i->Conn)->Fs->pauseTransfer(pause);
+  for (const QueueItem::Helper & h : std::as_const(i->Helpers))
+    static_cast<Connection *>(h.Conn)->Fs->pauseTransfer(pause);
   emit changed();
 }
 
@@ -209,6 +220,8 @@ void TransferQueue::setSpeed(int id, quint32 cps)
   i->Params.CPSLimit = cps;
   if (i->St == QueueItem::Running && i->Conn)
     static_cast<Connection *>(i->Conn)->Fs->setSpeedLimit(int(cps));
+  for (const QueueItem::Helper & h : std::as_const(i->Helpers))
+    static_cast<Connection *>(h.Conn)->Fs->setSpeedLimit(int(cps));
   emit changed();
 }
 
@@ -250,8 +263,18 @@ void TransferQueue::startNext()
           next = &i;
           break;
         }
+    // ContinueParallelOperation: gdy czekają inne pozycje, połączenia pomocnicze kończą po bieżącym pliku;
+    // gdy nic nie czeka – wolne połączenia dołączają do pozycji przesyłanych równolegle
+    for (QueueItem & i : FItems)
+      if (i.Par && i.St == QueueItem::Running)
+        i.Par->Yield = next != nullptr;
     if (!next)
+    {
+      for (QueueItem & i : FItems)
+        if (i.Par && i.St == QueueItem::Running)
+          addHelpers(i);
       return;
+    }
     int busy = 0;
     for (Connection * c : std::as_const(FConnections))
       busy += c->Item != 0 ? 1 : 0;
@@ -271,8 +294,18 @@ void TransferQueue::startNext()
     if (FConnections.size() >= limit)
       return;
     // Nowe połączenie dla tego elementu
+    next->St = QueueItem::Connecting;
+    next->Conn = createConnection(next->Id, false);
+    emit changed();
+  }
+}
+
+// Połączenie kolejki (helper: pomocnicze dla pozycji przesyłanej równolegle)
+TransferQueue::Connection * TransferQueue::createConnection(int itemId, bool helper)
+{
     auto * c = new Connection;
     c->Fs = new RemoteFileSystem(FDialogParent, nullptr);
+    c->Helper = helper;
     // QueueAutoPopup wyłączone: pytanie czeka, aż użytkownik wybierze "Pokaż pytanie" w kolejce
     c->Fs->setUserActionHandler([this, c](int kind) {
       if (config().QueueAutoPopup)
@@ -281,14 +314,13 @@ void TransferQueue::startNext()
       if (!i || !i->Background)   // na pierwszym planie (okno postępu) pytania zawsze od razu
         return false;
       i->UserAction = kind;
+      i->UserActionConn = c;
       emit changed();
       emit itemProgress(i->Id);
       emit userActionPending(i->Id);
       return true;
     });
-    c->Item = next->Id;
-    next->St = QueueItem::Connecting;
-    next->Conn = c;
+    c->Item = itemId;
     FConnections << c;
     const QString prefix = FConnections.size() == 1 ? FLogPrefix : QString(FLogPrefix).replace("1", QString::number(FConnections.size()));
     if (FLog)
@@ -298,8 +330,29 @@ void TransferQueue::startNext()
     }
     connect(c->Fs, &RemoteFileSystem::transferProgress, this, [this, c](const TransferProgress & p) { onProgress(c, p); });
     connect(c->Fs, &RemoteFileSystem::transferFinished, this, [this, c](int id, const QString & e, bool cn) { onFinished(c, id, e, cn); });
+    connect(c->Fs, &RemoteFileSystem::parallelReady, this, [this, c](int transferId) {
+      for (QueueItem & i : FItems)
+        if (i.Conn == c && i.TransferId == transferId && i.St == QueueItem::Running)
+        {
+          addHelpers(i);
+          return;
+        }
+    });
     connect(c->Fs, &RemoteFileSystem::opened, this, [this, c] {
       c->Connected = true;
+      if (c->Helper)
+      {
+        // Pomocnicze: dołącza do pozycji, jeśli jeszcze trwa i zostały pliki
+        c->Helper = false;
+        if (QueueItem * i = byId(c->Item); i && i->St == QueueItem::Running && i->Par && !i->Par->Canceled)
+        {
+          startHelper(c, *i);
+          return;
+        }
+        c->Item = 0;
+        startNext();
+        return;
+      }
       if (QueueItem * i = byId(c->Item); i && i->St == QueueItem::Connecting)
       {
         startOn(c, *i);
@@ -311,6 +364,12 @@ void TransferQueue::startNext()
     connect(c->Fs, &RemoteFileSystem::openFailed, this, [this, c](const QString & msg) {
       FConnections.removeAll(c);
       c->Fs->deleteLater();
+      if (c->Helper)
+      {
+        // Nieudane połączenie pomocnicze – pozycja trwa dalej na pozostałych
+        delete c;
+        return;
+      }
       bool anyConnected = false;
       for (Connection * o : std::as_const(FConnections))
         anyConnected = anyConnected || o->Connected;
@@ -338,9 +397,50 @@ void TransferQueue::startNext()
         emit itemFinished(i.Id, i.Upload, i.Target, msg, false, i.Move);
     });
     c->Fs->open(FSession);
-    emit changed();
-  }
+    return c;
 }
+
+// QueueParallel: transfer w tle (nie synchronizacja), protokół z fcParallelTransfers (bez SCP), limit > 1
+bool TransferQueue::parallelAllowed(const QueueItem & item) const
+{
+  return item.Background && !item.Sync && config().QueueParallel && FSession.Protocol != fsSCPonly &&
+         config().QueueTransfersLimit > 1;
+}
+
+// TTerminalQueue::TryAddParallelOperation: wolne połączenia i nowe do limitu, gdy nic innego nie czeka
+void TransferQueue::addHelpers(QueueItem & item)
+{
+  if (!item.Par || item.Par->Canceled || !FEnabled)
+    return;
+  {
+    QMutexLocker lock(&item.Par->Mutex);
+    if (!item.Par->Ready || item.Par->Next >= item.Par->Files.size())
+      return;
+  }
+  for (const QueueItem & i : std::as_const(FItems))
+    if (i.St == QueueItem::Pending)
+      return;   // pierwszeństwo mają czekające pozycje
+  item.Par->Yield = false;
+  for (Connection * c : std::as_const(FConnections))
+    if (c->Connected && c->Item == 0)
+      startHelper(c, item);
+  const int limit = qMax(1, config().QueueTransfersLimit);
+  while (FConnections.size() < limit)
+    createConnection(item.Id, true);
+}
+
+void TransferQueue::startHelper(Connection * c, QueueItem & item)
+{
+  c->Item = item.Id;
+  c->Fs->pauseTransfer(item.Paused);
+  c->Fs->setSpeedLimit(item.Params.CPSLimit ? int(item.Params.CPSLimit) : -1);
+  QueueItem::Helper h;
+  h.Conn = c;
+  h.TransferId = c->Fs->transferParallel(item.Par, item.Upload, item.Move, item.Params);
+  item.Helpers << h;
+  emit changed();
+}
+
 
 void TransferQueue::startOn(Connection * c, QueueItem & item)
 {
@@ -351,25 +451,61 @@ void TransferQueue::startOn(Connection * c, QueueItem & item)
   item.Paused = false;
   c->Fs->pauseTransfer(false);
   c->Fs->setSpeedLimit(-1);
+  item.Par = parallelAllowed(item) ? std::make_shared<ParallelOperation>() : ParallelOperationPtr();
   item.TransferId = item.Sync ? c->Fs->synchronizeExecute(item.SyncItems, item.SyncTimestamp, item.Params)
-                              : c->Fs->transfer(item.Upload, item.Sources, item.Target, item.Move, item.NoConfirm, item.Params);
+                              : c->Fs->transfer(item.Upload, item.Sources, item.Target, item.Move, item.NoConfirm, item.Params,
+                                                item.Par);
   emit changed();
 }
 
 void TransferQueue::onProgress(Connection * c, const TransferProgress & p)
 {
   for (QueueItem & i : FItems)
-    if (i.Conn == c && i.TransferId == p.Id && i.St == QueueItem::Running)
+  {
+    if (i.St != QueueItem::Running)
+      continue;
+    bool mine = i.Conn == c && i.TransferId == p.Id;
+    if (mine)
+      i.OwnProgress = p;
+    for (QueueItem::Helper & h : i.Helpers)
+      if (h.Conn == c && h.TransferId == p.Id)
+      {
+        h.Done = p.Done;
+        h.FilesDone = p.FilesDone;
+        mine = true;
+      }
+    if (!mine)
+      continue;
+    // Postęp pozycji: całość z pierwszego połączenia, przesłane bajty i pliki – suma wszystkich
+    i.Progress = i.OwnProgress;
+    for (const QueueItem::Helper & h : std::as_const(i.Helpers))
     {
-      i.Progress = p;
-      emit itemProgress(i.Id);
-      return;
+      i.Progress.Done += h.Done;
+      i.Progress.FilesDone += h.FilesDone;
     }
+    i.Progress.Done += i.HelpersDone;
+    i.Progress.FilesDone += i.HelpersFilesDone;
+    emit itemProgress(i.Id);
+    return;
+  }
 }
 
 // Zakończony element: zostaje na liście QueueKeepDoneItemsFor sekund (-1 = zawsze, 0 = wcale)
 void TransferQueue::onFinished(Connection * c, int transferId, const QString & error, bool canceled)
 {
+  for (QueueItem & i : FItems)
+    for (int h = 0; h < i.Helpers.size(); ++h)
+      if (i.Helpers[h].Conn == c && i.Helpers[h].TransferId == transferId)
+      {
+        // Połączenie pomocnicze skończyło (brak plików albo ustąpiło innym pozycjom)
+        i.HelpersDone += i.Helpers[h].Done;
+        i.HelpersFilesDone += i.Helpers[h].FilesDone;
+        i.Helpers.removeAt(h);
+        c->Item = 0;
+        emit changed();
+        startNext();
+        return;
+      }
   c->Item = 0;
   for (int n = 0; n < FItems.size(); ++n)
     if (FItems[n].Conn == c && FItems[n].TransferId == transferId && FItems[n].St == QueueItem::Running)

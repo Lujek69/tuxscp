@@ -479,6 +479,90 @@ public:
     return result;
   }
 
+  bool canDownloadRange() const override { return true; }
+
+  // Bajty [offset, offset + length) do nowego pliku lokalnego, potokiem żądań jak download
+  IoResult downloadRange(const QString & remoteFile, const QString & localFile, qint64 offset, qint64 length,
+                         const Progress & progress) override
+  {
+    FLocalError.clear();
+    sftp_file f = sftp_open(FSftp, remoteFile.toUtf8().constData(), O_RDONLY, 0);
+    if (!f)
+      return IoFailed;
+    if (offset > 0 && sftp_seek64(f, quint64(offset)) < 0)
+    {
+      sftp_close(f);
+      return IoFailed;
+    }
+    QFile out(localFile);
+    if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate))
+    {
+      sftp_close(f);
+      FLocalError = out.errorString();
+      return IoFailed;
+    }
+    sftp_limits_t lim = sftp_limits(FSftp);
+    const size_t chunk = lim ? size_t(qMin<quint64>(lim->max_read_length, 256 * 1024)) : 32768;
+    sftp_limits_free(lim);
+    std::deque<std::pair<sftp_aio, qint64>> inflight;   // żądanie i jego długość
+    QByteArray buf(int(chunk), Qt::Uninitialized);
+    qint64 requested = 0, written = 0;
+    IoResult result = IoOk;
+    bool eof = false;
+    while (!eof || !inflight.empty())
+    {
+      while (!eof && inflight.size() < PipelineDepth && requested < length)
+      {
+        const qint64 want = qMin<qint64>(qint64(chunk), length - requested);
+        sftp_aio aio = nullptr;
+        if (sftp_aio_begin_read(f, size_t(want), &aio) < 0)
+        {
+          result = IoFailed;
+          eof = true;
+          break;
+        }
+        inflight.push_back({aio, want});
+        requested += want;
+      }
+      if (inflight.empty())
+        break;
+      auto [aio, want] = inflight.front();
+      inflight.pop_front();
+      const ssize_t n = sftp_aio_wait_read(&aio, buf.data(), size_t(want));
+      if (n < 0)
+      {
+        if (result == IoOk) result = IoFailed;
+        eof = true;
+        continue;
+      }
+      if (n == 0)
+      {
+        eof = true;
+        continue;
+      }
+      if (result == IoOk && out.write(buf.constData(), n) != n)
+      {
+        FLocalError = out.errorString();
+        result = IoFailed;
+        eof = true;
+        continue;
+      }
+      written += n;
+      if (result == IoOk && !progress(n))
+      {
+        result = IoCanceled;
+        eof = true;
+      }
+    }
+    sftp_close(f);
+    if (result == IoOk && written != length)
+    {
+      FLocalError = QString("Inconsistent size of part %1 (%2 instead of %3 bytes)").arg(localFile).arg(written).arg(length);
+      return IoFailed;
+    }
+    return result;
+  }
+
 private:
   SshConnection FSsh;
   sftp_session FSftp = nullptr;

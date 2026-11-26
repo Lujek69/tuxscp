@@ -12,6 +12,11 @@
 #include "sync.h"
 #include "customcommand.h"
 #include <QSemaphore>
+#include <memory>
+#include <atomic>
+#include <QSet>
+#include <QWaitCondition>
+#include <QMutex>
 #include <functional>
 
 class QThread;
@@ -30,6 +35,43 @@ struct TransferProgress
   qint64 FileSize = 0;
 };
 Q_DECLARE_METATYPE(TransferProgress)
+
+// Pozycja planu przesyłania (katalog albo plik; część pliku przy pobieraniu wieloma połączeniami)
+struct TransferFile
+{
+  QString Src, Dst;
+  bool Dir = false;
+  qint64 Size = 0;
+  qint64 MTime = 0;
+  quint32 Mode = 0;
+  int Part = -1;            // numer części (-1 = cały plik)
+  qint64 PartOffset = 0;
+  qint64 PartSize = -1;     // -1 = do końca pliku
+};
+
+// Jedna pozycja kolejki przesyłana kilkoma połączeniami (TParallelOperation): pierwsze połączenie
+// planuje i zakłada katalogi, potem wszystkie biorą kolejne pliki ze wspólnej listy
+class ParallelOperation
+{
+public:
+  QMutex Mutex;
+  QWaitCondition AllDone;
+  QMutex PromptMutex;              // pytania o nadpisanie po kolei, wspólne "na wszystkie"
+  bool Ready = false;
+  std::atomic<bool> Canceled{false};
+  std::atomic<bool> Yield{false};  // inne pozycje kolejki czekają – połączenia pomocnicze kończą
+  QVector<TransferFile> Files;
+  int Next = 0;
+  int Active = 0;
+  int OverwriteAll = 0;
+  QStringList Skipped;
+  QSet<QString> NotMoved;
+  // Pobieranie jednego pliku w częściach: gotowe części łączone w pliku docelowym
+  QString PartTarget;
+  QVector<bool> PartsDone;
+};
+using ParallelOperationPtr = std::shared_ptr<ParallelOperation>;
+Q_DECLARE_METATYPE(ParallelOperationPtr)
 
 class RemoteFileSystem : public FileSystem
 {
@@ -69,7 +111,9 @@ public:
 
   // Przesyłanie (upload = lokalne -> zdalne). Zwraca identyfikator; postęp i wynik sygnałami.
   int transfer(bool upload, const QStringList & sources, const QString & targetDir, bool move = false,
-               bool noConfirm = false, const CopyParam & params = CopyParam());
+               bool noConfirm = false, const CopyParam & params = CopyParam(), const ParallelOperationPtr & parallel = {});
+  // Połączenie pomocnicze pozycji przesyłanej równolegle: kolejne pliki ze wspólnej listy
+  int transferParallel(const ParallelOperationPtr & parallel, bool upload, bool move, const CopyParam & params);
   void cancelTransfer(int id);   // także anulowanie porównania (synchronizeCollect)
   // Kolejka: wstrzymanie/wznowienie bieżącego transferu i limit prędkości w trakcie (B/s, -1 = z ustawień)
   void pauseTransfer(bool pause);
@@ -121,6 +165,7 @@ public:
   void setPrompter(const Prompter & p) { FPrompter = p; }
 
 signals:
+  void parallelReady(int transferId);   // plan gotowy – można dołączyć połączenia pomocnicze
   void progress(const QString & message);
   void publicKeyInstalled(int id, const QString & result, const QString & error);
   void opened(const QString & home);

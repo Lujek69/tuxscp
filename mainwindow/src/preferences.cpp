@@ -4,6 +4,7 @@
 #include <QFile>
 #include "integration.h"
 #include <QSystemTrayIcon>
+#include <limits>
 #include "sessiondata.h"
 #include <QFileInfo>
 #include <QDir>
@@ -50,6 +51,46 @@ T * PreferencesDialog::c(const char * name) const
   T * w = findChild<T *>(QString::fromLatin1(name));
   Q_ASSERT_X(w, "PreferencesDialog", name);
   return w;
+}
+
+// SizeToStr / TryStrToSize (WinSCP): rozmiary jak "100M", "1G"; przyjmowane także "10 MB", "512K", "1024"
+static QString sizeToStr(qint64 size)
+{
+  static const char units[] = {'K', 'M', 'G', 'T'};
+  QString unit;
+  for (char u : units)
+  {
+    if (size == 0 || size % 1024 != 0)
+      break;
+    size /= 1024;
+    unit = QString(QChar(u));
+  }
+  return QString::number(size) + unit;
+}
+
+static bool strToSize(QString text, qint64 & size)
+{
+  text = text.trimmed().toUpper();
+  if (text.endsWith('B'))
+    text.chop(1);
+  text = text.trimmed();
+  qint64 mul = 1;
+  if (!text.isEmpty())
+  {
+    const int k = int(QString("KMGT").indexOf(text.back()));
+    if (k >= 0)
+    {
+      for (int n = 0; n <= k; ++n)
+        mul *= 1024;
+      text.chop(1);
+    }
+  }
+  bool ok = false;
+  const double v = text.trimmed().replace(',', '.').toDouble(&ok);
+  if (!ok || v < 0)
+    return false;
+  size = qint64(v * double(mul));
+  return true;
 }
 
 PreferencesDialog::PreferencesDialog(QWidget * parent, const QString & startSheet) : QDialog(parent)
@@ -107,6 +148,7 @@ PreferencesDialog::PreferencesDialog(QWidget * parent, const QString & startShee
     "ShowLoginWhenNoSessionCheck", "SessionTabCaptionTruncationCheck", "SessionSilentDisconnectCheck",
     "RefreshRemotePanelCheck", "RefreshRemotePanelIntervalEdit", "PreserveLocalDirectoryCheck",
     "QueueTransferLimitEdit", "QueueKeepDoneItemsForCombo", "QueueCheck", "QueueNoConfirmationCheck",
+    "QueueParallelCheck", "ParallelTransferCheck", "ParallelTransferThresholdCombo",
     "EditorListView3", "AddEditorButton", "EditEditorButton", "UpEditorButton", "DownEditorButton", "RemoveEditorButton",
     "DDFakeFileDisabledButton", "DDWarnLackOfTempSpaceCheck", "ThemeCombo",
     // Miejsce zapisu: katalog tymczasowy
@@ -128,7 +170,8 @@ PreferencesDialog::PreferencesDialog(QWidget * parent, const QString & startShee
   connect(c<QPushButton>("SetMasterPasswordButton"), &QPushButton::clicked, this, [this] {
     PasswordDialogs::setMasterPassword(this);
   });
-  for (const char * name : {"EnableLoggingCheck", "LogMaxSizeCheck", "LogMaxSizeCountCheck", "EnableActionsLoggingCheck"})
+  for (const char * name : {"EnableLoggingCheck", "LogMaxSizeCheck", "LogMaxSizeCountCheck", "EnableActionsLoggingCheck",
+                            "QueueParallelCheck", "ParallelTransferCheck"})
     connect(c<QCheckBox>(name), &QCheckBox::toggled, this, &PreferencesDialog::updateControls);
   connect(c<QComboBox>("LogProtocolCombo2"), &QComboBox::currentIndexChanged, this, &PreferencesDialog::updateControls);
   // Strona Transfer (presety ustawień transferu)
@@ -445,6 +488,11 @@ void PreferencesDialog::loadConfiguration()
   for (const char * n : {"SessionReopenAutoCheck", "SessionReopenAutoIdleCheck", "SessionReopenAutoInactiveCheck"})
     connect(c<QCheckBox>(n), &QCheckBox::toggled, this, &PreferencesDialog::updateControls, Qt::UniqueConnection);
   c<QCheckBox>("QueueNoConfirmationCheck")->setChecked(cfg.QueueNoConfirmation);
+  // Wiele połączeń: dla jednego transferu (QueueParallel) i dla plików powyżej progu (ParallelTransferThreshold, KB)
+  c<QCheckBox>("QueueParallelCheck")->setChecked(cfg.QueueParallel);
+  c<QCheckBox>("ParallelTransferCheck")->setChecked(cfg.ParallelTransferThreshold > 0);
+  c<QComboBox>("ParallelTransferThresholdCombo")->setEditText(
+    sizeToStr(cfg.ParallelTransferThreshold > 0 ? qint64(cfg.ParallelTransferThreshold) * 1024 : 100 * 1024 * 1024));
   c<QRadioButton>("QueueViewShowButton")->setChecked(cfg.QueueViewShow == 0);
   c<QRadioButton>("QueueViewHideWhenEmptyButton")->setChecked(cfg.QueueViewShow == 1);
   c<QRadioButton>("QueueViewHideButton")->setChecked(cfg.QueueViewShow == 2);
@@ -568,9 +616,6 @@ void PreferencesDialog::loadConfiguration()
          {"ShowTipsCheck", QT_TRANSLATE_NOOP("PreferencesDialog", "Tips are not available.")},
          {"LanguagesGetMoreButton", QT_TRANSLATE_NOOP("PreferencesDialog", "Additional translations are not available.")},
          {"EditorDisableSmoothScrollCheck", QT_TRANSLATE_NOOP("PreferencesDialog", "The internal editor does not use smooth scrolling.")},
-         {"QueueParallelCheck", QT_TRANSLATE_NOOP("PreferencesDialog", "Each background transfer uses one connection.")},
-         {"ParallelTransferCheck", QT_TRANSLATE_NOOP("PreferencesDialog", "Each background transfer uses one connection.")},
-         {"ParallelTransferThresholdCombo", QT_TRANSLATE_NOOP("PreferencesDialog", "Each background transfer uses one connection.")},
          {"SessionReopenAutoStallCheck", QT_TRANSLATE_NOOP("PreferencesDialog", "A stalled connection is detected by the connection timeout of the site.")},
          {"SessionReopenAutoStallEdit", QT_TRANSLATE_NOOP("PreferencesDialog", "A stalled connection is detected by the connection timeout of the site.")},
          {"SshHostCAsView", QT_TRANSLATE_NOOP("PreferencesDialog", "Host keys are verified using ~/.ssh/known_hosts (OpenSSH).")},
@@ -686,6 +731,13 @@ void PreferencesDialog::saveConfiguration()
     config().QueueTransfersLimit = c<QSpinBox>("QueueTransferLimitEdit")->value();
     config().QueueByDefault = c<QCheckBox>("QueueCheck")->isChecked();
     config().QueueNoConfirmation = c<QCheckBox>("QueueNoConfirmationCheck")->isChecked();
+    config().QueueParallel = c<QCheckBox>("QueueParallelCheck")->isChecked();
+    qint64 threshold = 0;
+    if (c<QCheckBox>("ParallelTransferCheck")->isChecked() &&
+        strToSize(c<QComboBox>("ParallelTransferThresholdCombo")->currentText(), threshold) && threshold > 0)
+      config().ParallelTransferThreshold = int(qMin<qint64>(qMax<qint64>(threshold / 1024, 1), std::numeric_limits<int>::max()));
+    else
+      config().ParallelTransferThreshold = -1;
   }
   config().EditorEncoding = c<QComboBox>("EditorEncodingCombo")->currentIndex() == 1 ? 65001 : 0;
   config().EditorFontColor = FEditorFontColor;
@@ -872,6 +924,11 @@ void PreferencesDialog::disableUnsupported()
 
 void PreferencesDialog::updateControls()
 {
+  c<QWidget>("ParallelTransferCheck")->setEnabled(c<QCheckBox>("QueueParallelCheck")->isChecked());
+  c<QWidget>("ParallelTransferThresholdCombo")->setEnabled(c<QCheckBox>("QueueParallelCheck")->isChecked() &&
+                                                         c<QCheckBox>("ParallelTransferCheck")->isChecked());
+  if (QWidget * unit = findChild<QWidget *>("ParallelTransferThresholdUnitLabel"))
+    unit->setEnabled(c<QWidget>("ParallelTransferThresholdCombo")->isEnabled());
   c<QWidget>("CustomIniFileStorageEdit")->setEnabled(c<QRadioButton>("CustomIniFileStorageButton")->isChecked());
   // AutoSaveWorkspace: nazwa i hasła tylko przy zapisie przestrzeni (UpdateControls)
   c<QWidget>("AutoWorkspaceCombo")->setEnabled(c<QCheckBox>("AutoSaveWorkspaceCheck")->isChecked());

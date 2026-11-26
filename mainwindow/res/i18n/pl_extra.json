@@ -81,7 +81,6 @@
  "Download and Delete": "Pobierz i usuń",
  "Downloading": "Pobieranie",
  "Downloads by drag and drop always go through the temporary directory.": "Pobieranie przez przeciąganie zawsze odbywa się przez katalog tymczasowy.",
- "Each background transfer uses one connection.": "Każdy transfer w tle używa jednego połączenia.",
  "Editor": "Edytor",
  "Encryption: SSH": "Szyfrowanie: SSH",
  "Encryption: TLS": "Szyfrowanie: TLS",

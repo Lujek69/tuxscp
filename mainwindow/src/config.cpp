@@ -456,6 +456,8 @@ void Configuration::load()
   QueueKeepDoneItemsFor = n(ini, Interface, "QueueKeepDoneItemsFor", 15);
   QueueByDefault = b(ini, CopyParamSec, "Queue", false);
   QueueNoConfirmation = b(ini, CopyParamSec, "QueueNoConfirmation", true);
+  QueueParallel = b(ini, CopyParamSec, "QueueParallel", true);
+  ParallelTransferThreshold = n(ini, Interface, "ParallelTransferThreshold", -1);
   AutoReadDirectoryAfterOp = b(ini, Interface, "AutoReadDirectoryAfterOp", true);
   LocaleSafe = n(ini, Interface, "LocaleSafe", 0);
   SynchronizeParams = n(ini, Interface, "SynchronizeParams", 0x42);
@@ -704,6 +706,8 @@ bool Configuration::save()
   DefaultCopyParam.save(ini, CopyParamSec);
   sb(CopyParamSec, "Queue", QueueByDefault);
   sb(CopyParamSec, "QueueNoConfirmation", QueueNoConfirmation);
+  sb(CopyParamSec, "QueueParallel", QueueParallel);
+  sn(Interface, "ParallelTransferThreshold", ParallelTransferThreshold);
   ini.setValue(Interface, "CopyParamCurrent", CopyParamCurrent);
   if (!CustomCommandsDefaults)
     CustomCommand::save(ini, CustomCommandList);

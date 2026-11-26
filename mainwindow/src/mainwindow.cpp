@@ -3631,8 +3631,8 @@ void MainWindow::transfer(bool upload, const QStringList & sources, const QStrin
     target = dlg.targetDirectory();
     background = dlg.background();
   }
-  const int id = FQueue->add(upload, sources, target, move, !config().ConfirmOverwriting, &params);
-  FQueue->setBackground(id, background);
+  const int id = FQueue->add(upload, sources, target, move, !config().ConfirmOverwriting, &params,
+                             background && config().QueueViewShow != 2);
   if (background && config().QueueViewShow != 2)
     setQueueVisible(true);
   else
@@ -3970,8 +3970,13 @@ void MainWindow::debugMark(const QString & spec)
     else if (cmd == "queuestate")   // stan pozycji kolejki i akcji pytań (testy QueueAutoPopup)
     {
       for (int r = 0; r < FQueueView->topLevelItemCount(); ++r)
-        std::fprintf(stderr, "kolejka: %s | %s\n", qPrintable(FQueueView->topLevelItem(r)->text(1).section('/', -1)),
-                     qPrintable(FQueueView->topLevelItem(r)->text(3)));
+      {
+        const QueueItem * qi = FQueue ? FQueue->item(FQueueView->topLevelItem(r)->data(0, Qt::UserRole).toInt()) : nullptr;
+        std::fprintf(stderr, "kolejka: %s | %s | pomocnicze: %d | pliki %d/%d\n",
+                     qPrintable(FQueueView->topLevelItem(r)->text(1).section('/', -1)),
+                     qPrintable(FQueueView->topLevelItem(r)->text(3)), qi ? int(qi->Helpers.size()) : -1,
+                     qi ? qi->Progress.FilesDone : -1, qi ? qi->Progress.FilesTotal : -1);
+      }
       if (FQueueView->topLevelItemCount() > 0)
         FQueueView->setCurrentItem(FQueueView->topLevelItem(0));
       for (const char * a : {"QueueItemQueryAction", "QueueItemErrorAction", "QueueItemPromptAction"})

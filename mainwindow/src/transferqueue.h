@@ -37,6 +37,14 @@ struct QueueItem
   bool Paused = false;               // wstrzymany w trakcie (qsPaused)
   bool Force = false;                // "Wykonaj teraz": dodatkowe połączenie ponad limit
   bool Background = false;           // w tle (bez okna postępu) – tylko wtedy pytania mogą czekać (QueueAutoPopup)
+  // Transfer równoległy (QueueParallel): wspólna lista plików i połączenia pomocnicze
+  ParallelOperationPtr Par;
+  struct Helper { void * Conn = nullptr; int TransferId = 0; qint64 Done = 0; int FilesDone = 0; };
+  QList<Helper> Helpers;
+  TransferProgress OwnProgress;      // postęp pierwszego połączenia (bez pomocniczych)
+  qint64 HelpersDone = 0;            // zakończone połączenia pomocnicze
+  int HelpersFilesDone = 0;
+  void * UserActionConn = nullptr;   // połączenie, które czeka z pytaniem
   int UserAction = 0;                // qsQuery/qsError/qsPrompt: czeka na pokazanie pytania (RemoteFileSystem::UserActionKind)
 
   qint64 speed() const;              // B/s
@@ -52,7 +60,7 @@ public:
 
   // params: ustawienia transferu (domyślnie bieżący preset z paska narzędzi)
   int add(bool upload, const QStringList & sources, const QString & target, bool move = false,
-          bool noConfirm = false, const CopyParam * params = nullptr);
+          bool noConfirm = false, const CopyParam * params = nullptr, bool background = false);
   int addSynchronization(const QVector<SyncItem> & items, bool timestamp, const QString & localDir,
                          const QString & remoteDir, const CopyParam * params = nullptr);
   void cancel(int id);
@@ -87,7 +95,12 @@ private:
     RemoteFileSystem * Fs = nullptr;
     bool Connected = false;
     int Item = 0;        // element przesyłany albo czekający na to połączenie (0 = wolne)
+    bool Helper = false; // połączenie pomocnicze pozycji przesyłanej równolegle
   };
+  Connection * createConnection(int itemId, bool helper);
+  void addHelpers(QueueItem & item);
+  void startHelper(Connection * c, QueueItem & item);
+  bool parallelAllowed(const QueueItem & item) const;
   void startNext();
   void startOn(Connection * c, QueueItem & item);
   void onProgress(Connection * c, const TransferProgress & p);

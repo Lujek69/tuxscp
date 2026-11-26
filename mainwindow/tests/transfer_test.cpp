@@ -72,7 +72,7 @@ static bool runItem(TransferQueue & q, bool upload, const QStringList & src, con
   qint64 bytes = 0;
   QElapsedTimer t;
   t.start();
-  const int id = q.add(upload, src, target);
+  const int id = q.add(upload, src, target, false, false, nullptr, true);   // jak transfer w tle
   QObject::connect(&q, &TransferQueue::itemProgress, &loop, [&](int i) {
     if (const QueueItem * it = q.item(i)) bytes = it->Progress.Done;
   });
@@ -410,7 +410,7 @@ int main(int argc, char ** argv)
     write(mv.path() + "/przenies/pod/b.txt", "bb");
     auto moveItem = [&](bool upload, const QString & src, const QString & dst) {
       QEventLoop l; bool ok = false;
-      const int id = q.add(upload, {src}, dst, true);
+      const int id = q.add(upload, {src}, dst, true, false, nullptr, true);
       QObject::connect(&q, &TransferQueue::itemFinished, &l, [&](int i, bool, const QString &, const QString & e, bool c, bool) {
         if (i == id) { ok = e.isEmpty() && !c; if (!e.isEmpty()) std::printf("    %s\n", qPrintable(e)); l.quit(); } });
       l.exec();
@@ -653,7 +653,7 @@ int main(int argc, char ** argv)
       QString err;
       QElapsedTimer t;
       t.start();
-      const int id = q.add(upload, src, dst, move, false, &p);
+      const int id = q.add(upload, src, dst, move, false, &p, true);
       QObject::connect(&q, &TransferQueue::itemFinished, &l, [&](int i, bool, const QString &, const QString & e, bool, bool) {
         if (i == id) { err = e; l.quit(); } });
       l.exec();

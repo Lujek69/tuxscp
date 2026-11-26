@@ -62,7 +62,8 @@ public slots:
   void list(const QString & path);
   void close() { doClose(); }
   void transfer(int id, bool upload, const QStringList & sources, const QString & targetDir, bool move,
-                bool noConfirm, const CopyParam & params);
+                bool noConfirm, const CopyParam & params, const ParallelOperationPtr & parallel);
+  void transferParallel(int id, const ParallelOperationPtr & parallel, bool upload, bool move, const CopyParam & params);
   void remove(int id, const QStringList & paths);
   void rename(int id, const QString & from, const QString & to);
   void mkdir(int id, const QString & path, int mode);
@@ -98,6 +99,7 @@ signals:
   void connectionLost(const QString & message);
   void transferProgress(const TransferProgress & progress);
   void transferFinished(int id, const QString & error, bool canceled);
+  void parallelReady(int id);
   void operationFinished(int id, const QString & error);
   void sizeCalculated(int id, qint64 bytes, int files, int directories);
   void syncCollected(int id, const QVector<SyncItem> & items, const QString & error, bool canceled);
@@ -110,7 +112,12 @@ signals:
   void thumbnailReady(int generation, const QString & dir, const QString & name, const QImage & image);
 
 private:
-  struct PlanItem { QString Src, Dst; bool Dir = false; qint64 Size = 0; qint64 MTime = 0; quint32 Mode = 0; };
+  using PlanItem = TransferFile;
+  ParallelOperationPtr FPar;   // bieżąca pozycja przesyłana równolegle (albo pusta)
+  // Jedna pozycja planu z ponawianiem: 0 = dalej, 1 = przerwano, 2 = utracone połączenie (error)
+  int processItem(const PlanItem & item, bool upload, bool move, QStringList & skipped, QSet<QString> & notMoved,
+                  QString & fatal);
+  void runParallel(bool upload, bool move, bool helper);
   enum Result { Ok, Skipped, Canceled, Failed };
   enum OpResult { OpOk, OpSkip, OpAbort };
 
@@ -128,7 +135,7 @@ private:
   int reportError(const QString & message);
   void userAction(int kind);   // QueueAutoPopup: czekanie, aż użytkownik zechce zobaczyć pytanie
   void reportProgress(bool force = false);
-  bool canceled() const { return FCancelId.load() == FTransferId; }
+  bool canceled() const { return FCancelId.load() == FTransferId || (FPar && FPar->Canceled.load()); }
   OpResult withRetry(const std::function<bool()> & op, const QString & what, const QString & path);
   OpResult removeRecursive(const QString & path, int depth);
   OpResult chmodRecursive(const QString & path, quint32 setBits, quint32 clearBits, bool recursive, bool addX, int depth);
@@ -338,8 +345,17 @@ void RemoteWorker::reportProgress(bool force)
 bool RemoteWorker::confirmOverwrite(const PlanItem & item, bool remoteTarget, qint64 oldSize, qint64 oldMTime,
                                     bool & cancel)
 {
+  // Równolegle: pytania po kolei, odpowiedź "na wszystkie" wspólna dla wszystkich połączeń
+  std::unique_ptr<QMutexLocker<QMutex>> serial;
+  if (FPar)
+  {
+    serial = std::make_unique<QMutexLocker<QMutex>>(&FPar->PromptMutex);
+    if (FPar->OverwriteAll)
+      FOverwriteAll = FPar->OverwriteAll;
+  }
   if (FOverwriteAll == 1) return true;
   if (FOverwriteAll == 2) return false;
+  if (canceled()) { cancel = true; return false; }
   userAction(RemoteFileSystem::UserQuery);
   int answer = 4;
   QMetaObject::invokeMethod(FUi, "askOverwrite", Qt::BlockingQueuedConnection, qReturnArg(answer),
@@ -348,9 +364,9 @@ bool RemoteWorker::confirmOverwrite(const PlanItem & item, bool remoteTarget, qi
   switch (answer)
   {
     case 0: return true;
-    case 1: FOverwriteAll = 1; return true;
+    case 1: FOverwriteAll = 1; if (FPar) FPar->OverwriteAll = 1; return true;
     case 2: return false;
-    case 3: FOverwriteAll = 2; return false;
+    case 3: FOverwriteAll = 2; if (FPar) FPar->OverwriteAll = 2; return false;
     default: cancel = true; return false;
   }
 }
@@ -753,6 +769,25 @@ RemoteWorker::Result RemoteWorker::downloadFile(const PlanItem & item, QString &
 // Jeden element planu (katalog albo plik) w danym kierunku
 RemoteWorker::Result RemoteWorker::transferItem(const PlanItem & item, bool upload, QString & error)
 {
+  if (item.Part >= 0)
+  {
+    // Część pobieranego pliku (pobieranie wieloma połączeniami): do pliku "<cel>.<n>.filepart"
+    Log::message(QString("Transferring part %1 of \"%2\" (%3 bytes from offset %4).")
+                   .arg(item.Part).arg(item.Src).arg(item.PartSize).arg(item.PartOffset));
+    FProgress.File = item.Src;
+    const auto r = FB->downloadRange(item.Src, item.Dst, item.PartOffset, item.PartSize, [this](qint64 delta) {
+      FProgress.FileDone += delta;
+      FProgress.Done += delta;
+      reportProgress();
+      return throttle(delta) && !canceled();
+    });
+    if (r == RemoteBackend::IoOk)
+      return Ok;
+    if (r == RemoteBackend::IoFailed)
+      error = errorText(tr("Cannot create file '%1'."), item.Dst);
+    QFile::remove(item.Dst);
+    return r == RemoteBackend::IoCanceled ? Canceled : Failed;
+  }
   if (item.Dir)
   {
     if (upload)
@@ -812,15 +847,142 @@ void RemoteWorker::startOperation(int id)
   FThrottleBytes = 0;
 }
 
+// Jedna pozycja planu z ponawianiem i obsługą błędów (Ponów/Pomiń/Przerwij, ponowne połączenie)
+int RemoteWorker::processItem(const PlanItem & item, bool upload, bool move, QStringList & skipped,
+                              QSet<QString> & notMoved, QString & fatal)
+{
+  bool wasSkipped = false;
+  for (;;)
+  {
+    if (canceled())
+      return 1;
+    QString error;
+    const Result r = transferItem(item, upload, error);
+    if (r == Canceled)
+      return 1;
+    if (r == Failed)
+    {
+      if (!connected())
+      {
+        if (reconnect())
+          continue;   // ten sam element jeszcze raz (wznowienie przez .filepart, gdzie możliwe)
+        fatal = tr("Connection has been unexpectedly closed.");
+        return 2;
+      }
+      const int answer = reportError(error);
+      if (answer == 1) continue;           // Retry
+      if (answer == 0)                     // Abort
+        return 1;
+      skipped << item.Src;                 // Skip
+      wasSkipped = true;
+    }
+    else if (r == Skipped)
+    {
+      notMoved.insert(item.Src);
+      wasSkipped = true;
+    }
+    break;
+  }
+  if (!item.Dir && item.Part < 0)
+  {
+    ++FProgress.FilesDone;
+    // Move ("Upload and Delete" / "Download and Delete"): usuń oryginał po udanym przesłaniu
+    if (move && !wasSkipped)
+    {
+      const bool deleted = upload ? QFile::remove(item.Src) : FB->unlink(item.Src);
+      if (!deleted)
+        skipped << item.Src;
+    }
+  }
+  return 0;
+}
+
+// Pętla połączenia przy pozycji równoległej: kolejne pliki ze wspólnej listy
+void RemoteWorker::runParallel(bool upload, bool move, bool helper)
+{
+  for (;;)
+  {
+    PlanItem item;
+    {
+      QMutexLocker lock(&FPar->Mutex);
+      if (FPar->Canceled || FPar->Next >= FPar->Files.size() || (helper && FPar->Yield))
+        return;
+      item = FPar->Files[FPar->Next++];
+    }
+    QStringList skipped;
+    QSet<QString> notMoved;
+    QString fatal;
+    const int r = processItem(item, upload, move && item.Part < 0, skipped, notMoved, fatal);
+    QMutexLocker lock(&FPar->Mutex);
+    FPar->Skipped += skipped;
+    FPar->NotMoved.unite(notMoved);
+    if (r != 0)
+    {
+      FPar->Canceled = true;
+      if (!fatal.isEmpty())
+        FPar->Skipped << fatal;
+      return;
+    }
+    if (item.Part >= 0)
+      FPar->PartsDone[item.Part] = true;
+  }
+}
+
+void RemoteWorker::transferParallel(int id, const ParallelOperationPtr & parallel, bool upload, bool move,
+                                    const CopyParam & params)
+{
+  startOperation(id);
+  FParams = params;
+  FOverwriteAll = 0;
+  FPar = parallel;
+  {
+    QMutexLocker lock(&FPar->Mutex);
+    if (!FPar->Ready || FPar->Canceled || FPar->Next >= FPar->Files.size() || !FB)
+    {
+      FPar.reset();
+      if (FB) FB->endOperation();
+      emit transferFinished(id, QString(), false);
+      return;
+    }
+    ++FPar->Active;
+  }
+  FProgress.Total = 0;   // całość raportuje pierwsze połączenie; tu tylko przesłane bajty
+  Log::message("Starting parallel transfer");
+  runParallel(upload, move, true);
+  reportProgress(true);
+  {
+    QMutexLocker lock(&FPar->Mutex);
+    --FPar->Active;
+    FPar->AllDone.wakeAll();
+  }
+  FPar.reset();
+  if (FB) FB->endOperation();
+  emit transferFinished(id, QString(), false);
+}
+
 void RemoteWorker::transfer(int id, bool upload, const QStringList & sources, const QString & targetDir, bool move,
-                            bool noConfirm, const CopyParam & params)
+                            bool noConfirm, const CopyParam & params, const ParallelOperationPtr & parallel)
 {
   startOperation(id);
   FParams = params;
   FOverwriteAll = noConfirm ? 1 : 0;   // odsyłanie edytowanego pliku nadpisuje bez pytania
+  FPar.reset();
+  auto finish = [this, id](const QString & error, bool wasCanceled) {
+    if (FPar)
+    {
+      // Pomocnicze połączenia muszą skończyć, zanim pozycja się zakończy
+      QMutexLocker lock(&FPar->Mutex);
+      if (wasCanceled)
+        FPar->Canceled = true;
+      while (FPar->Active > 0)
+        FPar->AllDone.wait(&FPar->Mutex);
+    }
+    FPar.reset();
+    if (FB) FB->endOperation();
+    emit transferFinished(id, error, wasCanceled);
+  };
   if (!FB)
   {
-    if (FB) FB->endOperation();
     emit transferFinished(id, tr("Not connected."), false);
     return;
   }
@@ -831,8 +993,7 @@ void RemoteWorker::transfer(int id, bool upload, const QStringList & sources, co
     const bool ok = upload ? planUpload(src, targetDir, plan, 0) : planDownload(src, targetDir, plan, 0);
     if (!ok || canceled())
     {
-      if (FB) FB->endOperation();
-      emit transferFinished(id, QString(), true);
+      finish(QString(), true);
       return;
     }
   }
@@ -848,69 +1009,176 @@ void RemoteWorker::transfer(int id, bool upload, const QStringList & sources, co
   Log::message(QString("Copying %1 files/directories to %2 directory \"%3\"")
                  .arg(sources.size()).arg(upload ? "remote" : "local", targetDir));
   Log::message("  " + FParams.infoStr("; "));
+  int fileCount = 0;
   for (const PlanItem & p : std::as_const(plan))
     if (!p.Dir)
     {
       FProgress.Total += p.Size;
       ++FProgress.FilesTotal;
+      ++fileCount;
     }
   reportProgress(true);
 
   // 2. Przesyłanie
   QSet<QString> notMoved;   // pominięte przez użytkownika albo "tylko nowsze" – oryginał zostaje
   QStringList & skipped = FSkipped;
+  // Jeden duży plik (ParallelTransferThreshold, tylko pobieranie SFTP w trybie binarnym): części
+  // pobierane wieloma połączeniami do osobnych plików, potem łączone (TTerminal::CheckParallelFileTransfer)
+  const qint64 threshold = qint64(config().ParallelTransferThreshold) * 1024;
+  const PlanItem * single = nullptr;
+  for (const PlanItem & p : std::as_const(plan))
+    if (!p.Dir)
+      single = &p;
+  if (parallel && !upload && fileCount == 1 && threshold > 0 && single->Size >= threshold && FB->canDownloadRange() &&
+      !FParams.useAscii(baseName(single->Src)))
+  {
+    const PlanItem file = *single;
+    for (const PlanItem & item : std::as_const(plan))
+      if (item.Dir)
+      {
+        QString fatal;
+        const int r = processItem(item, upload, false, skipped, notMoved, fatal);
+        if (r == 1) { finish(QString(), true); return; }
+        if (r == 2) { finish(fatal, false); return; }
+      }
+    // Istniejący plik docelowy: zwykłe pytanie o nadpisanie
+    const QFileInfo existing(file.Dst);
+    if (existing.exists())
+    {
+      bool cancel = false;
+      if (FParams.NewerOnly ? file.MTime <= existing.lastModified().toSecsSinceEpoch()
+                            : !confirmOverwrite(file, false, existing.size(), existing.lastModified().toSecsSinceEpoch(), cancel))
+      {
+        if (FB) FB->endOperation();
+        emit transferFinished(id, QString(), cancel);
+        return;
+      }
+    }
+    const int parts = qMax(2, config().QueueTransfersLimit);
+    FPar = parallel;
+    {
+      QMutexLocker lock(&FPar->Mutex);
+      qint64 offset = 0;
+      const qint64 partSize = file.Size / parts;
+      for (int n = 0; n < parts; ++n)
+      {
+        PlanItem part = file;
+        part.Part = n;
+        part.PartOffset = offset;
+        // Ostatnia część do końca pliku
+        part.PartSize = n == parts - 1 ? file.Size - offset : partSize;
+        part.Dst = file.Dst + "." + QString::number(n) + ".filepart";
+        offset += part.PartSize;
+        FPar->Files << part;
+      }
+      FPar->PartsDone = QVector<bool>(parts, false);
+      FPar->Ready = true;
+      FPar->Active = 1;
+    }
+    Log::message(QString("Transferring \"%1\" in %2 parts in parallel").arg(file.Src).arg(parts));
+    emit parallelReady(id);
+    runParallel(upload, false, false);
+    bool ok = false;
+    {
+      QMutexLocker lock(&FPar->Mutex);
+      --FPar->Active;
+      while (FPar->Active > 0)
+        FPar->AllDone.wait(&FPar->Mutex);
+      ok = !FPar->Canceled && !FPar->PartsDone.contains(false);
+      skipped += FPar->Skipped;
+    }
+    const QVector<PlanItem> partsList = FPar->Files;
+    FPar.reset();
+    QString error;
+    if (ok)
+    {
+      // Łączenie: część 0 jako "<cel>.filepart", kolejne dopisane, potem zmiana nazwy na cel
+      const QString partial = file.Dst + ".filepart";
+      QFile::remove(partial);
+      ok = QFile::rename(partsList[0].Dst, partial);
+      QFile out(partial);
+      ok = ok && out.open(QIODevice::Append);
+      for (int n = 1; ok && n < partsList.size(); ++n)
+      {
+        QFile in(partsList[n].Dst);
+        ok = in.open(QIODevice::ReadOnly);
+        QByteArray buf;
+        while (ok && !(buf = in.read(4 * 1024 * 1024)).isEmpty())
+          ok = out.write(buf) == buf.size();
+        in.close();
+        QFile::remove(partsList[n].Dst);
+      }
+      out.close();
+      ok = ok && QFileInfo(partial).size() == file.Size;
+      if (ok)
+      {
+        QFile::remove(file.Dst);
+        ok = QFile::rename(partial, file.Dst);
+      }
+      if (ok)
+      {
+        QString timeError;
+        applyTimeAndRights(file, false, timeError);
+        ++FProgress.FilesDone;
+        if (move && !FB->unlink(file.Src))
+          skipped << file.Src;
+      }
+      else
+        error = tr("Cannot create file '%1'.").arg(file.Dst);
+    }
+    for (const PlanItem & part : partsList)
+      QFile::remove(part.Dst);
+    reportProgress(true);
+    if (FB) FB->endOperation();
+    if (!ok && error.isEmpty())
+    {
+      emit transferFinished(id, skipped.isEmpty() ? QString() : skipped.join('\n'), skipped.isEmpty());
+      return;
+    }
+    emit transferFinished(id, error, false);
+    return;
+  }
+  // Równolegle (QueueParallel): najpierw katalogi, potem pliki wspólną listą dla wszystkich połączeń
+  const bool useParallel = parallel && fileCount >= 2;
   for (const PlanItem & item : std::as_const(plan))
   {
-    if (canceled())
+    if (useParallel && !item.Dir)
+      continue;
+    QString fatal;
+    const int r = processItem(item, upload, move, skipped, notMoved, fatal);
+    if (r == 1) { finish(QString(), true); return; }
+    if (r == 2) { finish(fatal, false); return; }
+  }
+  if (useParallel)
+  {
+    FPar = parallel;
+    {
+      QMutexLocker lock(&FPar->Mutex);
+      for (const PlanItem & item : std::as_const(plan))
+        if (!item.Dir)
+          FPar->Files << item;
+      FPar->Ready = true;
+      FPar->Active = 1;
+    }
+    Log::message(QString("Transferring %1 files in parallel").arg(fileCount));
+    emit parallelReady(id);
+    runParallel(upload, move, false);
+    bool wasCanceled = false;
+    {
+      QMutexLocker lock(&FPar->Mutex);
+      --FPar->Active;
+      while (FPar->Active > 0)
+        FPar->AllDone.wait(&FPar->Mutex);
+      skipped += FPar->Skipped;
+      notMoved.unite(FPar->NotMoved);
+      wasCanceled = FPar->Canceled;
+    }
+    FPar.reset();
+    if (wasCanceled && skipped.isEmpty())
     {
       if (FB) FB->endOperation();
       emit transferFinished(id, QString(), true);
       return;
-    }
-    for (;;)
-    {
-      QString error;
-      const Result r = transferItem(item, upload, error);
-      if (r == Canceled)
-      {
-        if (FB) FB->endOperation();
-        emit transferFinished(id, QString(), true);
-        return;
-      }
-      if (r == Failed)
-      {
-        if (!connected())
-        {
-          if (reconnect())
-            continue;   // ten sam element jeszcze raz (wznowienie przez .filepart, gdzie możliwe)
-          if (FB) FB->endOperation();
-          emit transferFinished(id, tr("Connection has been unexpectedly closed."), false);
-          return;
-        }
-        const int answer = reportError(error);
-        if (answer == 1) continue;           // Retry
-        if (answer == 0)                     // Abort
-        {
-          if (FB) FB->endOperation();
-          emit transferFinished(id, QString(), true);
-          return;
-        }
-        skipped << item.Src;                 // Skip
-      }
-      else if (r == Skipped)
-        notMoved.insert(item.Src);
-      break;
-    }
-    if (!item.Dir)
-    {
-      ++FProgress.FilesDone;
-      // Move ("Upload and Delete" / "Download and Delete"): usuń oryginał po udanym przesłaniu
-      if (move && !skipped.contains(item.Src) && !notMoved.contains(item.Src))
-      {
-        const bool deleted = upload ? QFile::remove(item.Src) : FB->unlink(item.Src);
-        if (!deleted)
-          skipped << item.Src;
-      }
     }
   }
   preserveDirectoryTimes(plan, upload);
@@ -1721,6 +1989,7 @@ RemoteFileSystem::RemoteFileSystem(QWidget * dialogParent, QObject * parent)
   connect(FWorker, &RemoteWorker::connectionLost, this, &RemoteFileSystem::connectionLost);
   connect(FWorker, &RemoteWorker::transferProgress, this, &RemoteFileSystem::transferProgress);
   connect(FWorker, &RemoteWorker::transferFinished, this, &RemoteFileSystem::transferFinished);
+  connect(FWorker, &RemoteWorker::parallelReady, this, &RemoteFileSystem::parallelReady);
   connect(FWorker, &RemoteWorker::operationFinished, this, &FileSystem::operationFinished);
   connect(FWorker, &RemoteWorker::sizeCalculated, this, &FileSystem::sizeCalculated);
   connect(FWorker, &RemoteWorker::syncCollected, this, &RemoteFileSystem::syncCollected);
@@ -1756,12 +2025,22 @@ void RemoteFileSystem::close()
 }
 
 int RemoteFileSystem::transfer(bool upload, const QStringList & sources, const QString & targetDir, bool move,
-                               bool noConfirm, const CopyParam & params)
+                               bool noConfirm, const CopyParam & params, const ParallelOperationPtr & parallel)
 {
   const int id = FNextTransferId++;
   QMetaObject::invokeMethod(FWorker, "transfer", Qt::QueuedConnection, Q_ARG(int, id), Q_ARG(bool, upload),
                             Q_ARG(QStringList, sources), Q_ARG(QString, targetDir), Q_ARG(bool, move),
-                            Q_ARG(bool, noConfirm), Q_ARG(CopyParam, params));
+                            Q_ARG(bool, noConfirm), Q_ARG(CopyParam, params), Q_ARG(ParallelOperationPtr, parallel));
+  return id;
+}
+
+int RemoteFileSystem::transferParallel(const ParallelOperationPtr & parallel, bool upload, bool move,
+                                       const CopyParam & params)
+{
+  const int id = FNextTransferId++;
+  QMetaObject::invokeMethod(FWorker, "transferParallel", Qt::QueuedConnection, Q_ARG(int, id),
+                            Q_ARG(ParallelOperationPtr, parallel), Q_ARG(bool, upload), Q_ARG(bool, move),
+                            Q_ARG(CopyParam, params));
   return id;
 }
 

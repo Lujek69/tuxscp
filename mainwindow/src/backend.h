@@ -122,6 +122,14 @@ public:
   }
   // Grupy użytkownika do listy we Właściwościach (TTerminal::LookupUsersGroups)
   virtual QStringList userGroups() { return {}; }
+  // Część pliku do osobnego pliku lokalnego (pobieranie jednego pliku wieloma połączeniami, tylko SFTP)
+  virtual bool canDownloadRange() const { return false; }
+  virtual IoResult downloadRange(const QString & remoteFile, const QString & localFile, qint64 offset, qint64 length,
+                                 const Progress & progress)
+  {
+    Q_UNUSED(remoteFile); Q_UNUSED(localFile); Q_UNUSED(offset); Q_UNUSED(length); Q_UNUSED(progress);
+    return IoFailed;
+  }
   // put -append (SSH_FXF_APPEND w WinSCP, tylko SFTP): cały plik lokalny dopisany na końcu zdalnego
   virtual bool canAppend() const { return false; }
   virtual IoResult append(const QString & localFile, const QString & remoteFile, quint32 mode, const Progress & progress)
