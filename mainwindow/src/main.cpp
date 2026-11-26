@@ -61,7 +61,9 @@ int main(int argc, char ** argv)
       config().load();
       int lcid = config().LocaleSafe ? config().LocaleSafe : DictTranslator::systemLcid();
       if (qEnvironmentVariable("TUXSCP_LANG") == "en") lcid = 1033;
-      if (qEnvironmentVariable("TUXSCP_LANG") == "pl") lcid = 1045;
+      for (const DictTranslator::Language & l : DictTranslator::languages())   // TUXSCP_LANG=de, chs, ptg…
+        if (l.Code.compare(qEnvironmentVariable("TUXSCP_LANG"), Qt::CaseInsensitive) == 0)
+          lcid = l.Lcid;
       DictTranslator::install(lcid);
       return ScriptEngine::run(rawArgs);
     }
@@ -126,7 +128,9 @@ int main(int argc, char ** argv)
   // Język: LocaleSafe z WinSCP.ini albo język systemu; TUXSCP_LANG=en/pl nadpisuje (testy, zrzuty)
   int lcid = config().LocaleSafe ? config().LocaleSafe : DictTranslator::systemLcid();
   if (qEnvironmentVariable("TUXSCP_LANG") == "en") lcid = 1033;
-  if (qEnvironmentVariable("TUXSCP_LANG") == "pl") lcid = 1045;
+  for (const DictTranslator::Language & l : DictTranslator::languages())   // TUXSCP_LANG=de, chs, ptg…
+    if (l.Code.compare(qEnvironmentVariable("TUXSCP_LANG"), Qt::CaseInsensitive) == 0)
+      lcid = l.Lcid;
   DictTranslator::install(lcid);
   // Presety domyślne mają nazwy w języku interfejsu (TGUIConfiguration::DefaultLocalized)
   if (config().CopyParamListDefaults)

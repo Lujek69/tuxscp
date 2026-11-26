@@ -1,5 +1,13 @@
 # Zmiany
 
+## 0.1.1
+
+- **Języki:** wszystkie tłumaczenia WinSCP (51 języków oprócz angielskiego), wybór według języka systemu
+  albo w Preferencjach; tłumaczenia Qt dla okien standardowych, układ od prawej do lewej dla arabskiego,
+  hebrajskiego i perskiego.
+- Poprawione tłumaczenie menu „Lokalny/Zdalny” w językach, w których ten sam tekst ma inne znaczenie
+  w oknie synchronizacji (np. japoński).
+
 ## 0.1.0 – pierwsze wydanie
 
 Natywny port WinSCP na Linuksa (Qt 6), z wyglądem i zachowaniem jak w WinSCP.

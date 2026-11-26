@@ -671,11 +671,15 @@ void PreferencesDialog::loadConfiguration()
   // Języki: angielski (wbudowany) i tłumaczenia z upstream/translations
   auto * languages = c<QTreeWidget>("LanguagesView");
   const int current = cfg.LocaleSafe ? cfg.LocaleSafe : DictTranslator::systemLcid();
-  for (const auto & [lcid, name] : QList<QPair<int, QString>>{{1033, "English"}, {1045, QString::fromUtf8("Polski - Polish")}})
+  QList<DictTranslator::Language> all = DictTranslator::languages();
+  std::sort(all.begin(), all.end(), [](const auto & a, const auto & b) { return a.Name.localeAwareCompare(b.Name) < 0; });
+  all.prepend({1033, "EN", "English"});
+  const QString currentDict = DictTranslator::dictionaryFor(current);
+  for (const DictTranslator::Language & l : std::as_const(all))
   {
-    auto * item = new QTreeWidgetItem(languages, {name});
-    item->setData(0, Qt::UserRole, lcid);
-    if (lcid == current)
+    auto * item = new QTreeWidgetItem(languages, {l.Name});
+    item->setData(0, Qt::UserRole, l.Lcid);
+    if (l.Lcid == current || (!currentDict.isEmpty() && DictTranslator::dictionaryFor(l.Lcid) == currentDict))
       languages->setCurrentItem(item);
   }
   // Motyw (ComboAutoSwitchLoad: indeks = 2 - DarkTheme)

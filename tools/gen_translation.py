@@ -128,7 +128,14 @@ def dfm_values(form_path):
     return root, values
 
 
-def add(pairs, en, tr):
+def vote(pairs, e, t, weight):
+    """Głos na tłumaczenie: ten sam angielski tekst bywa w kilku miejscach przetłumaczony różnie
+    (słownik nie zna kontekstu) – wygrywa najczęstsze, a przy remisie wyższa waga (.rc przed .dfm)."""
+    pairs.setdefault(e, {})
+    pairs[e][t] = pairs[e].get(t, 0) + weight
+
+
+def add(pairs, en, tr, weight=2):
     if not en or not tr or en == tr:
         return
     # Wieloczęściowe: "Krótki|Długi" (Hint) i "Tekst|&Przycisk1|&Przycisk2" (komunikaty)
@@ -139,24 +146,35 @@ def add(pairs, en, tr):
     for e, t in candidates:
         e, t = normalize(e), normalize(t)
         if e and t and e != t:
-            pairs.setdefault(e, t)
+            vote(pairs, e, t, weight)
             # Znacznik "X" WinSCP (napis ustawiany w kodzie): "&LocalX" -> "&Local"
             if re.search(r"[a-z.)]X$", e) and t.endswith("X"):
-                pairs.setdefault(e[:-1], t[:-1])
+                vote(pairs, e[:-1], t[:-1], weight)
             # Bez klawiszy skrótu (np. tekst w drzewie, w tytule okna)
             e2, t2 = e.replace("&&", "\0").replace("&", "").replace("\0", "&"), \
                 t.replace("&&", "\0").replace("&", "").replace("\0", "&")
             if e2 != e:
-                pairs.setdefault(e2, t2)
+                vote(pairs, e2, t2, weight - 1)
             # Bez końcowego dwukropka/wielokropka (etykiety używane w innym miejscu)
             if e2.endswith(":") and t2.endswith(":"):
-                pairs.setdefault(e2[:-1], t2[:-1])
+                vote(pairs, e2[:-1], t2[:-1], weight - 1)
+
+
+def resolve(pairs):
+    """Pierwsze napotkane tłumaczenie (kolejność sekcji w pliku tłumaczenia)."""
+    return {e: next(iter(ts)) for e, ts in pairs.items()}
+
+
+# Napisy ustawiane w kodzie WinSCP na kontrolkach okna głównego (np. ScpCommander.cpp: LocalMenuButton->
+# Caption = LoadStr(LOCAL_MENU_CAPTION)) – ich tłumaczenie z .rc ma pierwszeństwo przed tym samym
+# angielskim tekstem w innym oknie (np. "&Local" na przycisku kierunku synchronizacji)
+RC_PRIORITY = {"LOCAL_MENU_CAPTION", "REMOTE_MENU_CAPTION", "LEFT_MENU_CAPTION", "RIGHT_MENU_CAPTION"}
 
 
 def main(upstream, lang, out_path, extra_path=None):
     forms = os.path.join(upstream, "source", "forms")
     ini = read_ini(os.path.join(upstream, "translations", f"{lang}.ini"))
-    pairs = {}
+    pairs, priority = {}, {}
     stats = {"dfm": 0, "rc": 0, "missing": 0}
     for section, entries in ini.items():
         if section.endswith(".dfm"):
@@ -185,7 +203,7 @@ def main(upstream, lang, out_path, extra_path=None):
             english = read_pas_resourcestrings(os.path.join(upstream, "source"))
             for key, translated in entries.items():
                 if key in english:
-                    add(pairs, english[key], translated.replace("\r\n", "\n"))
+                    add(pairs, english[key], translated.replace("\r\n", "\n"), 3)
                     stats["rc"] += 1
         elif section.endswith(".rc"):
             rc = os.path.join(upstream, "source", "resource", section)
@@ -194,8 +212,12 @@ def main(upstream, lang, out_path, extra_path=None):
             english = read_rc(rc)
             for key, translated in entries.items():
                 if key in english:
-                    add(pairs, english[key], translated)
+                    add(pairs, english[key], translated, 3)
+                    if key in RC_PRIORITY:
+                        add(priority, english[key], translated, 3)
                     stats["rc"] += 1
+    pairs = resolve(pairs)
+    pairs.update(resolve(priority))
     if extra_path and os.path.exists(extra_path):
         with open(extra_path, encoding="utf-8") as f:
             for e, t in json.load(f).items():

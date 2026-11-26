@@ -7,7 +7,7 @@ edycja plików, tryb skryptowy zgodny z `winscp.com`, protokoły SFTP, SCP, FTP/
 > **English:** TuxSCP is a native Linux port of WinSCP built with Qt 6, aiming to look and behave
 > practically identically to WinSCP (Commander/Explorer interface, transfer queue, synchronization,
 > scripting compatible with `winscp.com`; SFTP, SCP, FTP/FTPS, WebDAV, S3). The user interface is
-> currently translated to Polish and English. Download the AppImage or `.deb` from
+> available in English and in 51 other languages from the official WinSCP translations. Download the AppImage or `.deb` from
 > [Releases](https://github.com/Lujek69/tuxscp/releases).
 
 Projekt jest oparty na kodzie WinSCP (GPL v3), ale nie jest oficjalnym produktem WinSCP.
@@ -27,6 +27,17 @@ Gotowe paczki są w zakładce **Releases**:
 - `tuxscp_<wersja>_amd64.deb` – Debian 13 / Ubuntu i pochodne: `sudo apt install ./tuxscp_*_amd64.deb`
 
 Sumy kontrolne są w pliku `SHA256SUMS`.
+
+## Języki
+
+Interfejs jest po angielsku i w 51 innych językach z oficjalnych tłumaczeń WinSCP
+(`upstream/translations`, m.in. polski, niemiecki, francuski, hiszpański, włoski, czeski, rosyjski,
+ukraiński, japoński, chiński, koreański, portugalski). Język wybiera się według ustawień systemu albo
+w Preferencje > Środowisko > Języki. Teksty dodane w TuxSCP (opcje specyficzne dla Linuksa, około 160)
+są przetłumaczone na polski (`mainwindow/res/i18n/pl_extra.json`); w innych językach są po angielsku –
+tłumaczenie można dodać w pliku `mainwindow/res/i18n/<kod>_extra.json` (np. `de_extra.json`).
+Niektóre tłumaczenia WinSCP są niepełne (np. arabskie, hebrajskie, łotewskie) – brakujące teksty są
+po angielsku.
 
 ## Struktura
 

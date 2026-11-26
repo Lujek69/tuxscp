@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(tuxscp VERSION 0.1.0 LANGUAGES CXX)
+project(tuxscp VERSION 0.1.1 LANGUAGES CXX)
 # Wersja do dziennika sesji: skrót commita z gita (przy konfiguracji)
 execute_process(COMMAND git describe --always --dirty WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
                 OUTPUT_VARIABLE TUXSCP_GIT OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
@@ -44,6 +44,25 @@ add_custom_command(
           ${CMAKE_CURRENT_SOURCE_DIR}/../upstream/translations/PL.ini
           ${CMAKE_CURRENT_SOURCE_DIR}/res/i18n/pl_extra.json
   COMMENT "Generowanie słownika tłumaczeń")
+
+# Pozostałe języki WinSCP (upstream/translations/XX.ini, bez pustych HI, HY, SQ): słowniki
+# budowane przy kompilacji; napisy dodane w porcie (pl_extra.json) mają tylko polskie tłumaczenie
+set(TUXSCP_LANGUAGES AF AR BE BG BN CA CH CHS CS DA DE EL ES ET FA FI FP FR GL HE HR HU IN IS IT JP KA KO LT LV MK
+    MS MYA NL NO PA PT PTG RO RU SK SL SRL SV TA TH TR UK VI XXE XXK)
+set(TUXSCP_LANGUAGE_JSON)
+foreach(code IN LISTS TUXSCP_LANGUAGES)
+  string(TOLOWER ${code} lower)
+  set(out ${CMAKE_CURRENT_BINARY_DIR}/i18n/${lower}.json)
+  set(extra ${CMAKE_CURRENT_SOURCE_DIR}/res/i18n/${lower}_extra.json)
+  add_custom_command(
+    OUTPUT ${out}
+    COMMAND python3 -I ${CMAKE_CURRENT_SOURCE_DIR}/../tools/gen_translation.py
+            ${CMAKE_CURRENT_SOURCE_DIR}/../upstream ${code} ${out} ${extra}
+    DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/../tools/gen_translation.py ${CMAKE_CURRENT_SOURCE_DIR}/../tools/dfm.py
+            ${CMAKE_CURRENT_SOURCE_DIR}/../upstream/translations/${code}.ini
+    COMMENT "Słownik tłumaczeń ${code}")
+  list(APPEND TUXSCP_LANGUAGE_JSON ${out})
+endforeach()
 
 # Okna budowane w całości z .dfm przez DfmForm (tools/gen_form.py)
 set(DFM_FORMS Preferences FullSynchronize SynchronizeChecklist Synchronize SiteAdvanced ImportSessions CopyParams CopyParamCustom CopyParamPreset OpenDirectory LocationProfiles FileFind EditMask CustomCommand Console EditorPreferences SelectMask FileSystemInfo About License GenerateUrl Symlink CopyLocal RemoteTransfer Cleanup)
@@ -108,6 +127,10 @@ qt_add_resources(tuxscp ui_data
   PREFIX "/"
   BASE res
   FILES res/mainwindow.json ${DFM_FORM_JSON} res/i18n/pl.json res/script_help.json)
+qt_add_resources(tuxscp languages
+  PREFIX "/i18n"
+  BASE ${CMAKE_CURRENT_BINARY_DIR}/i18n
+  FILES ${TUXSCP_LANGUAGE_JSON})
 # Tekst licencji (okno "O programie" > "Licencja...")
 qt_add_resources(tuxscp license_text
   PREFIX "/"

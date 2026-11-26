@@ -16,6 +16,8 @@ public:
                     int n = -1) const override;
 
   // Języki jak w WinSCP: LCID (LocaleSafe) -> plik słownika
+  struct Language { int Lcid; QString Code; QString Name; };   // Name: "Deutsch - German"
+  static QList<Language> languages();   // dostępne tłumaczenia (bez angielskiego)
   static int systemLcid();
   static QString dictionaryFor(int lcid);   // pusta = angielski (bez tłumaczenia)
   static void install(int lcid);
