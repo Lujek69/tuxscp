@@ -464,7 +464,7 @@ int main(int argc, char ** argv)
       QObject::connect(&w, &MainWindow::sessionOpened, &w, [&] {   // tylko pierwsza sesja
         if (cli.isSet(copy))
           QTimer::singleShot(800, &w, [&] { w.debugCopy(cli.value(copy)); });
-        QTimer::singleShot(cli.value(copy).startsWith("editsave") ? 5000 : cli.value(copy).startsWith("keepuptodate") ? 14000 : cli.value(copy).startsWith("find") ? 6000 : cli.value(copy).startsWith("duplicate") ? 7000 : cli.value(copy).startsWith("queue") || cli.value(copy).startsWith("gen") || cli.value(copy).startsWith("dupl") || cli.value(copy).startsWith("movr") ? 4000 : cli.value(copy).contains(";ext:") ? 9000 : 1500, &w, takeShot);
+        QTimer::singleShot(qEnvironmentVariableIsSet("TUXSCP_SHOT_DELAY") ? qEnvironmentVariableIntValue("TUXSCP_SHOT_DELAY") : cli.value(copy).startsWith("editsave") ? 5000 : cli.value(copy).startsWith("keepuptodate") ? 14000 : cli.value(copy).startsWith("find") ? 6000 : cli.value(copy).startsWith("duplicate") ? 7000 : cli.value(copy).startsWith("queue") || cli.value(copy).startsWith("gen") || cli.value(copy).startsWith("dupl") || cli.value(copy).startsWith("movr") ? 4000 : cli.value(copy).contains(";ext:") ? 9000 : 1500, &w, takeShot);
       }, Qt::SingleShotConnection);
       QTimer::singleShot(30000, &app, [&] { qWarning("Przekroczono czas połączenia"); takeShot(); });
     }

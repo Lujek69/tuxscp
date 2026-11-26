@@ -3721,6 +3721,13 @@ void MainWindow::debugMark(const QString & spec)
     else if (cmd == "wait") { QEventLoop l; QTimer::singleShot(arg.toInt(), &l, &QEventLoop::quit); l.exec(); }
     else if (cmd == "dialog") selectByMask(FLocal, true);
     else if (cmd == "filterdialog") filterPanel(FLocal);
+    else if (cmd == "minimize") showMinimized();
+    else if (cmd == "tray")   // stan ikony zasobnika (MinimizeToTray)
+      std::fprintf(stderr, "zasobnik: dostępny=%d ikona=%d okno=%d\n", int(QSystemTrayIcon::isSystemTrayAvailable()),
+                   int(FTray && FTray->isVisible()), int(isVisible()));
+    else if (cmd == "trayclick" && FTray) emit FTray->activated(QSystemTrayIcon::Trigger);
+    else if (cmd == "notify") notify(AppName, arg);
+    else if (cmd == "restart") ConfigTools::restartApplication();
   }
   std::fprintf(stderr, "katalog: %s\n", qPrintable(FLocal->model()->path()));
   std::fprintf(stderr, "układ: %s\n", qPrintable(config().LocalPanelDirViewParams));

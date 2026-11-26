@@ -12,6 +12,10 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QEventLoop>
+#include <csignal>
+#include <QSet>
+#include <QDirIterator>
+#include <QFileSystemWatcher>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -306,7 +310,7 @@ bool ScriptEngine::command(const QString & rawLine)
                      "nopreservetime", "permissions", "nopermissions", "resumesupport", "nopreview"}},
     {"open", {"hostkey", "certificate", "privatekey", "password", "passive", "timeout", "rawsettings", "explicit",
               "implicit", "explicitssl", "implicittls", "explicittls", "passphrase"}},
-    {"keepuptodate", {"delete", "filemask", "transfer"}},
+    {"keepuptodate", {"delete", "filemask", "transfer", "speed", "permissions", "nopermissions"}},
   };
   const QString group = cmd->Fn == &ScriptEngine::cmdGet ? "get" : cmd->Fn == &ScriptEngine::cmdPut ? "put" : cmd->Name;
   for (const QString & sw : std::as_const(p.Switches))
@@ -1343,6 +1347,7 @@ bool ScriptEngine::cmdSynchronize(const Params & p, const QString &)
   CopyParam c;
   if (!copyParamFromSwitches(p, c, sp.Mode != SyncParams::Local))
     return false;
+  sp.IncludeFileMask = c.IncludeFileMask;
   print(tr("Local '%1' %2 Remote '%3'").arg(localDir, sp.Mode == SyncParams::Both ? "<=>" : sp.Mode == SyncParams::Remote ? "=>" : "<=",
                                             remoteDir));
   print(tr("Comparing..."));
@@ -1419,9 +1424,158 @@ bool ScriptEngine::cmdSynchronize(const Params & p, const QString &)
   return true;
 }
 
-bool ScriptEngine::cmdKeepUpToDate(const Params &, const QString &)
+// TScript::KeepUpToDateProc + TConsoleRunner::ScriptSynchronizeStartStop (TSynchronizeController):
+// obserwacja katalogu lokalnego (z podkatalogami) i odzwierciedlanie zmian na zdalnym, aż do Ctrl-C
+namespace
 {
-  return fail(tr("Operation not supported."));
+volatile std::sig_atomic_t KeepUpToDateAborted = 0;
+void keepUpToDateSigint(int) { KeepUpToDateAborted = 1; }
+}
+
+bool ScriptEngine::cmdKeepUpToDate(const Params & p, const QString &)
+{
+  const QString localDir = localPath(p.Args.value(0));
+  const QString remoteDir = remotePath(p.Args.value(1));
+  if (!QFileInfo(localDir).isDir())
+    return fail(tr("Error listing directory '%1'.").arg(localDir));
+  CopyParam c;
+  if (!copyParamFromSwitches(p, c, true))
+    return false;
+  // spNoConfirmation | spNoRecurse | spSubDirs (+ spDelete): każdy zmieniony katalog osobno
+  SyncParams sp;
+  sp.Mode = SyncParams::Remote;
+  sp.Delete = p.has("delete");
+  sp.PreviewChanges = false;
+  sp.NoRecurse = true;
+  sp.SubDirs = true;
+  sp.IncludeFileMask = c.IncludeFileMask;
+  print(tr("Watching for changes, press Ctrl-C to abort..."));   // SCRIPT_KEEPING_UP_TO_DATE
+
+  auto remoteFor = [&](const QString & dir) {
+    const QString rel = QDir(localDir).relativeFilePath(dir);
+    return rel == "." ? remoteDir : FileSystem::join(remoteDir, rel);
+  };
+  QFileSystemWatcher watcher;
+  auto watchTree = [&](const QString & dir) {
+    QStringList dirs{dir};
+    QDirIterator it(dir, QDir::Dirs | QDir::NoDotAndDotDot | QDir::Hidden, QDirIterator::Subdirectories);
+    while (it.hasNext())
+      dirs << it.next();
+    QStringList add;
+    for (const QString & d : std::as_const(dirs))
+      if (!watcher.directories().contains(d))
+        add << d;
+    if (!add.isEmpty())
+      watcher.addPaths(add);
+  };
+  print(tr("Scanning '%1' for subdirectories...").arg(localDir));   // SYNCHRONIZE_SCAN
+  watchTree(localDir);
+  print(tr("Watching for changes in %1 directories...").arg(watcher.directories().size()));   // SYNCHRONIZE_START
+
+  // Jedna synchronizacja katalogu (TScript::Synchronize): porównanie i wysłanie bez potwierdzeń
+  auto synchronize = [&](const QString & dir) -> bool {
+    QVector<SyncItem> items;
+    QString error;
+    {
+      QEventLoop loop;
+      const int id = FSession->Fs->synchronizeCollect(sp, dir, remoteFor(dir));
+      auto c1 = connect(FSession->Fs, &RemoteFileSystem::syncCollected, &loop,
+                        [&](int i, const QVector<SyncItem> & it, const QString & e, bool) {
+        if (i == id) { items = it; error = e; loop.quit(); }
+      });
+      loop.exec();
+      disconnect(c1);
+    }
+    QVector<SyncItem> checked;
+    for (const SyncItem & it : std::as_const(items))
+      if (it.Checked)
+        checked << it;
+    if (error.isEmpty() && !checked.isEmpty())
+    {
+      QEventLoop loop;
+      bool canceled = false;
+      const int id = FSession->Fs->synchronizeExecute(checked, false, c);
+      auto c1 = connect(FSession->Fs, &RemoteFileSystem::transferProgress, &loop, [&](const TransferProgress & pr) {
+        if (pr.Id == id) onProgress(pr);
+      });
+      auto c2 = connect(FSession->Fs, &RemoteFileSystem::transferFinished, &loop, [&](int i, const QString & e, bool cn) {
+        if (i == id) { error = e; canceled = cn; loop.quit(); }
+      });
+      loop.exec();
+      disconnect(c1);
+      disconnect(c2);
+      if (!FProgressLine.isEmpty() && !canceled && error.isEmpty())
+        FProgressLine.replace(QRegularExpression("\\|\\s*\\d+%$"), "| 100%");
+      finishProgress();
+      for (const SyncItem & it : std::as_const(checked))
+        if (it.Act == SyncItem::DeleteRemote)
+          print(tr("'%1' deleted").arg(it.remotePath()));   // SCRIPT_SYNCHRONIZE_DELETED
+    }
+    if (!error.isEmpty())
+    {
+      // jak SynchronizeControllerSynchronize: przy "option batch continue" błąd nie przerywa obserwacji
+      print(error.trimmed());
+      return FBatch == BatchContinue;
+    }
+    return true;
+  };
+
+  KeepUpToDateAborted = 0;
+  struct sigaction sa = {}, old = {};
+  sa.sa_handler = keepUpToDateSigint;
+  sigemptyset(&sa.sa_mask);
+  sigaction(SIGINT, &sa, &old);
+
+  QSet<QString> pending;
+  QElapsedTimer sinceChange;
+  bool ok = true;
+  connect(&watcher, &QFileSystemWatcher::directoryChanged, &watcher, [&](const QString & d) {
+    pending.insert(d);
+    sinceChange.restart();
+  });
+  QEventLoop loop;
+  QTimer tick;
+  tick.setInterval(100);
+  bool busy = false;
+  connect(&tick, &QTimer::timeout, &loop, [&] {
+    if (KeepUpToDateAborted)
+    {
+      loop.quit();
+      return;
+    }
+    // Zmiany zbierane przez chwilę (seria zapisów to jedna synchronizacja)
+    if (busy || pending.isEmpty() || sinceChange.elapsed() < 500)
+      return;
+    busy = true;
+    QStringList dirs(pending.begin(), pending.end());
+    pending.clear();
+    dirs.sort();
+    for (const QString & d : std::as_const(dirs))
+    {
+      if (!QFileInfo(d).isDir())
+        continue;   // usunięty katalog – zmianę zgłasza katalog nadrzędny
+      print(tr("Change in '%1' detected.").arg(d));   // SYNCHRONIZE_CHANGE
+      watchTree(d);
+      if (!synchronize(d))
+      {
+        ok = false;
+        loop.quit();
+        break;
+      }
+      if (KeepUpToDateAborted)
+        break;
+    }
+    busy = false;
+  });
+  tick.start();
+  loop.exec();
+  sigaction(SIGINT, &old, nullptr);
+  if (!ok)
+    return false;
+  // Ctrl-C (TConsoleRunner::Aborted): "Terminated by user.", koniec skryptu z kodem 1
+  print(tr("Terminated by user."));
+  FExit = true;
+  return false;
 }
 
 // ---------------------------------------------------------------------------

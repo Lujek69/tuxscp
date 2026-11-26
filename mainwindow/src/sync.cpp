@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "sync.h"
 #include "filesystem.h"
+#include "filemasks.h"
 
 #include <QCoreApplication>
+#include <algorithm>
 #include <QDir>
 #include <QFileInfo>
 #include <QHash>
@@ -193,6 +195,18 @@ struct Collector
     QVector<SyncFileInfo> left, right;
     if (!ListLocal(localDir, left, Error) || !ListRemote(remoteDir, right, Error))
       return false;
+    if (!P.IncludeFileMask.trimmed().isEmpty())
+    {
+      const FileMasks masks(P.IncludeFileMask);
+      auto filter = [&masks](QVector<SyncFileInfo> & v, const QString & dir) {
+        const QString path = dir.endsWith('/') ? dir : dir + '/';
+        v.erase(std::remove_if(v.begin(), v.end(), [&](const SyncFileInfo & f) {
+          return !masks.matches(f.Name, f.IsDir, path, f.Size, f.MTime);
+        }), v.end());
+      };
+      filter(left, localDir);
+      filter(right, remoteDir);
+    }
     auto key = [this](const QString & n) { return P.CaseSensitive ? n : n.toLower(); };
     auto selected = [&](const QString & n) {
       return !topLevel || P.Selected.isEmpty() || P.Selected.contains(n, P.CaseSensitive ? Qt::CaseSensitive

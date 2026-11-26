@@ -195,7 +195,8 @@ Skrypt można uruchamiać wielokrotnie – `~/dane` jest odtwarzany od zera.
   `get`/`put` (maski, nazwa docelowa i maska operacji, `-delete`, `-transfer`, `-filemask`, `-neweronly`,
   `-latest`, `-preservetime`, `-permissions`, `-speed`, `-resume`), `rm`, `rmdir`, `mkdir`, `mv`, `cp`,
   `chmod`, `ln`, `stat`, `checksum`, `call`/`!`, `synchronize` (`-preview`, `-delete`, `-mirror`,
-  `-criteria`), `option` (`batch`, `confirm`, `echo`, `transfer`, `failonnomatch`), `echo`, `help`
+  `-criteria`, `-filemask`), `keepuptodate` (obserwacja katalogu lokalnego z podkatalogami przez inotify,
+  `-delete`, `-filemask`; Ctrl-C kończy skrypt jak w WinSCP), `option` (`batch`, `confirm`, `echo`, `transfer`, `failonnomatch`), `echo`, `help`
   (opisy z WinSCP), `%1%` i `%TIMESTAMP#…%`; w skrypcie `batch abort` i `confirm off`, potem
   interaktywnie (pytania z przyciskami jak w WinSCP, np. „(T)ak, (N)ie, (A)nuluj”), kod wyjścia 1 przy błędzie.
 - Wiele sesji w kartach jak w WinSCP: każda karta ma własne połączenie, kolejkę i katalogi paneli;
@@ -275,7 +276,7 @@ Skrypt można uruchamiać wielokrotnie – `~/dane` jest odtwarzany od zera.
   adresów `sftp://` itd. przez `xdg-mime`, `~/.local/bin/tuxscp`). Opcje bez odpowiednika na Linuksie
   (rejestr, „Wyślij do”, klucz rejestru PuTTY, Pageant, wiele połączeń na transfer, urzędy certyfikacji hostów) są wyłączone
   z wyjaśnieniem w podpowiedzi; strona Aktualizacje jest ukryta.
-- Do zrobienia: `keepuptodate` w skryptach, grupy użytkowników i pełny czas `ls` na stronie SCP, suma
+- Do zrobienia: grupy użytkowników i pełny czas `ls` na stronie SCP, suma
   kontrolna przy porównaniu, docelowo przeniesiony rdzeń WinSCP.
 
 ## Rozszerzenia

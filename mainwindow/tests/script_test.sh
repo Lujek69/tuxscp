@@ -69,6 +69,24 @@ OUT=$(run /command "$OPEN" "synchronize remote -delete sync $R/sync" "exit"); RC
 check "synchronize remote -delete (rc=$RC)" '[ $RC = 0 ] && ssh -i "$KEY" -o BatchMode=yes "$TARGET" "[ -f $R/sync/x.txt ] && [ -f $R/sync/d/y.txt ] && [ ! -e $R/sync/zbedny.txt ]" && echo "$OUT" | grep -q "zbedny.txt'"'"' deleted"'
 OUT=$(run /command "$OPEN" "synchronize remote sync $R/sync" "exit"); RC=$?
 check "ponownie: nic do synchronizacji" 'echo "$OUT" | grep -q "Nothing to synchronize."'
+printf t > "$WORK/local/sync/pomin.tmp"; printf n > "$WORK/local/sync/nowy.txt"
+OUT=$(run /command "$OPEN" "synchronize remote -filemask=|*.tmp sync $R/sync" "exit"); RC=$?
+check "synchronize -filemask (rc=$RC)" '[ $RC = 0 ] && ssh -i "$KEY" -o BatchMode=yes "$TARGET" "[ -f $R/sync/nowy.txt ] && [ ! -e $R/sync/pomin.tmp ]"'
+
+echo "5b. keepuptodate (Ctrl-C kończy skrypt)"
+mkdir -p "$WORK/local/kut"; printf s > "$WORK/local/kut/stary.txt"
+ssh -i "$KEY" -o BatchMode=yes "$TARGET" "mkdir -p $R/kut; echo z > $R/kut/sierota.txt"
+(cd "$WORK/local" && timeout 120 "$BIN" /command "$OPEN" "keepuptodate -delete -filemask=|*.tmp kut $R/kut" "echo po_keepuptodate" \
+  < /dev/null > "$WORK/kut.log" 2>&1) & KPID=$!
+for i in $(seq 50); do grep -q "Watching for changes in" "$WORK/kut.log" 2>/dev/null && break; sleep 0.2; done
+printf n > "$WORK/local/kut/nowy.txt"; printf t > "$WORK/local/kut/smieci.tmp"; sleep 2
+mkdir -p "$WORK/local/kut/kat/pod"; printf g > "$WORK/local/kut/kat/pod/g.txt"; sleep 2
+printf g2 > "$WORK/local/kut/kat/pod/g2.txt"; rm "$WORK/local/kut/stary.txt"; sleep 3
+# Ctrl-C prosto do tuxscp: proces w tle ze skryptu dziedziczy ignorowany SIGINT, którego timeout nie przekazuje
+pkill -INT -P "$(pgrep -P $KPID -x timeout || echo $KPID)"; wait $KPID; KRC=$?; OUT=$(cat "$WORK/kut.log")
+REMOTE=$(ssh -i "$KEY" -o BatchMode=yes "$TARGET" "cd $R/kut && find . -type f | LC_ALL=C sort | tr '\n' ' '")
+check "keepuptodate: zmiany na serwerze, maska, -delete" '[ "$REMOTE" = "./kat/pod/g.txt ./kat/pod/g2.txt ./nowy.txt " ]'
+check "keepuptodate: Ctrl-C – Terminated by user., kod 1 (rc=$KRC)" '[ $KRC = 1 ] && echo "$OUT" | grep -q "^Watching for changes, press Ctrl-C to abort...$" && echo "$OUT" | grep -q "Change in .* detected." && echo "$OUT" | grep -q "^Terminated by user.$" && ! echo "$OUT" | grep -q po_keepuptodate'
 
 echo "6. /script z /parameter, option, help, komentarze"
 cat > "$WORK/s.txt" <<SCRIPT

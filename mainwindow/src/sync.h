@@ -26,6 +26,7 @@ struct SyncParams
   QStringList Selected;         // spSelectedOnly: nazwy na najwyższym poziomie (puste = wszystko)
   bool NoRecurse = false;       // spNoRecurse: bez wchodzenia do podkatalogów istniejących po obu stronach
   bool SubDirs = true;          // spSubDirs: nowe katalogi przesyłane w całości (przy NoRecurse)
+  QString IncludeFileMask;      // maska z parametrów kopiowania (CopyParam->AllowTransfer przy porównaniu)
 };
 Q_DECLARE_METATYPE(SyncParams)
 
