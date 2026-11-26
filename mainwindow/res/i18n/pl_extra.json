@@ -94,7 +94,6 @@
  "File:": "Plik:",
  "Find": "Znajdź",
  "Host \"%1\" does not exist.": "Host \"%1\" nie istnieje.",
- "Host keys are verified using ~/.ssh/known_hosts (OpenSSH).": "Klucze hostów są weryfikowane w ~/.ssh/known_hosts (OpenSSH).",
  "Host name must be specified.": "Należy podać nazwę hosta.",
  "Host: ": "Host: ",
  "Light": "Jasny",
@@ -157,5 +156,6 @@
  "An expired password is changed when logging in.": "Wygasłe hasło jest zmieniane podczas logowania.",
  "Unknown user or group '%1'.": "Nieznany użytkownik lub grupa '%1'.",
  "Convert to &OpenSSH Format...": "Konwertuj do formatu &OpenSSH...",
- "Convert to &PuTTY Format (.ppk)...": "Konwertuj do formatu &PuTTY (.ppk)..."
+ "Convert to &PuTTY Format (.ppk)...": "Konwertuj do formatu &PuTTY (.ppk)...",
+ "The SSH library (libssh) does not support host key certificates; host keys are verified using ~/.ssh/known_hosts.": "Biblioteka SSH (libssh) nie obsługuje certyfikatów kluczy hosta; klucze hostów są sprawdzane w ~/.ssh/known_hosts."
 }

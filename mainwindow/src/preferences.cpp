@@ -619,17 +619,19 @@ void PreferencesDialog::loadConfiguration()
          {"ShowTipsCheck", QT_TRANSLATE_NOOP("PreferencesDialog", "Tips are not available.")},
          {"LanguagesGetMoreButton", QT_TRANSLATE_NOOP("PreferencesDialog", "Additional translations are not available.")},
          {"EditorDisableSmoothScrollCheck", QT_TRANSLATE_NOOP("PreferencesDialog", "The internal editor does not use smooth scrolling.")},
-         {"SshHostCAsView", QT_TRANSLATE_NOOP("PreferencesDialog", "Host keys are verified using ~/.ssh/known_hosts (OpenSSH).")},
-         {"AddSshHostCAButton", QT_TRANSLATE_NOOP("PreferencesDialog", "Host keys are verified using ~/.ssh/known_hosts (OpenSSH).")},
-         {"RemoveSshHostCAButton", QT_TRANSLATE_NOOP("PreferencesDialog", "Host keys are verified using ~/.ssh/known_hosts (OpenSSH).")},
-         {"EditSshHostCAButton", QT_TRANSLATE_NOOP("PreferencesDialog", "Host keys are verified using ~/.ssh/known_hosts (OpenSSH).")},
-         {"SshHostCAsFromPuTTYCheck", QT_TRANSLATE_NOOP("PreferencesDialog", "Host keys are verified using ~/.ssh/known_hosts (OpenSSH).")},
-         {"ConfigureSshHostCAsButton", QT_TRANSLATE_NOOP("PreferencesDialog", "Host keys are verified using ~/.ssh/known_hosts (OpenSSH).")},
+         {"SshHostCAsView", QT_TRANSLATE_NOOP("PreferencesDialog", "The SSH library (libssh) does not support host key certificates; host keys are verified using ~/.ssh/known_hosts.")},
+         {"AddSshHostCAButton", QT_TRANSLATE_NOOP("PreferencesDialog", "The SSH library (libssh) does not support host key certificates; host keys are verified using ~/.ssh/known_hosts.")},
+         {"RemoveSshHostCAButton", QT_TRANSLATE_NOOP("PreferencesDialog", "The SSH library (libssh) does not support host key certificates; host keys are verified using ~/.ssh/known_hosts.")},
+         {"EditSshHostCAButton", QT_TRANSLATE_NOOP("PreferencesDialog", "The SSH library (libssh) does not support host key certificates; host keys are verified using ~/.ssh/known_hosts.")},
+         {"SshHostCAsFromPuTTYCheck", QT_TRANSLATE_NOOP("PreferencesDialog", "The SSH library (libssh) does not support host key certificates; host keys are verified using ~/.ssh/known_hosts.")},
+         {"ConfigureSshHostCAsButton", QT_TRANSLATE_NOOP("PreferencesDialog", "The SSH library (libssh) does not support host key certificates; host keys are verified using ~/.ssh/known_hosts.")},
          {"DDFakeFileEnabledButton", QT_TRANSLATE_NOOP("PreferencesDialog", "Downloads by drag and drop always go through the temporary directory.")}})
   {
     c<QWidget>(name)->setEnabled(false);
     c<QWidget>(name)->setToolTip(tr(why));
   }
+  // UpdateControls: "Edytuj w PuTTY" tylko przy urzędach z PuTTY, inaczej Dodaj/Edytuj/Usuń
+  c<QWidget>("ConfigureSshHostCAsButton")->setVisible(c<QCheckBox>("SshHostCAsFromPuTTYCheck")->isChecked());
   for (const char * n : {"AutoSaveWorkspaceCheck", "DDTransferConfirmationCheck2", "ConfirmTransferringCheck"})
     connect(c<QAbstractButton>(n), &QAbstractButton::toggled, this, &PreferencesDialog::updateControls);
 

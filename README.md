@@ -296,9 +296,11 @@ Skrypt można uruchamiać wielokrotnie – `~/dane` jest odtwarzany od zera.
   „Host nie komunikuje już od N sekund. Zaczekać?” jak w WinSCP; z „Auto. połącz sesję, jeśli się zawiesi”
   po zadanym czasie samo „Przerwij” – martwe połączenie jest zrywane, a automatyczne ponowne połączenie
   wznawia transfer (`.filepart`).
-- Do zrobienia: urzędy certyfikacji kluczy hosta,
-  docelowo przeniesiony rdzeń WinSCP. „Zmień hasło” (Sesja) jest wyłączone jak w WinSCP dla OpenSSH/ProFTPD,
-  a libssh nie wysyła żądania zmiany hasła – wygasłe hasło zmienia się przy logowaniu.
+- Do zrobienia: docelowo przeniesiony rdzeń WinSCP. Ograniczenia libssh (do czasu rdzenia WinSCP/PuTTY):
+  „Zmień hasło” (Sesja) jest wyłączone jak w WinSCP dla OpenSSH/ProFTPD, bo libssh nie wysyła żądania zmiany
+  hasła – wygasłe hasło zmienia się przy logowaniu; zaufane urzędy certyfikacji kluczy hosta (SSH host CA) są
+  wyłączone, bo libssh 0.11/0.12 nie negocjuje algorytmów `*-cert-v01@openssh.com` (serwer testowy z
+  certyfikatem hosta: `testenv/vm-setup-hostca.sh`).
 
 ## Rozszerzenia
 
