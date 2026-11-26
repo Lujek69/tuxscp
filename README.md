@@ -72,7 +72,7 @@ cmake --build mainwindow/build
 ```
 
 Adres strony projektu w oknie „O programie” można zmienić przy konfiguracji
-(`-DTUXSCP_HOMEPAGE=…`; pusty ukrywa odnośnik).
+(`-DTUXSCP_HOMEPAGE_URL=…`; pusty ukrywa odnośnik).
 
 ## Serwer testowy
 
