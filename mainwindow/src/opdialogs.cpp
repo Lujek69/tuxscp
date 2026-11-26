@@ -5,6 +5,7 @@
 
 #include <QCheckBox>
 #include <QFrame>
+#include <QComboBox>
 #include <QGroupBox>
 #include <QLabel>
 #include <QLineEdit>
@@ -293,10 +294,38 @@ PropertiesDialog::PropertiesDialog(FileSystem * fs, const QString & directory, c
     }
     return v;
   };
-  p->place(new QLabel(tr("Owner:")), 5, 136, 80, 15);
-  p->place(viewEdit(ownerOf(false)), 90, 136, 293, 17, akLeft | akTop | akRight);
-  p->place(new QLabel(tr("Group:")), 5, 162, 80, 15);
-  p->place(viewEdit(ownerOf(true)), 90, 162, 293, 17, akLeft | akTop | akRight);
+  FOwnerInitial = ownerOf(false);
+  FGroupInitial = ownerOf(true);
+  if (fs && fs->canChangeOwner() && !modes.isEmpty())
+  {
+    // OwnerComboBox/GroupComboBox (Properties.dfm): edytowalne, lista z plików i grup użytkownika
+    QStringList owners, groups = fs->userGroups();
+    for (const DirEntry & e : entries)
+    {
+      if (!e.Owner.isEmpty() && !owners.contains(e.Owner)) owners << e.Owner;
+      if (!e.Group.isEmpty() && !groups.contains(e.Group)) groups << e.Group;
+    }
+    owners.sort();
+    groups.sort();
+    auto combo = [](const QStringList & items, const QString & value) {
+      auto * c = new QComboBox;
+      c->setEditable(true);
+      c->addItems(items);
+      c->setEditText(value);
+      return c;
+    };
+    p->place(new QLabel(tr("Owner:")), 5, 136, 80, 15)->setBuddy(
+      FOwner = p->place(combo(owners, FOwnerInitial), 90, 132, 293, 21, akLeft | akTop | akRight));
+    p->place(new QLabel(tr("Group:")), 5, 162, 80, 15)->setBuddy(
+      FGroup = p->place(combo(groups, FGroupInitial), 90, 158, 293, 21, akLeft | akTop | akRight));
+  }
+  else
+  {
+    p->place(new QLabel(tr("Owner:")), 5, 136, 80, 15);
+    p->place(viewEdit(FOwnerInitial), 90, 136, 293, 17, akLeft | akTop | akRight);
+    p->place(new QLabel(tr("Group:")), 5, 162, 80, 15);
+    p->place(viewEdit(FGroupInitial), 90, 162, 293, 17, akLeft | akTop | akRight);
+  }
 
   p->place(bevel(), 5, 190, 378, 9, akLeft | akTop | akRight);
   p->place(new QLabel(tr("Permissions:")), 5, 201, 80, 15);
@@ -324,4 +353,19 @@ quint32 PropertiesDialog::setBits() const { return FRights->setBits(); }
 quint32 PropertiesDialog::clearBits() const { return FRights->clearBits(); }
 bool PropertiesDialog::recursive() const { return FRecursive && FRecursive->isChecked(); }
 bool PropertiesDialog::addXToDirectories() const { return FRights->addXToDirectories(); }
-bool PropertiesDialog::isChanged() const { return FRights->isEnabled() && (FRights->isChanged() || recursive()); }
+bool PropertiesDialog::isChanged() const
+{
+  return (FRights->isEnabled() && (FRights->isChanged() || recursive())) || !owner().isEmpty() || !group().isEmpty();
+}
+
+QString PropertiesDialog::owner() const
+{
+  const QString v = FOwner ? FOwner->currentText().trimmed() : QString();
+  return v == FOwnerInitial ? QString() : v;
+}
+
+QString PropertiesDialog::group() const
+{
+  const QString v = FGroup ? FGroup->currentText().trimmed() : QString();
+  return v == FGroupInitial ? QString() : v;
+}

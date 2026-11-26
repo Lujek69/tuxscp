@@ -4,6 +4,7 @@
 #pragma once
 
 #include "sync.h"
+#include "copyparam.h"
 
 #include <QDialog>
 #include <QPointer>
@@ -41,6 +42,7 @@ private:
   void processPending();
   void synchronizeDirectory(const QString & localDir, bool recursive);
   void executeNext();
+  void failed(const QString & error);
   QString remoteFor(const QString & localDir) const;
   template<class T> T * c(const char * name) const;
 
@@ -58,4 +60,8 @@ private:
   QList<QPair<QString, bool>> FQueueDirs;   // (katalog, rekurencyjnie) do przetworzenia
   QTreeWidget * FLog = nullptr;
   int FBaseHeight = 0;
+  CopyParam FCopyParam;                // "Ustawienia transferu" (domyślnie bieżący preset)
+  int FCopyParamAttrs = 0;
+  bool FContinueOnError = false;       // soContinueOnError: błąd tylko w dzienniku
+  void updateCopyParamLabel();
 };

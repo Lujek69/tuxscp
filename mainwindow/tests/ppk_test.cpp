@@ -7,6 +7,8 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
+#include <QTemporaryDir>
 #include <cstdio>
 
 int main(int argc, char ** argv)
@@ -21,8 +23,52 @@ int main(int argc, char ** argv)
     return 2;
   const QString pass = QString::fromUtf8(pf.readAll()).trimmed();
   int failures = 0;
+
+  // Konwersja OpenSSH -> .ppk (Ppk::fromOpenSsh): klucze z puttygen -> OpenSSH -> .ppk v3;
+  // niezaszyfrowane v3 bajt w bajt jak z puttygen, zaszyfrowane – z tym samym hasłem
+  QTemporaryDir converted;
+  std::printf("Konwersja OpenSSH -> .ppk:\n");
   for (const QString & name : dir.entryList({"*.ppk"}, QDir::Files, QDir::Name))
   {
+    if (name.startsWith("dsa"))
+      continue;
+    QFile f(dir.filePath(name));
+    f.open(QIODevice::ReadOnly);
+    const QByteArray original = f.readAll();
+    const bool encrypted = name.contains("_enc");
+    Ppk::Info info;
+    QString error;
+    QByteArray pem, ppk, pem2;
+    bool ok = Ppk::readInfo(original, info, error) && Ppk::toOpenSsh(original, encrypted ? pass : QString(), pem, error) &&
+              Ppk::fromOpenSsh(pem, info.Comment, encrypted ? pass : QString(), ppk, error) &&
+              Ppk::toOpenSsh(ppk, encrypted ? pass : QString(), pem2, error);
+    // Część kluczowa PEM bez losowych "checkint" – porównanie przez klucz publiczny i długość
+    QString line1, line2, c1, c2;
+    ok = ok && Ppk::publicKeyLine(original, line1, c1, error) && Ppk::publicKeyLine(ppk, line2, c2, error) && line1 == line2 &&
+         pem.size() == pem2.size();
+    if (ok && info.Version == 3 && !encrypted)
+      ok = ppk == original || QString::fromLatin1(ppk).remove('\r') == QString::fromLatin1(original).remove('\r');
+    if (ok && encrypted)
+    {
+      QByteArray bad;
+      ok = !Ppk::toOpenSsh(ppk, "zle-haslo", bad, error);
+    }
+    QFile out(converted.filePath("conv_" + name));
+    out.open(QIODevice::WriteOnly);
+    out.write(ppk);
+    out.close();
+    if (!ok) ++failures;
+    std::printf("  %s: %s%s\n", ok ? "ok  " : "FAIL", qPrintable(name), ok ? "" : qPrintable(" " + error));
+  }
+  std::printf("Logowanie:\n");
+  QStringList files;
+  for (const QString & name : dir.entryList({"*.ppk"}, QDir::Files, QDir::Name))
+    files << dir.filePath(name);
+  for (const QString & name : QDir(converted.path()).entryList({"*.ppk"}, QDir::Files, QDir::Name))
+    files << converted.filePath(name);
+  for (const QString & file : std::as_const(files))
+  {
+    const QString name = QFileInfo(file).fileName();
     const bool dsa = name.startsWith("dsa");   // OpenSSH 10 i libssh 0.12 nie obsługują już DSA
     for (const bool wrong : {false, true})
     {
@@ -31,7 +77,7 @@ int main(int argc, char ** argv)
       d.UserName = target.section('@', 0, 0);
       d.HostName = target.section('@', 1);
       d.PortNumber = 22;
-      d.PublicKeyFile = dir.filePath(name);
+      d.PublicKeyFile = file;
       int asked = 0;
       RemoteBackend::Callbacks cb;
       cb.Progress = [](const QString &) {};

@@ -88,6 +88,12 @@ REMOTE=$(ssh -i "$KEY" -o BatchMode=yes "$TARGET" "cd $R/kut && find . -type f |
 check "keepuptodate: zmiany na serwerze, maska, -delete" '[ "$REMOTE" = "./kat/pod/g.txt ./kat/pod/g2.txt ./nowy.txt " ]'
 check "keepuptodate: Ctrl-C – Terminated by user., kod 1 (rc=$KRC)" '[ $KRC = 1 ] && echo "$OUT" | grep -q "^Watching for changes, press Ctrl-C to abort...$" && echo "$OUT" | grep -q "Change in .* detected." && echo "$OUT" | grep -q "^Terminated by user.$" && ! echo "$OUT" | grep -q po_keepuptodate'
 
+echo "5c. put -append"
+printf 'druga\n' > "$WORK/local/dopisz.txt"
+ssh -i "$KEY" -o BatchMode=yes "$TARGET" "printf 'pierwsza\n' > $R/dopisz.txt"
+OUT=$(run /command "$OPEN" "put -append dopisz.txt $R/" "put -append dopisz.txt $R/nowy_dopisz.txt" "exit"); RC=$?
+check "put -append: dopisanie i nowy plik (rc=$RC)" '[ $RC = 0 ] && [ "$(ssh -i "$KEY" -o BatchMode=yes "$TARGET" "cat $R/dopisz.txt $R/nowy_dopisz.txt | tr \"\n\" \" \"")" = "pierwsza druga druga " ]'
+
 echo "6. /script z /parameter, option, help, komentarze"
 cat > "$WORK/s.txt" <<SCRIPT
 # komentarz

@@ -29,7 +29,10 @@ public:
   virtual int createDirectory(const QString & path, int mode) = 0;      // mode < 0 = domyślne
   // chmod: bity z setBits ustawiane, z clearBits czyszczone (stan "szary" = bez zmian)
   virtual int changeMode(const QStringList & paths, quint32 setBits, quint32 clearBits, bool recursive,
-                         bool addXToDirectories) = 0;
+                         bool addXToDirectories, const QString & owner = QString(), const QString & group = QString()) = 0;
+  // Właściciel/grupa we Właściwościach (fcChangeOwner/fcChangeGroup) i lista grup (LookupUsersGroups)
+  virtual bool canChangeOwner() const { return false; }
+  virtual QStringList userGroups() { return {}; }
   // Rozmiar katalogów (przycisk "Calculate" w Properties) – wynik sygnałem sizeCalculated
   virtual int calculateSize(const QStringList & paths) = 0;
   // Dowiązanie (Symlink.dfm): link wskazuje na target; hard – dowiązanie twarde
@@ -73,7 +76,7 @@ public:
   int rename(const QString & from, const QString & to) override;
   int createDirectory(const QString & path, int mode) override;
   int changeMode(const QStringList & paths, quint32 setBits, quint32 clearBits, bool recursive,
-                 bool addXToDirectories) override;
+                 bool addXToDirectories, const QString & owner = QString(), const QString & group = QString()) override;
   int calculateSize(const QStringList & paths) override;
   int createLink(const QString & link, const QString & target, bool hard) override;
   bool usesTrash() const override;   // DeleteToRecycleBin

@@ -1201,7 +1201,8 @@ void FilePanel::showProperties()
   for (const DirEntry & e : entries)
     paths << FileSystem::join(FModel->path(), e.Name);
   const QModelIndex cur = FView->currentIndex();
-  runOperation(FFs->changeMode(paths, dlg.setBits(), dlg.clearBits(), dlg.recursive(), dlg.addXToDirectories()),
+  runOperation(FFs->changeMode(paths, dlg.setBits(), dlg.clearBits(), dlg.recursive(), dlg.addXToDirectories(),
+                               dlg.owner(), dlg.group()),
                cur.isValid() ? FModel->entry(cur.row()).Name : QString());
 }
 

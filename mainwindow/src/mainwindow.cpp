@@ -87,6 +87,7 @@
 #include <QSystemTrayIcon>
 #include <QTcpSocket>
 #include <QProgressDialog>
+#include <QDirIterator>
 #include <QCheckBox>
 
 MainWindow::MainWindow(UiDef * ui, QWidget * parent) : QMainWindow(parent), FUi(ui)
@@ -984,9 +985,12 @@ void MainWindow::updateSessionActions()
   for (const char * a : {"DisconnectSessionAction",
                          "ReconnectSessionAction", "SaveCurrentSessionAction2", "FileSystemInfoAction", "PuttyAction",
                          "SessionGenerateUrlAction2", "FileGenerateUrlAction2", "SaveWorkspaceAction",
-                         "SynchronizeBrowsingAction2", "RemotePathToClipboardAction2"})
+                         "SynchronizeBrowsingAction2", "RemotePathToClipboardAction2", "SynchronizeAction"})
     if (QAction * act = FUi->action(a))
       act->setEnabled(session);
+  // FullSynchronizeAction2: IsLocalBrowserMode() || HasTerminal
+  if (QAction * act = FUi->action("FullSynchronizeAction2"))
+    act->setEnabled(session || (FCurrent && FCurrent->Local));
   if (QMenu * color = FUi->runtimeMenu("ColorMenuAction2"))
     color->setEnabled(session);
   // Blokowanie (fcLocking): sesja WebDAV
@@ -1003,14 +1007,17 @@ void MainWindow::updateSessionActions()
   // CanPrivateKeyUpload: tylko SFTP (katalog domowy i authorized_keys przez SFTP)
   if (QAction * act = FUi->action("PrivateKeyUploadAction"))
     act->setEnabled(session && (FProtocol == fsSFTP || FProtocol == fsSFTPonly));
-  static const char * const notYet[] = {
-    "ChangePasswordAction"};
-  for (const char * a : notYet)
-    if (QAction * act = FUi->action(a))
-    {
-      act->setEnabled(false);
-      act->setToolTip(tr("Not supported yet"));
-    }
+  // CanChangePassword (fcChangePassword): w WinSCP tylko SSH i nie dla OpenSSH/ProFTPD, które żądania
+  // zmiany hasła nie obsługują; libssh tego żądania nie wysyła – zmiana hasła działa przy wygasłym haśle
+  if (QAction * act = FUi->action("ChangePasswordAction"))
+  {
+    act->setEnabled(false);
+    const QString impl = session && FSftp ? FSftp->sessionInfo().SshImplementation : QString();
+    act->setToolTip(impl.startsWith("OpenSSH", Qt::CaseInsensitive) || impl.contains("ProFTPD", Qt::CaseInsensitive) ||
+                    !(FProtocol == fsSFTP || FProtocol == fsSFTPonly || FProtocol == fsSCPonly)
+                      ? tr("The server does not support changing the password.")
+                      : tr("An expired password is changed when logging in."));
+  }
   if (!session && FSyncBrowsing)
   {
     FSyncBrowsing = false;
@@ -1316,12 +1323,35 @@ void MainWindow::connectBands()
 void MainWindow::connectToolbarActions()
 {
   connectBands();
-  for (const char * a : {"CommanderMenuBandAction"})
-    if (QAction * act = FUi->action(a))
+  // Pasek menu (CommanderMenuBandAction/ExplorerMenuBandAction, w WinSCP pasek "MenuToolbar"):
+  // widoczność zapisana jak pozostałe paski
+  {
+    QString & setting = FExplorer ? config().ExplorerToolbarsVisibility : config().ToolbarsVisibility;
+    bool visible = true;
+    for (const QString & item : setting.split(',', Qt::SkipEmptyParts))
+      if (item.section('=', 0, 0) == "MenuToolbar")
+        visible = item.section('=', 1) != "0";
+    menuBar()->setVisible(visible);
+    if (QAction * act = FUi->action(FExplorer ? "ExplorerMenuBandAction" : "CommanderMenuBandAction"))
     {
-      act->setEnabled(false);
-      act->setToolTip(tr("Not supported yet"));
+      act->setCheckable(true);
+      act->setChecked(visible);
+      if (!act->property("menuband").toBool())
+      {
+        act->setProperty("menuband", true);
+        connect(act, &QAction::triggered, this, [this](bool on) {
+          menuBar()->setVisible(on);
+          QString & s = FExplorer ? config().ExplorerToolbarsVisibility : config().ToolbarsVisibility;
+          QStringList items;
+          for (const QString & item : s.split(',', Qt::SkipEmptyParts))
+            if (item.section('=', 0, 0) != "MenuToolbar")
+              items << item;
+          items << QString("MenuToolbar=%1").arg(on ? 1 : 0);
+          s = items.join(',');
+        });
+      }
     }
+  }
   // Paski stanu i karty
   auto toggle = [this](const char * name, bool & setting, std::function<void(bool)> apply) {
     apply(setting);
@@ -1381,6 +1411,9 @@ void MainWindow::applyToolbarLook()
 QMenu * MainWindow::createPopupMenu()
 {
   auto * menu = new QMenu(this);
+  // "Menu" – inaczej ukrytego paska menu nie dałoby się przywrócić (w WinSCP tylko w Widok > Paski narzędzi)
+  if (QAction * act = FUi->action(FExplorer ? "ExplorerMenuBandAction" : "CommanderMenuBandAction"))
+    menu->addAction(act);
   if (FExplorer)   // ExplorerBarPopup
   {
     for (const char * a : {"ExplorerAddressBandAction", "ExplorerToolbarBandAction", "ExplorerSelectionBandAction",
@@ -3728,6 +3761,50 @@ void MainWindow::debugMark(const QString & spec)
     else if (cmd == "trayclick" && FTray) emit FTray->activated(QSystemTrayIcon::Trigger);
     else if (cmd == "notify") notify(AppName, arg);
     else if (cmd == "restart") ConfigTools::restartApplication();
+    else if (cmd == "localtab") newLocalTab(arg.section(',', 0, 0), arg.section(',', 1));   // localtab:lewy,prawy
+    else if (cmd == "autoaccept")   // zatwierdzanie (OK) kolejnych okien modalnych – testy
+    {
+      auto * t = new QTimer(this);
+      const bool move = arg == "move" || arg == "cmd";
+      const bool runCmd = arg == "cmd";   // autoaccept:cmd – na liście kontrolnej pierwsze polecenie z "Polecenia"   // autoaccept:move – na liście kontrolnej "Znajdź kandydata" + "Przenieś"
+      connect(t, &QTimer::timeout, this, [pending = bool(move), runCmd]() mutable {
+        if (auto * d = qobject_cast<QDialog *>(QApplication::activeModalWidget()))
+        {
+          if (pending && d->objectName() == "SynchronizeChecklistDialog")
+          {
+            pending = false;
+            if (runCmd)
+            {
+              auto * list = d->findChild<QTreeWidget *>("ListView2");
+              list->selectAll();
+              auto * b = d->findChild<QPushButton *>("CustomCommandsButton2");
+              std::fprintf(stderr, "Polecenia: %s\n", b->isEnabled() && b->menu() ? "dostępne" : "niedostępne");
+              if (b->isEnabled() && b->menu() && !b->menu()->actions().isEmpty())
+                b->menu()->actions().first()->trigger();
+              return;
+            }
+            if (auto * a = d->findChild<QAction *>("FindMoveCandidateAction"))
+              a->trigger();
+            if (auto * b = d->findChild<QPushButton *>("MoveButton"))
+            {
+              std::fprintf(stderr, "Przenieś: %s\n", b->isEnabled() ? "dostępne" : "niedostępne");
+              b->click();
+            }
+            return;
+          }
+          std::fprintf(stderr, "zatwierdzono: %s\n", qPrintable(d->windowTitle()));
+          d->accept();
+        }
+      });
+      t->start(400);
+    }
+    else if (cmd == "props") QTimer::singleShot(0, FRemote, &FilePanel::showProperties);   // okno Właściwości (modalne)
+    else if (cmd == "chown")   // chown:plik,właściciel,grupa[,r] – jak OK we Właściwościach
+    {
+      const QStringList a = arg.split(',');
+      FSftp->changeMode({FileSystem::join(FRemote->model()->path(), a.value(0))}, 0, 0, a.value(3) == "r", false,
+                        a.value(1), a.value(2));
+    }
   }
   std::fprintf(stderr, "katalog: %s\n", qPrintable(FLocal->model()->path()));
   std::fprintf(stderr, "układ: %s\n", qPrintable(config().LocalPanelDirViewParams));
@@ -4356,18 +4433,21 @@ void MainWindow::applyConfiguration()
 
 void MainWindow::synchronize()
 {
-  if (!FSftp || !FQueue)
+  if (FCurrent && FCurrent->Local)
   {
-    MessageDlg::information(this, tr("Copying between two local panels is not supported yet. "
-                                               "Connect to a server first."));
+    synchronizeLocalLocal();
     return;
   }
+  if (!FSftp || !FQueue)
+    return;
   QStringList selected = FLocal->explicitlySelectedNames() + FRemote->explicitlySelectedNames();
   selected.removeDuplicates();
   FullSynchronizeDialog dlg(FLocal->model()->path(), FRemote->model()->path(), !selected.isEmpty(), this,
                             FProtocol == fsSFTP || FProtocol == fsSFTPonly || FProtocol == fsSCPonly);
+  dlg.setCopyParam(config().currentCopyParam(), copyParamAttrs(true, FProtocol));
   if (dlg.exec() != QDialog::Accepted)
     return;
+  const CopyParam copyParam = dlg.copyParam();
   SyncParams params = dlg.params();
   if (dlg.findChild<QCheckBox *>("SynchronizeSelectedOnlyCheck")->isChecked())
     params.Selected = selected;
@@ -4418,11 +4498,12 @@ void MainWindow::synchronize()
   if (params.PreviewChanges)
   {
     SynchronizeChecklistDialog checklist(items, params, localDir, remoteDir, this);
+    checklist.setHandlers(checklistHandlers(false));
     if (checklist.exec() != QDialog::Accepted)
       return;
     items = checklist.items();
   }
-  const int qid = FQueue->addSynchronization(items, params.Timestamp, localDir, remoteDir);
+  const int qid = FQueue->addSynchronization(items, params.Timestamp, localDir, remoteDir, &copyParam);
   ProgressDialog progress(FQueue, qid, this);
   if (FQueue->item(qid))
     progress.exec();
@@ -4514,14 +4595,230 @@ void MainWindow::compareDirectories()
     MessageDlg::information(this, tr("No differences found."));
 }
 
-void MainWindow::keepUpToDate()
+// Czekanie na operację na plikach (operationFinished) z pętlą zdarzeń
+bool MainWindow::waitFileOperation(FileSystem * fs, int id, QString * error)
 {
-  if (!FSftp || !FQueue)
+  QString e;
+  bool done = false;
+  auto c = connect(fs, &FileSystem::operationFinished, this, [&](int i, const QString & err) {
+    if (i == id) { e = err; done = true; }
+  });
+  while (!done)
+    QCoreApplication::processEvents(QEventLoop::WaitForMoreEvents);
+  disconnect(c);
+  if (error)
+    *error = e;
+  return e.isEmpty();
+}
+
+// Lista kontrolna synchronizacji: przeniesienie (SynchronizeMove), rozmiar katalogów i polecenia
+// własne porównujące pliki (lokalne z "!^!", plik zdalny pobierany do katalogu tymczasowego)
+SynchronizeChecklistDialog::Handlers MainWindow::checklistHandlers(bool localLocal)
+{
+  SynchronizeChecklistDialog::Handlers h;
+  auto localSize = [](const QString & dir) {
+    qint64 total = 0;
+    QDirIterator it(dir, QDir::Files | QDir::Hidden | QDir::System, QDirIterator::Subdirectories);
+    while (it.hasNext())
+    {
+      it.next();
+      total += it.fileInfo().size();
+    }
+    return total;
+  };
+  if (localLocal)
   {
-    MessageDlg::information(this, tr("Copying between two local panels is not supported yet. "
-                                               "Connect to a server first."));
+    h.Move = [this](bool, const QString & from, const QString & to) {
+      if (QFile::rename(from, to))
+        return true;
+      MessageDlg::operationError(this, tr("Error moving file '%1' to '%2'.").arg(from, to));
+      return false;
+    };
+    h.DirectorySize = [localSize](bool, const QString & dir) { return localSize(dir); };
+    return h;
+  }
+  h.Move = [this](bool remote, const QString & from, const QString & to) {
+    if (!remote)
+    {
+      if (QFile::rename(from, to))
+        return true;
+      MessageDlg::operationError(this, tr("Error moving file '%1' to '%2'.").arg(from, to));
+      return false;
+    }
+    QString error;
+    if (FSftp && waitFileOperation(FSftp, FSftp->rename(from, to), &error))
+      return true;
+    if (!error.isEmpty())
+      MessageDlg::operationError(this, error);
+    return false;
+  };
+  h.DirectorySize = [this, localSize](bool remote, const QString & dir) -> qint64 {
+    if (!remote)
+      return localSize(dir);
+    if (!FSftp)
+      return -1;
+    qint64 bytes = -1;
+    bool done = false;
+    const int id = FSftp->calculateSize({dir});
+    auto c = connect(FSftp, &FileSystem::sizeCalculated, this, [&](int i, qint64 b, int, int) {
+      if (i == id) { bytes = b; done = true; }
+    });
+    while (!done)
+      QCoreApplication::processEvents(QEventLoop::WaitForMoreEvents);
+    disconnect(c);
+    return bytes;
+  };
+  for (const CustomCommandType & cc : std::as_const(config().CustomCommandList))
+    if ((cc.Params & ccLocal) && CustomCommand::hasLocalFileName(cc.Command))
+      h.Commands << cc;
+  h.RunCommand = [this](const CustomCommandType & command, const QStringList & local, const QStringList & remote) {
+    QString cmd;
+    if (!FSftp || !FQueue || !CustomCommandDialogs::interactive(this, command, cmd))
+      return;
+    const QString tempDir = config().uniqueTemporaryDir();
+    const CopyParam params = editCopyParam();
+    if (!runModal(FQueue->add(false, remote, tempDir, false, true, &params)))
+    {
+      QDir(tempDir).removeRecursively();
+      return;
+    }
+    const CustomCommandData data = CustomCommandData::fromSession(FSftp->session());
+    QString output;
+    const bool capture = command.Params & (ccShowResults | ccCopyResults | ccShowResultsInMsgBox);
+    for (int i = 0; i < local.size(); ++i)
+    {
+      const QString remoteCopy = tempDir + "/" + remote[i].section('/', -1);
+      const QString line = CustomCommand::fileCommand(cmd, CustomCommand::Local, data, QFileInfo(remote[i]).path(),
+                                                      remoteCopy, QString(), QFileInfo(local[i]).path(), local[i]);
+      if (!runLocalCommand(line, QFileInfo(local[i]).path(), true, capture ? &output : nullptr))
+        break;
+    }
+    QDir(tempDir).removeRecursively();
+    if (!output.isEmpty())
+      showCommandOutput(command.Name, output);
+  };
+  return h;
+}
+
+// DoFullSynchronizeDirectories z fsoLocalLocal: dwa katalogi lokalne, porównanie (bez sumy kontrolnej
+// i znaczników czasu), lista kontrolna, potem kopiowanie/usuwanie na dysku
+void MainWindow::synchronizeLocalLocal()
+{
+  QStringList selected = FLocal->explicitlySelectedNames() + FRemote->explicitlySelectedNames();
+  selected.removeDuplicates();
+  FullSynchronizeDialog dlg(FLocal->model()->path(), FRemote->model()->path(), !selected.isEmpty(), this, false);
+  dlg.setLocalLocal();
+  if (dlg.exec() != QDialog::Accepted)
+    return;
+  SyncParams params = dlg.params();
+  if (dlg.findChild<QCheckBox *>("SynchronizeSelectedOnlyCheck")->isChecked())
+    params.Selected = selected;
+  const QString left = dlg.localDirectory();
+  const QString right = QDir::cleanPath(dlg.remoteDirectory());
+  QVector<SyncItem> items;
+  QString error;
+  {
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    const bool ok = collectSynchronization(params, left, right, &listLocalDirectory, &listLocalDirectory,
+                                           [] { return false; }, items, error);
+    QApplication::restoreOverrideCursor();
+    if (!ok)
+    {
+      MessageDlg::operationError(this, error);
+      return;
+    }
+  }
+  bool any = false;
+  for (const SyncItem & it : std::as_const(items))
+    any |= it.Checked;
+  if (items.isEmpty() || (!params.PreviewChanges && !any))
+  {
+    MessageDlg::information(this, tr("No differences found."));
     return;
   }
+  if (params.PreviewChanges)
+  {
+    SynchronizeChecklistDialog checklist(items, params, left, right, this);
+    checklist.setLocalLocal();
+    checklist.setHandlers(checklistHandlers(true));
+    if (checklist.exec() != QDialog::Accepted)
+      return;
+    items = checklist.items();
+  }
+  // Wykonanie: "wysłanie" = lewy -> prawy, "pobranie" = prawy -> lewy (z czasem modyfikacji źródła)
+  QVector<SyncItem> todo;
+  for (const SyncItem & it : std::as_const(items))
+    if (it.Checked)
+      todo << it;
+  QProgressDialog progress(tr("Synchronizing"), tr("Cancel"), 0, int(todo.size()), this);
+  progress.setWindowTitle(tr("Synchronize"));
+  progress.setWindowModality(Qt::WindowModal);
+  progress.setMinimumDuration(300);
+  std::function<bool(const QString &, const QString &)> copy = [&](const QString & src, const QString & dst) -> bool {
+    const QFileInfo fi(src);
+    if (fi.isDir() && !fi.isSymLink())
+    {
+      if (!QDir().mkpath(dst))
+        return false;
+      for (const QFileInfo & c : QDir(src).entryInfoList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System))
+        if (!copy(c.filePath(), QDir(dst).filePath(c.fileName())))
+          return false;
+      return true;
+    }
+    if (QFileInfo::exists(dst) || QFileInfo(dst).isSymLink())
+      QFile::remove(dst);
+    if (!QFile::copy(src, dst))
+      return false;
+    QFile f(dst);
+    if (f.open(QIODevice::ReadWrite))
+      f.setFileTime(fi.lastModified(), QFileDevice::FileModificationTime);
+    return true;
+  };
+  QString failed;
+  int n = 0;
+  for (const SyncItem & it : std::as_const(todo))
+  {
+    if (progress.wasCanceled())
+      break;
+    progress.setLabelText(it.Name);
+    progress.setValue(n++);
+    bool ok = true;
+    switch (it.Act)
+    {
+      case SyncItem::UploadNew: case SyncItem::UploadUpdate:
+        ok = copy(it.localPath(), it.remotePath()); break;
+      case SyncItem::DownloadNew: case SyncItem::DownloadUpdate:
+        ok = copy(it.remotePath(), it.localPath()); break;
+      case SyncItem::DeleteRemote: case SyncItem::DeleteLocal:
+      {
+        const QString p = it.Act == SyncItem::DeleteRemote ? it.remotePath() : it.localPath();
+        ok = QFileInfo(p).isDir() && !QFileInfo(p).isSymLink() ? QDir(p).removeRecursively() : QFile::remove(p);
+        break;
+      }
+      default: break;
+    }
+    if (!ok && failed.isEmpty())
+    {
+      const bool toRight = it.isUpload();
+      failed = it.isUpload() || it.isDownload()
+                 ? tr("Error copying file '%1' to '%2'.").arg(toRight ? it.localPath() : it.remotePath(),
+                                                             toRight ? it.remotePath() : it.localPath())
+                 : tr("Error deleting file '%1'.").arg(it.Act == SyncItem::DeleteRemote ? it.remotePath() : it.localPath());
+    }
+  }
+  progress.setValue(int(todo.size()));
+  FLocal->refresh();
+  FRemote->refresh();
+  if (!failed.isEmpty())
+    MessageDlg::operationError(this, failed);
+  else if (config().SynchronizeSummary)
+    MessageDlg::information(this, MessageDlg::mainInstruction(tr("Synchronization was completed.")));
+}
+
+void MainWindow::keepUpToDate()
+{
+  if (!FSftp || !FQueue)   // SynchronizeAction: HasTerminal (wyłączona przy dwóch panelach lokalnych)
+    return;
   auto * dlg = new KeepUpToDateDialog(FSftp, FQueue, FLocal->model()->path(), FRemote->model()->path(),
                                       FLocal->explicitlySelectedNames(), this);
   connect(dlg, &KeepUpToDateDialog::remoteChanged, FRemote, &FilePanel::refresh);

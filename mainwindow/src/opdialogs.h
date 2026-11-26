@@ -6,6 +6,7 @@
 #include "dirmodel.h"
 
 #include <QDialog>
+class QComboBox;
 #include <QWidget>
 
 class FileSystem;
@@ -69,9 +70,14 @@ public:
   bool recursive() const;
   bool addXToDirectories() const;
   bool isChanged() const;
+  QString owner() const;   // zmieniony właściciel/grupa, inaczej pusty
+  QString group() const;
 
 private:
   FileSystem * FFs;
+  QComboBox * FOwner = nullptr;
+  QComboBox * FGroup = nullptr;
+  QString FOwnerInitial, FGroupInitial;
   QStringList FPaths;
   RightsFrame * FRights;
   QCheckBox * FRecursive = nullptr;

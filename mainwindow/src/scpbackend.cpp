@@ -218,6 +218,10 @@ public:
     if (FListingCommand.isEmpty())
       FListingCommand = QStringLiteral("ls -la");
     FIgnoreLsWarnings = d.optionBool("IgnoreLsWarnings", true);
+    FLsFullTime = d.optionInt("SCPLsFullTime", 2);          // asOn 0, asOff 1, asAuto 2
+    FLookupUserGroups = d.optionInt("LookupUserGroups2", 2);
+    FGroupsLookedUp = false;
+    FGroups.clear();
     cb.Progress(tr("Starting the session..."));
     // Sprawdzenie powłoki i GNU ls (WinSCP: "Looking up user groups"/"Retrieving current directory")
     QByteArray out, err;
@@ -297,20 +301,37 @@ public:
     // GNU ls z czasem w sekundach od epoki (dokładność do sekundy, jak SFTP)
     // Polecenie listy ze strony SCP/Powłoka (domyślnie "ls -la", np. "ls -lan"); "Ignoruj
     // ostrzeżenia LS": niezerowy kod wyjścia nie jest błędem, gdy ls coś wypisał
+    // "Używaj ls --full-time" (SCPLsFullTime): GNU ls z czasem w sekundach; Auto – gdy ls go nie zna
+    // (busybox, BSD), dalej zwykły format "Mmm dd hh:mm" / "Mmm dd  rrrr" z dokładnością do minuty/dnia
     QByteArray o;
-    if (!run(QString("LC_ALL=C %1 --time-style=+%s --quoting-style=literal %2").arg(FListingCommand, shellQuote(dir)), &o) &&
+    bool fullTime = FLsFullTime != 1;
+    if (fullTime)
+    {
+      const bool ok = run(QString("LC_ALL=C %1 --time-style=+%s --quoting-style=literal %2").arg(FListingCommand, shellQuote(dir)), &o);
+      if (!ok && FLsFullTime == 2 && o.trimmed().isEmpty() && run(QString("LC_ALL=C %1 -d /").arg(FListingCommand)))
+      {
+        Log::message("Directory listing with --full-time failed, will try without.");
+        FLsFullTime = 1;
+        fullTime = false;
+      }
+      else if (!ok && !(FIgnoreLsWarnings && !o.trimmed().isEmpty()))
+        return false;
+    }
+    if (!fullTime && !run(QString("LC_ALL=C %1 %2").arg(FListingCommand, shellQuote(dir)), &o) &&
         !(FIgnoreLsWarnings && !o.trimmed().isEmpty()))
       return false;
     QStringList links;
     static const QRegularExpression re(R"(^([-dlcbps][-rwxsStT]{9})[.+@]?\s+\d+\s+(\S+)\s+(\S+)\s+(\d+)\s+(-?\d+)\s(.*)$)");
+    static const QRegularExpression reShort(
+      R"(^([-dlcbps][-rwxsStT]{9})[.+@]?\s+\d+\s+(\S+)\s+(\S+)\s+(\d+)\s+([A-Z][a-z]{2})\s+(\d{1,2})\s+(\d{1,2}:\d{2}|\d{4})\s(.*)$)");
     for (const QString & line : QString::fromUtf8(o).split('\n', Qt::SkipEmptyParts))
     {
-      const auto m = re.match(line);
+      const auto m = (fullTime ? re : reShort).match(line);
       if (!m.hasMatch())
         continue;
       RemoteEntry e;
       const QString rights = m.captured(1);
-      QString name = m.captured(6);
+      QString name = m.captured(fullTime ? 6 : 8);
       e.IsDir = rights[0] == 'd';
       e.IsLink = rights[0] == 'l';
       if (e.IsLink)
@@ -328,7 +349,10 @@ public:
       e.Owner = m.captured(2);
       e.Group = m.captured(3);
       e.Size = m.captured(4).toLongLong();
-      e.MTime = m.captured(5).toLongLong();
+      if (fullTime)
+        e.MTime = m.captured(5).toLongLong();
+      else
+        shortTime(m.captured(5), m.captured(6).toInt(), m.captured(7), e);
       e.Mode = modeFromRights(rights);
       if (e.IsLink)
         links << name;
@@ -742,6 +766,61 @@ private:
   QStringList FPrefetch;
   QString FListingCommand = QStringLiteral("ls -la");
   bool FIgnoreLsWarnings = true;        // pliki z planu pobierania bieżącej operacji
+  // Czas z ls bez --full-time (TRemoteFile::SetListingStr): "hh:mm" – bieżący rok (albo poprzedni,
+  // gdy data wypada w przyszłości), "rrrr" – sam dzień; czas serwera jak lokalny (jak WinSCP)
+  static void shortTime(const QString & month, int day, const QString & timeOrYear, RemoteEntry & e)
+  {
+    static const QStringList months = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+    const int mon = int(months.indexOf(month)) + 1;
+    const QDate today = QDate::currentDate();
+    QDateTime t;
+    if (timeOrYear.contains(':'))
+    {
+      const QTime hm = QTime::fromString(timeOrYear.size() == 4 ? "0" + timeOrYear : timeOrYear, "hh:mm");
+      t = QDateTime(QDate(today.year(), mon, day), hm);
+      if (t.date() > today.addDays(1))
+        t = QDateTime(QDate(today.year() - 1, mon, day), hm);
+      e.MTimePrecision = 1;
+    }
+    else
+    {
+      t = QDateTime(QDate(timeOrYear.toInt(), mon, day), QTime(0, 0));
+      e.MTimePrecision = 2;
+    }
+    e.MTime = t.isValid() ? t.toSecsSinceEpoch() : 0;
+  }
+
+  // Zmiana właściciela i grupy: chown / chgrp (TSCPFileSystem::ChangeFileProperties)
+  bool canChangeOwner() const override { return true; }
+  bool chown(const QString & path, const QString & owner, const QString & group) override
+  {
+    if (!owner.isEmpty() && !run(QString("chown %1 %2").arg(shellQuote(owner), shellQuote(path))))
+      return false;
+    if (!group.isEmpty() && !run(QString("chgrp %1 %2").arg(shellQuote(group), shellQuote(path))))
+      return false;
+    return true;
+  }
+  // LookupUsersGroups: polecenie "groups" (wyłączone przez "Wyszukaj grupy użytkownika")
+  QStringList userGroups() override
+  {
+    if (!FGroupsLookedUp && FLookupUserGroups != 1)
+    {
+      FGroupsLookedUp = true;
+      QByteArray o;
+      if (run("groups", &o))
+      {
+        const QString line = QString::fromUtf8(o).trimmed().section('\n', -1);
+        // "groups" bez argumentu: "g1 g2"; niektóre systemy: "user : g1 g2"
+        FGroups = line.section(':', -1).split(' ', Qt::SkipEmptyParts);
+      }
+    }
+    return FGroups;
+  }
+
+  int FLsFullTime = 2;
+  int FLookupUserGroups = 2;
+  bool FGroupsLookedUp = false;
+  QStringList FGroups;
   QList<QPair<QString, qint64>> FPendingTimes;   // czasy plików wysłanych otwartym kanałem
   QSet<QString> FNewDirs, FCreated;
 

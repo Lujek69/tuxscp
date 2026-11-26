@@ -156,5 +156,10 @@
  "Version %1": "Wersja %1",
  "Waiting...": "Oczekiwanie...",
  "WinSCP extensions (*.WinSCPextension*)": "Rozszerzenia WinSCP (*.WinSCPextension*)",
- "You are about to transfer multiple files into a single file '%1'.": "Próbujesz przesłać wiele plików do jednego pliku '%1'."
+ "You are about to transfer multiple files into a single file '%1'.": "Próbujesz przesłać wiele plików do jednego pliku '%1'.",
+ "The server does not support changing the password.": "Serwer nie obsługuje zmiany hasła.",
+ "An expired password is changed when logging in.": "Wygasłe hasło jest zmieniane podczas logowania.",
+ "Unknown user or group '%1'.": "Nieznany użytkownik lub grupa '%1'.",
+ "Convert to &OpenSSH Format...": "Konwertuj do formatu &OpenSSH...",
+ "Convert to &PuTTY Format (.ppk)...": "Konwertuj do formatu &PuTTY (.ppk)..."
 }

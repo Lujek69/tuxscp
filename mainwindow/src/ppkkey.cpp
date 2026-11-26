@@ -148,6 +148,23 @@ bool aes256cbcDecrypt(const QByteArray & key, const QByteArray & iv, QByteArray 
   return ok;
 }
 
+bool aes256cbcEncrypt(const QByteArray & key, const QByteArray & iv, QByteArray & data)
+{
+  if (data.size() % 16 != 0) return false;
+  EVP_CIPHER_CTX * ctx = EVP_CIPHER_CTX_new();
+  bool ok = EVP_EncryptInit_ex(ctx, EVP_aes_256_cbc(), nullptr, reinterpret_cast<const uchar *>(key.constData()),
+                               reinterpret_cast<const uchar *>(iv.constData())) == 1 &&
+            EVP_CIPHER_CTX_set_padding(ctx, 0) == 1;
+  QByteArray out(data.size() + 16, Qt::Uninitialized);
+  int len = 0, fin = 0;
+  ok = ok && EVP_EncryptUpdate(ctx, reinterpret_cast<uchar *>(out.data()), &len,
+                               reinterpret_cast<const uchar *>(data.constData()), int(data.size())) == 1 &&
+       EVP_EncryptFinal_ex(ctx, reinterpret_cast<uchar *>(out.data()) + len, &fin) == 1;
+  EVP_CIPHER_CTX_free(ctx);
+  if (ok) data = out.left(len + fin);
+  return ok;
+}
+
 bool argon2(const QByteArray & flavour, const QByteArray & pass, const QByteArray & salt, quint32 memory, quint32 passes,
             quint32 parallelism, QByteArray & out)
 {
@@ -324,5 +341,138 @@ bool Ppk::toOpenSsh(const QByteArray & fileContents, const QString & passphrase,
   for (qsizetype i = 0; i < b64.size(); i += 70)
     pem += b64.mid(i, 70) + '\n';
   pem += "-----END OPENSSH PRIVATE KEY-----\n";
+  return true;
+}
+
+bool Ppk::fromOpenSsh(const QByteArray & pem, const QString & comment, const QString & passphrase, QByteArray & ppk,
+                      QString & error)
+{
+  error = tr("File '%1' does not contain private key in known format.");
+  QByteArray b64;
+  for (const QByteArray & l : pem.split('\n'))
+    if (!l.startsWith("-----"))
+      b64 += l.trimmed();
+  const QByteArray blob = QByteArray::fromBase64(b64);
+  static const QByteArray magic("openssh-key-v1", 15);
+  if (!blob.startsWith(magic))
+    return false;
+  // szyfr, KDF, opcje KDF, uint32 liczba kluczy, klucz publiczny, część prywatna (PROTOCOL.key)
+  qsizetype pos = magic.size();
+  auto readU32 = [&](quint32 & v) {
+    if (pos + 4 > blob.size()) return false;
+    const auto * u = reinterpret_cast<const uchar *>(blob.constData() + pos);
+    v = (quint32(u[0]) << 24) | (quint32(u[1]) << 16) | (quint32(u[2]) << 8) | u[3];
+    pos += 4;
+    return true;
+  };
+  auto readStr = [&](QByteArray & s) {
+    quint32 n = 0;
+    if (!readU32(n) || pos + qint64(n) > blob.size()) return false;
+    s = blob.mid(pos, n);
+    pos += n;
+    return true;
+  };
+  QByteArray cipher, tmp, pub, priv;
+  quint32 nkeys = 0;
+  if (!readStr(cipher) || cipher != "none" || !readStr(tmp) || !readStr(tmp) || !readU32(nkeys) || nkeys != 1 ||
+      !readStr(pub) || !readStr(priv))
+    return false;
+  if (priv.size() < 8 || priv.left(4) != priv.mid(4, 4))
+    return false;
+  Reader rest(priv.mid(8));
+  const QByteArray alg = rest.next();
+  QByteArray privBlob;
+  if (alg == "ssh-rsa")
+  {
+    rest.next(); rest.next();   // n, e
+    const QByteArray d = rest.next(), iqmp = rest.next(), p = rest.next(), q = rest.next();
+    for (const QByteArray & f : {d, p, q, iqmp}) putString(privBlob, f);
+  }
+  else if (alg == "ssh-dss")
+  {
+    rest.next(); rest.next(); rest.next(); rest.next();   // p, q, g, y
+    putString(privBlob, rest.next());
+  }
+  else if (alg.startsWith("ecdsa-sha2-"))
+  {
+    rest.next(); rest.next();   // krzywa, punkt
+    putString(privBlob, rest.next());
+  }
+  else if (alg == "ssh-ed25519")
+  {
+    rest.next();   // pk
+    const QByteArray sk = rest.next();
+    if (sk.size() != 64)
+      return false;
+    putString(privBlob, sk.left(32));   // ziarno (eddsa_private_blob)
+  }
+  else
+    return false;
+  if (!rest.ok())
+    return false;
+
+  // Szyfrowanie i MAC jak w PuTTY (ppk_save_sb, wersja 3)
+  const bool encrypt = !passphrase.isEmpty();
+  const QByteArray encryption = encrypt ? "aes256-cbc" : "none";
+  const QByteArray commentBytes = comment.toUtf8();
+  QByteArray privPadded = privBlob;
+  if (encrypt)
+  {
+    // Dopełnienie do 16 bajtów: początek skrótu SHA-1 części prywatnej (jak PuTTY)
+    const QByteArray pad = QCryptographicHash::hash(privBlob, QCryptographicHash::Sha1);
+    privPadded += pad.left((16 - privBlob.size() % 16) % 16);
+  }
+  QByteArray macKey;
+  const quint32 memory = 8192, passes = 13, parallelism = 1;
+  QByteArray salt;
+  if (encrypt)
+  {
+    salt.resize(16);
+    for (char & c : salt) c = char(QRandomGenerator::system()->generate() & 0xff);
+    QByteArray kk;
+    if (!argon2("Argon2id", passphrase.toUtf8(), salt, memory, passes, parallelism, kk))
+    {
+      error = "Argon2 (OpenSSL 3.2+)";
+      return false;
+    }
+    if (!aes256cbcEncrypt(kk.left(32), kk.mid(32, 16), privPadded))
+    {
+      error = tr("Unable to load private key file \"%1\".");
+      return false;
+    }
+    macKey = kk.mid(48, 32);
+  }
+  QByteArray macData;   // MAC liczony z części prywatnej przed szyfrowaniem (z dopełnieniem)
+  QByteArray privPlainPadded = privBlob;
+  if (encrypt)
+    privPlainPadded += QCryptographicHash::hash(privBlob, QCryptographicHash::Sha1).left((16 - privBlob.size() % 16) % 16);
+  for (const QByteArray & f : {alg, encryption, commentBytes, pub, privPlainPadded})
+    putString(macData, f);
+  const QByteArray mac = QMessageAuthenticationCode::hash(macData, macKey, QCryptographicHash::Sha256);
+
+  auto lines = [](const QByteArray & data) {
+    const QByteArray b = data.toBase64();
+    QByteArray out;
+    int n = 0;
+    for (qsizetype i = 0; i < b.size(); i += 64, ++n)
+      out += b.mid(i, 64) + '\n';
+    return QPair<int, QByteArray>(n, out);
+  };
+  const auto pubLines = lines(pub), privLines = lines(privPadded);
+  ppk = "PuTTY-User-Key-File-3: " + alg + "\n";
+  ppk += "Encryption: " + encryption + "\n";
+  ppk += "Comment: " + commentBytes + "\n";
+  ppk += "Public-Lines: " + QByteArray::number(pubLines.first) + "\n" + pubLines.second;
+  if (encrypt)
+  {
+    ppk += "Key-Derivation: Argon2id\n";
+    ppk += "Argon2-Memory: " + QByteArray::number(memory) + "\n";
+    ppk += "Argon2-Passes: " + QByteArray::number(passes) + "\n";
+    ppk += "Argon2-Parallelism: " + QByteArray::number(parallelism) + "\n";
+    ppk += "Argon2-Salt: " + salt.toHex() + "\n";
+  }
+  ppk += "Private-Lines: " + QByteArray::number(privLines.first) + "\n" + privLines.second;
+  ppk += "Private-MAC: " + mac.toHex() + "\n";
+  error.clear();
   return true;
 }

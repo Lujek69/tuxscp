@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "keepuptodate.h"
 #include "dfmform.h"
+#include "sessiondata.h"
+#include "msgdlg.h"
+#include "copyparamsframe.h"
+#include "config.h"
 #include "filesystem.h"
 #include "remotefilesystem.h"
 #include "transferqueue.h"
@@ -33,16 +37,32 @@ KeepUpToDateDialog::KeepUpToDateDialog(RemoteFileSystem * fs, TransferQueue * qu
   c<QLabel>("Image")->setPixmap(QIcon::fromTheme("appointment-soon").pixmap(32, 32));
   c<QComboBox>("LocalDirectoryEdit")->setEditText(localDir);
   c<QComboBox>("RemoteDirectoryEdit")->setEditText(remoteDir);
-  c<QLabel>("CopyParamLabel")->setText(tr("Default transfer settings"));
-  c<QLabel>("CopyParamLabel")->setAlignment(Qt::AlignLeft | Qt::AlignTop);
-  c<QCheckBox>("SynchronizeRecursiveCheck")->setChecked(true);
-  c<QCheckBox>("SynchronizeSynchronizeCheck")->setChecked(false);
+  // Ostatnie ustawienia (SynchronizeParams/SynchronizeOptions, wspólne z TSynchronizeDialog)
+  const int sp = config().SynchronizeParams, so = config().SynchronizeOptions;
+  c<QCheckBox>("SynchronizeDeleteCheck")->setChecked(sp & 0x01);
+  c<QCheckBox>("SynchronizeExistingOnlyCheck")->setChecked(sp & 0x04);
+  c<QCheckBox>("SynchronizeSelectedOnlyCheck")->setChecked(!selected.isEmpty() && (sp & 0x08));
   c<QCheckBox>("SynchronizeSelectedOnlyCheck")->setEnabled(!selected.isEmpty());
-  for (const char * n : {"TransferSettingsButton", "HelpButton", "SaveSettingsCheck", "ContinueOnErrorCheck"})
-  {
-    c<QWidget>(n)->setEnabled(false);
-    c<QWidget>(n)->setToolTip(tr("Not supported yet"));
-  }
+  c<QCheckBox>("SynchronizeRecursiveCheck")->setChecked(so & 0x01);
+  auto * first = c<QCheckBox>("SynchronizeSynchronizeCheck");   // szare = zapytaj przy starcie
+  first->setTristate(true);
+  first->setCheckState((so & 0x04) ? Qt::PartiallyChecked : (so & 0x02) ? Qt::Checked : Qt::Unchecked);
+  c<QCheckBox>("ContinueOnErrorCheck")->setChecked(so & 0x08);
+  c<QCheckBox>("SaveSettingsCheck")->setChecked(false);
+  c<QWidget>("HelpButton")->setEnabled(false);
+  // Ustawienia transferu: bieżący preset, zmiana w oknie TCopyParamCustomDialog
+  FCopyParam = config().currentCopyParam();
+  FCopyParamAttrs = fs ? copyParamAttrs(true, fs->session().Protocol) : 0;
+  updateCopyParamLabel();
+  auto openCopyParams = [this] {
+    CopyParamCustomDialog d(this, FCopyParam, FCopyParamAttrs);
+    if (d.exec() == QDialog::Accepted)
+    {
+      FCopyParam = d.params();
+      updateCopyParamLabel();
+    }
+  };
+  connect(c<QPushButton>("TransferSettingsButton"), &QPushButton::clicked, this, openCopyParams);
   connect(c<QPushButton>("LocalDirectoryBrowseButton"), &QPushButton::clicked, this, [this] {
     const QString d = QFileDialog::getExistingDirectory(this, QString(), c<QComboBox>("LocalDirectoryEdit")->currentText());
     if (!d.isEmpty())
@@ -80,6 +100,13 @@ KeepUpToDateDialog::KeepUpToDateDialog(RemoteFileSystem * fs, TransferQueue * qu
 
   FBaseHeight = height() - c<QWidget>("LogPanel")->height();
   setSynchronizing(false);
+}
+
+void KeepUpToDateDialog::updateCopyParamLabel()
+{
+  const QString info = FCopyParam.infoStr("; ", FCopyParamAttrs);
+  c<QLabel>("CopyParamLabel")->setText(info.isEmpty() ? tr("Default transfer settings") : info);
+  c<QLabel>("CopyParamLabel")->setWordWrap(true);
 }
 
 KeepUpToDateDialog::~KeepUpToDateDialog()
@@ -149,6 +176,47 @@ void KeepUpToDateDialog::start()
     log(Error, tr("Error listing directory '%1'.").arg(FLocalRoot));
     return;
   }
+  // "Synchronizuj przy starcie" w stanie szarym: pytanie SYNCHRONISE_BEFORE_KEEPUPTODATE2
+  auto * first = c<QCheckBox>("SynchronizeSynchronizeCheck");
+  bool synchronizeFirst = first->checkState() == Qt::Checked;
+  if (first->checkState() == Qt::PartiallyChecked)
+  {
+    bool never = false;
+    MessageDlg::Params mp;
+    mp.NeverAskAgainCheck = true;
+    mp.NeverAskAgain = &never;
+    // SYNCHRONISE_BEFORE_KEEPUPTODATE2: pierwsze zdanie jako nagłówek
+    const QString text = tr("Do you want to perform full synchronisation of the remote directory first?\n \nFunction 'Keep "
+                            "remote directory up to date' works correctly only, if the remote directory is synchronised "
+                            "with the local one before it starts.\n").trimmed();
+    const unsigned a = MessageDlg::show(this, MessageDlg::mainInstruction(text.section('\n', 0, 0)) + "\n" + text.section('\n', 1),
+                                        MessageDlg::Confirmation, MessageDlg::Yes | MessageDlg::No | MessageDlg::Cancel, mp);
+    if (a == MessageDlg::Cancel)
+      return;
+    synchronizeFirst = a == MessageDlg::Yes;
+    if (never)
+      first->setCheckState(Qt::Checked);
+  }
+  // "Użyj tych samych opcji następnym razem" (SynchronizeParams/SynchronizeOptions)
+  const bool deleteFiles = c<QCheckBox>("SynchronizeDeleteCheck")->isChecked();
+  const bool existingOnly = c<QCheckBox>("SynchronizeExistingOnlyCheck")->isChecked();
+  const bool selectedOnly = c<QCheckBox>("SynchronizeSelectedOnlyCheck")->isChecked();
+  FContinueOnError = c<QCheckBox>("ContinueOnErrorCheck")->isChecked();
+  Configuration & cfg = config();
+  if (c<QCheckBox>("SaveSettingsCheck")->isChecked())
+  {
+    cfg.SynchronizeParams = (cfg.SynchronizeParams & ~(0x01 | 0x04 | 0x08)) | (deleteFiles ? 0x01 : 0) |
+                            (existingOnly ? 0x04 : 0) | (selectedOnly ? 0x08 : 0);
+    cfg.SynchronizeOptions = (c<QCheckBox>("SynchronizeRecursiveCheck")->isChecked() ? 0x01 : 0) |
+                             (first->checkState() == Qt::Checked ? 0x02 : 0) |
+                             (first->checkState() == Qt::PartiallyChecked ? 0x04 : 0) | (FContinueOnError ? 0x08 : 0);
+    cfg.save();
+  }
+  else if ((cfg.SynchronizeOptions & 0x04) && first->checkState() == Qt::Checked)
+  {
+    cfg.SynchronizeOptions = (cfg.SynchronizeOptions & ~0x04) | 0x02;   // "Nie pytaj więcej"
+    cfg.save();
+  }
   // Parametry jak w TSynchronizeController: tryb Zdalny, bez podglądu i bez potwierdzeń
   FParams = SyncParams();
   FParams.Mode = SyncParams::Remote;
@@ -161,7 +229,7 @@ void KeepUpToDateDialog::start()
   FLog->clear();
   setSynchronizing(true);
   scan(FLocalRoot);
-  if (c<QCheckBox>("SynchronizeSynchronizeCheck")->isChecked())   // "Synchronize on start": pełna synchronizacja
+  if (synchronizeFirst)   // "Synchronize on start": pełna synchronizacja
     FQueueDirs.append({FLocalRoot, FRecursive});
   executeNext();
 }
@@ -218,6 +286,20 @@ void KeepUpToDateDialog::processPending()
   executeNext();
 }
 
+// Błąd synchronizacji: z "Kontynuuj mimo błędów" tylko w dzienniku (FeedSynchronizeError),
+// bez – komunikat i zatrzymanie obserwacji
+void KeepUpToDateDialog::failed(const QString & error)
+{
+  log(Error, error.section('\n', 0, 0));
+  if (FContinueOnError)
+  {
+    executeNext();
+    return;
+  }
+  stop();
+  MessageDlg::operationError(this, error);
+}
+
 void KeepUpToDateDialog::executeNext()
 {
   if (FBusy || FQueueDirs.isEmpty() || !FRunning)
@@ -245,9 +327,8 @@ void KeepUpToDateDialog::synchronizeDirectory(const QString & localDir, bool rec
     disconnect(*c);
     if (!error.isEmpty())
     {
-      log(Error, error.section('\n', 0, 0));
       FBusy = false;
-      executeNext();
+      failed(error);
       return;
     }
     QVector<SyncItem> todo;
@@ -260,7 +341,7 @@ void KeepUpToDateDialog::synchronizeDirectory(const QString & localDir, bool rec
       executeNext();
       return;
     }
-    const int qid = FQueue->addSynchronization(todo, false, localDir, remoteDir);
+    const int qid = FQueue->addSynchronization(todo, false, localDir, remoteDir, &FCopyParam);
     auto c2 = std::make_shared<QMetaObject::Connection>();
     *c2 = connect(FQueue, &TransferQueue::itemFinished, this,
                   [=, this](int qi, bool, const QString &, const QString & err, bool canceled, bool) {
@@ -274,11 +355,12 @@ void KeepUpToDateDialog::synchronizeDirectory(const QString & localDir, bool rec
         else if (it.Act == SyncItem::DeleteRemote)
           log(Delete, tr("File '%1' deleted.").arg(it.remotePath()));
       }
-      if (!err.isEmpty() && !canceled)
-        log(Error, err.section('\n', 0, 0));
       emit remoteChanged();
       FBusy = false;
-      executeNext();
+      if (!err.isEmpty() && !canceled)
+        failed(err);
+      else
+        executeNext();
     });
   });
 }

@@ -460,6 +460,7 @@ void Configuration::load()
   LocaleSafe = n(ini, Interface, "LocaleSafe", 0);
   SynchronizeParams = n(ini, Interface, "SynchronizeParams", 0x42);
   SynchronizeMode = n(ini, Interface, "SynchronizeMode", 0);
+  SynchronizeOptions = n(ini, Interface, "SynchronizeOptions", 0x01 | 0x04);
   CompareByTime = b(ini, Interface + "\\Commander", "CompareByTime", true);
   CompareBySize = b(ini, Interface + "\\Commander", "CompareBySize", false);
   EditorFontName = ini.value(Editor, "FontName2");
@@ -667,6 +668,7 @@ bool Configuration::save()
   if (LocaleSafe)
     sn(Interface, "LocaleSafe", LocaleSafe);
   sn(Interface, "SynchronizeParams", SynchronizeParams);
+  sn(Interface, "SynchronizeOptions", SynchronizeOptions);
   sn(Interface, "SynchronizeMode", SynchronizeMode);
   sb(Interface + "\\Commander", "CompareByTime", CompareByTime);
   sb(Interface + "\\Commander", "CompareBySize", CompareBySize);

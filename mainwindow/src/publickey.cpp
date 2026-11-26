@@ -4,6 +4,7 @@
 #include "authenticate.h"
 #include "config.h"
 #include "msgdlg.h"
+#include "ppkkey.h"
 #include "remotefilesystem.h"
 #include "sessiondata.h"
 #include "sessionlog.h"
@@ -17,9 +18,14 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QInputDialog>
+#include <QLineEdit>
+#include <QSaveFile>
 #include <QPointer>
 
 #include <memory>
+
+#include <libssh/libssh.h>
 
 namespace {
 
@@ -210,4 +216,120 @@ void PublicKey::display(QWidget * parent, const QString & fileName)
   p.Aliases = {{MessageDlg::Retry, tr("&Copy Key"), [line] { QGuiApplication::clipboard()->setText(line); }}};
   MessageDlg::show(parent, MessageDlg::mainInstruction(tr("Public key for pasting into OpenSSH authorized_keys file:")), MessageDlg::Information,
                    MessageDlg::OK | MessageDlg::Retry, p);
+}
+
+bool PublicKey::isPuttyKey(const QString & fileName)
+{
+  QFile f(fileName);
+  return f.open(QIODevice::ReadOnly) && Ppk::isPpk(f.read(64));
+}
+
+bool PublicKey::convert(QWidget * parent, const QString & fileName, QString & newFile)
+{
+  QFile in(fileName);
+  if (!in.open(QIODevice::ReadOnly))
+  {
+    MessageDlg::operationError(parent, QCoreApplication::translate("RemoteWorker", "Unable to load private key file \"%1\".").arg(fileName));
+    return false;
+  }
+  const QByteArray contents = in.readAll();
+  const bool fromPpk = Ppk::isPpk(contents);
+  const QString keyName = QFileInfo(fileName).fileName();
+  auto askPassphrase = [&](QString & pass) {
+    bool ok = false;
+    pass = QInputDialog::getText(parent, QCoreApplication::translate("Authenticate", "Key passphrase"),
+                                 QCoreApplication::translate("Authenticate", "&Passphrase for key '%1':").arg(keyName),
+                                 QLineEdit::Password, QString(), &ok);
+    return ok;
+  };
+  QString passphrase, error;
+  QByteArray output;
+  QString comment;
+  if (fromPpk)
+  {
+    Ppk::Info info;
+    if (!Ppk::readInfo(contents, info, error))
+    {
+      MessageDlg::operationError(parent, error.arg(fileName));
+      return false;
+    }
+    comment = info.Comment;
+    QByteArray pem;
+    for (;;)
+    {
+      if (info.Encrypted && !askPassphrase(passphrase))
+        return false;
+      if (Ppk::toOpenSsh(contents, passphrase, pem, error))
+        break;
+      MessageDlg::operationError(parent, error.arg(fileName));
+      if (!info.Encrypted)
+        return false;
+    }
+    // Zapis przez libssh w formacie OpenSSH (zaszyfrowany tym samym hasłem)
+    ssh_key key = nullptr;
+    if (ssh_pki_import_privkey_base64(pem.constData(), nullptr, nullptr, nullptr, &key) != SSH_OK)
+    {
+      MessageDlg::operationError(parent, QCoreApplication::translate("RemoteWorker", "Unable to load private key file \"%1\".").arg(fileName));
+      return false;
+    }
+    char * b64 = nullptr;
+    const QByteArray pass = passphrase.toUtf8();
+    const int rc = ssh_pki_export_privkey_base64_format(key, passphrase.isEmpty() ? nullptr : pass.constData(), nullptr,
+                                                        nullptr, &b64, SSH_FILE_FORMAT_OPENSSH);
+    ssh_key_free(key);
+    if (rc != SSH_OK || !b64)
+      return false;
+    output = b64;
+    ssh_string_free_char(b64);
+  }
+  else
+  {
+    // OpenSSH (także PEM): import przez libssh, eksport bez szyfrowania do pamięci, zapis jako .ppk z hasłem
+    ssh_key key = nullptr;
+    const QByteArray path = QFile::encodeName(fileName);
+    int rc = ssh_pki_import_privkey_file(path.constData(), nullptr, nullptr, nullptr, &key);
+    while (rc != SSH_OK)
+    {
+      if (!askPassphrase(passphrase))
+        return false;
+      const QByteArray pass = passphrase.toUtf8();
+      rc = ssh_pki_import_privkey_file(path.constData(), pass.constData(), nullptr, nullptr, &key);
+      if (rc != SSH_OK)
+        MessageDlg::operationError(parent, QCoreApplication::translate("RemoteWorker", "Wrong passphrase."));
+    }
+    char * b64 = nullptr;
+    rc = ssh_pki_export_privkey_base64_format(key, nullptr, nullptr, nullptr, &b64, SSH_FILE_FORMAT_OPENSSH);
+    ssh_key_free(key);
+    if (rc != SSH_OK || !b64)
+      return false;
+    const QByteArray pem = b64;
+    ssh_string_free_char(b64);
+    // Komentarz z pliku .pub obok (jak ssh-keygen), inaczej nazwa pliku
+    QFile pub(fileName + ".pub");
+    if (pub.open(QIODevice::ReadOnly))
+      comment = QString::fromUtf8(pub.readAll()).trimmed().section(' ', 2);
+    if (comment.isEmpty())
+      comment = keyName;
+    if (!Ppk::fromOpenSsh(pem, comment, passphrase, output, error))
+    {
+      MessageDlg::operationError(parent, error.arg(fileName));
+      return false;
+    }
+  }
+  // Plik docelowy: obok źródła, "klucz.ppk" albo "klucz" bez rozszerzenia .ppk
+  const QFileInfo fi(fileName);
+  const QString suggested = fromPpk ? fi.absolutePath() + "/" + fi.completeBaseName()
+                                    : fi.absolutePath() + "/" + fi.fileName() + ".ppk";
+  newFile = QFileDialog::getSaveFileName(parent, QString(), suggested,
+                                         fromPpk ? QString() : QCoreApplication::translate("PublicKey", "PuTTY Private Key Files (*.ppk)"));
+  if (newFile.isEmpty())
+    return false;
+  QSaveFile out(newFile);
+  if (!out.open(QIODevice::WriteOnly) || out.write(output) != output.size() ||
+      !out.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner) || !out.commit())
+  {
+    MessageDlg::operationError(parent, QCoreApplication::translate("RemoteWorker", "Cannot create file '%1'.").arg(newFile));
+    return false;
+  }
+  return true;
 }

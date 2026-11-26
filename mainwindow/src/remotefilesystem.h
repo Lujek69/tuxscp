@@ -54,7 +54,9 @@ public:
   // Duplikowanie/przenoszenie na serwerze (Shift+F5/F6); wynik sygnałem operationFinished
   int remoteTransfer(const QStringList & sources, const QString & targetDir, const QString & mask, bool move);
   int changeMode(const QStringList & paths, quint32 setBits, quint32 clearBits, bool recursive,
-                 bool addXToDirectories) override;
+                 bool addXToDirectories, const QString & owner = QString(), const QString & group = QString()) override;
+  bool canChangeOwner() const override { return FProtocolName.startsWith("SFTP") || FProtocolName == "SCP"; }
+  QStringList userGroups() override;
   int calculateSize(const QStringList & paths) override;
 
   const SessionData & session() const { return FSession; }
@@ -79,6 +81,7 @@ public:
   // (katalog po poleceniu); przerwanie cancelTransfer
   int runCommand(const RemoteCommandJob & job);
   bool canExecute() const { return FCanExecute; }
+  bool canAppend() const { return FProtocolName.startsWith("SFTP"); }   // put -append (RemoteBackend::canAppend)
 
   // Pytania do użytkownika, wywoływane z wątku roboczego (BlockingQueuedConnection)
   Q_INVOKABLE int askHostKey(const QString & host, const QString & keyType, const QString & fingerprint,

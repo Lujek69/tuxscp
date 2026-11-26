@@ -42,6 +42,7 @@ struct CopyParam
   bool IgnorePermErrors = false;
   quint32 Rights = 0644;            // TRights::rfDefault
   bool AddXToDirectories = true;
+  bool Append = false;              // put -append (tylko skrypty, nie zapisywane)
   int ResumeSupport = 1;            // rsOn 0, rsSmart 1, rsOff 2
   qint64 ResumeThreshold = 100 * 1024;
   bool ReplaceInvalidChars = true;  // InvalidCharsReplacement: TokenReplacement

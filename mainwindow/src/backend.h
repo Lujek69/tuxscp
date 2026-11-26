@@ -113,6 +113,22 @@ public:
                           qint64 mtime, const Progress & progress, qint64 offset) = 0;
   virtual IoResult download(const QString & remoteFile, const QString & localFile, qint64 size,
                             const Progress & progress, qint64 offset) = 0;
+  // Właściciel i grupa (fcChangeOwner/fcChangeGroup); pusty = bez zmian
+  virtual bool canChangeOwner() const { return false; }
+  virtual bool chown(const QString & path, const QString & owner, const QString & group)
+  {
+    Q_UNUSED(path); Q_UNUSED(owner); Q_UNUSED(group);
+    return false;
+  }
+  // Grupy użytkownika do listy we Właściwościach (TTerminal::LookupUsersGroups)
+  virtual QStringList userGroups() { return {}; }
+  // put -append (SSH_FXF_APPEND w WinSCP, tylko SFTP): cały plik lokalny dopisany na końcu zdalnego
+  virtual bool canAppend() const { return false; }
+  virtual IoResult append(const QString & localFile, const QString & remoteFile, quint32 mode, const Progress & progress)
+  {
+    Q_UNUSED(localFile); Q_UNUSED(remoteFile); Q_UNUSED(mode); Q_UNUSED(progress);
+    return IoFailed;
+  }
   // Czy protokół umie wznowić przesyłanie w danym kierunku (WinSCP: SFTP i FTP; SCP nie)
   virtual bool canResume(bool upload) const { Q_UNUSED(upload); return false; }
 

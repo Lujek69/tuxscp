@@ -26,4 +26,9 @@ namespace Ppk
   // Zwraca klucz w PEM "-----BEGIN OPENSSH PRIVATE KEY-----" (bez szyfrowania). Przy złym haśle
   // (niezgodny MAC) – false i error = "Wrong passphrase.".
   bool toOpenSsh(const QByteArray & fileContents, const QString & passphrase, QByteArray & pem, QString & error);
+
+  // Odwrotnie (PuTTYgen: Load + Save private key): klucz "openssh-key-v1" bez szyfrowania → .ppk w wersji 3;
+  // z hasłem zaszyfrowany (Argon2id + AES-256-CBC, jak domyślnie w PuTTYgen)
+  bool fromOpenSsh(const QByteArray & pem, const QString & comment, const QString & passphrase, QByteArray & ppk,
+                   QString & error);
 }

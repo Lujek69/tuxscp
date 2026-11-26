@@ -253,6 +253,7 @@ public:
   // [Configuration\Interface] (TGUIConfiguration): ostatnie ustawienia okna Synchronize
   int SynchronizeParams = 0x02 | 0x40;   // spDefault = spNoConfirmation | spPreviewChanges
   int SynchronizeMode = 0;               // smRemote
+  int SynchronizeOptions = 0x01 | 0x04;  // soRecurse | soSynchronizeAsk (Synchronizuj na bieżąco)
   // [Configuration\Interface\Commander]: Compare Directories
   bool CompareByTime = true;
   bool CompareBySize = false;

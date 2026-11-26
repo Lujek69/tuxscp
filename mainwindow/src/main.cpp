@@ -469,7 +469,13 @@ int main(int argc, char ** argv)
       QTimer::singleShot(30000, &app, [&] { qWarning("Przekroczono czas połączenia"); takeShot(); });
     }
     else
-      QTimer::singleShot(cli.value(pwDialog).startsWith("mark:") ? 1500 : 400, &w, takeShot);
+    {
+      // Bez sesji: operacje --copy "mark:..." od razu (np. karta lokalna – localtab:)
+      if (cli.isSet(copy))
+        QTimer::singleShot(300, &w, [&] { w.debugCopy(cli.value(copy)); });
+      QTimer::singleShot(qEnvironmentVariableIsSet("TUXSCP_SHOT_DELAY") ? qEnvironmentVariableIntValue("TUXSCP_SHOT_DELAY")
+                         : cli.value(pwDialog).startsWith("mark:") ? 1500 : 400, &w, takeShot);
+    }
   }
   return app.exec();
 }

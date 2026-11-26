@@ -10,6 +10,7 @@
 #include <QUrl>
 #include "customcommand.h"
 #include <QMainWindow>
+#include "syncdialogs.h"
 #include <QPointer>
 #include <QSet>
 
@@ -61,6 +62,9 @@ public:
   void closeSession();
   void showPreferences(const QString & sheet = QString());
   void synchronize();          // Polecenia > Synchronizuj (TCustomScpExplorerForm::FullSynchronizeDirectories)
+  void synchronizeLocalLocal();
+  SynchronizeChecklistDialog::Handlers checklistHandlers(bool localLocal);
+  bool waitFileOperation(class FileSystem * fs, int id, QString * error = nullptr);
   void compareDirectories();   // Polecenia > Porównaj katalogi
   void keepUpToDate();         // Polecenia > Utrzymuj aktualny katalog zdalny (Ctrl+U)
   void applyConfiguration();

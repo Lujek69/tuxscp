@@ -611,7 +611,12 @@ bool ScriptEngine::copyParamFromSwitches(const Params & p, CopyParam & c, bool u
   }
   if (p.has("resume")) c.ResumeSupport = 0;   // rsOn
   if (p.has("append"))
-    return fail(tr("Operation not supported."));
+  {
+    // -append: tylko put i tylko SFTP (jak w WinSCP – SSH_FXF_APPEND)
+    if (!upload || !FSession || !FSession->Fs->canAppend())
+      return fail(tr("Operation not supported."));
+    c.Append = true;
+  }
   if (p.has("neweronly")) c.NewerOnly = true;
   if (p.has("noneweronly")) c.NewerOnly = false;
   const QString resume = p.value("resumesupport", &present);

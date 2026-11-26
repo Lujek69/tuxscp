@@ -71,7 +71,9 @@ public slots:
   void thumbnails(int generation, const QString & dir, const QStringList & names, int size);
   void lockFiles(int id, const QStringList & paths, bool lock);
   void remoteTransfer(int id, const QStringList & sources, const QString & targetDir, const QString & mask, bool move);
-  void chmod(int id, const QStringList & paths, quint32 setBits, quint32 clearBits, bool recursive, bool addX);
+  void chmod(int id, const QStringList & paths, quint32 setBits, quint32 clearBits, bool recursive, bool addX,
+             const QString & owner, const QString & group);
+  QStringList userGroups() { return connected() ? FB->userGroups() : QStringList(); }
   void calcSize(int id, const QStringList & paths);
   void syncCollect(int id, const SyncParams & params, const QString & localDir, const QString & remoteDir);
   void syncExecute(int id, const QVector<SyncItem> & items, bool timestamp, const CopyParam & params);
@@ -129,6 +131,7 @@ private:
   OpResult withRetry(const std::function<bool()> & op, const QString & what, const QString & path);
   OpResult removeRecursive(const QString & path, int depth);
   OpResult chmodRecursive(const QString & path, quint32 setBits, quint32 clearBits, bool recursive, bool addX, int depth);
+  QString FChownOwner, FChownGroup;   // zmiana właściciela/grupy razem z uprawnieniami
   void sizeRecursive(const QString & path, qint64 & bytes, int & files, int & dirs, int depth);
   bool listRemoteForSync(const QString & dir, QVector<SyncFileInfo> & out, QString & error);
   void startOperation(int id);
@@ -561,6 +564,24 @@ void RemoteWorker::removeEmptyDirectories(QVector<PlanItem> & plan)
 
 RemoteWorker::Result RemoteWorker::uploadFile(const PlanItem & item, QString & error)
 {
+  if (FParams.Append)
+  {
+    // put -append: bez potwierdzeń nadpisania, bez .filepart i konwersji końców linii
+    const quint32 mode = FParams.PreserveRights ? FParams.Rights : 0644;
+    const auto r = FB->canAppend()
+      ? FB->append(item.Src, item.Dst, mode, [this](qint64 delta) {
+          FProgress.FileDone += delta;
+          FProgress.Done += delta;
+          reportProgress();
+          return throttle(delta) && !canceled();
+        })
+      : RemoteBackend::IoFailed;
+    if (r == RemoteBackend::IoOk)
+      return Ok;
+    if (r == RemoteBackend::IoFailed)
+      error = FB->canAppend() ? errorText(tr("Cannot create remote file '%1'."), item.Dst) : tr("Operation not supported.");
+    return r == RemoteBackend::IoCanceled ? Canceled : Failed;
+  }
   // Wznowienie: przy istniejącym .filepart pytanie o wznowienie zamiast o nadpisanie
   const bool resumable = item.Size > FParams.resumeThreshold() && FB->canResume(true) && !FParams.useAscii(baseName(item.Src));
   qint64 offset = 0;
@@ -1261,6 +1282,15 @@ RemoteWorker::OpResult RemoteWorker::chmodRecursive(const QString & path, quint3
   const OpResult r = withRetry([&] { return FB->chmod(path, m); }, tr("Error changing properties of file '%1'."), path);
   logAction("chmod", {{"filename", path}, {"permissions", CopyParam::rightsText(m)}}, r == OpOk,
             r == OpOk ? QString() : FB->lastError());
+  if (r == OpAbort)
+    return r;
+  if (!FChownOwner.isEmpty() || !FChownGroup.isEmpty())
+  {
+    Log::message(QString("Changing owner/group of \"%1\" (%2:%3).").arg(path, FChownOwner, FChownGroup));
+    if (withRetry([&] { return FB->chown(path, FChownOwner, FChownGroup); }, tr("Error changing properties of file '%1'."),
+                  path) == OpAbort)
+      return OpAbort;
+  }
   if (r == OpAbort || !recursive || !st.IsDir || depth >= 64)
     return r;
   QVector<RemoteEntry> children;
@@ -1272,8 +1302,10 @@ RemoteWorker::OpResult RemoteWorker::chmodRecursive(const QString & path, quint3
 }
 
 void RemoteWorker::chmod(int id, const QStringList & paths, quint32 setBits, quint32 clearBits, bool recursive,
-                         bool addX)
+                         bool addX, const QString & owner, const QString & group)
 {
+  FChownOwner = owner;
+  FChownGroup = group;
   FB->beginOperation();
   FSkipAllErrors = false;
   for (const QString & p : paths)
@@ -1787,13 +1819,21 @@ int RemoteFileSystem::uploadPublicKey(const QString & line, const QString & comm
 }
 
 int RemoteFileSystem::changeMode(const QStringList & paths, quint32 setBits, quint32 clearBits, bool recursive,
-                                 bool addX)
+                                 bool addX, const QString & owner, const QString & group)
 {
   const int id = nextOperationId();
   QMetaObject::invokeMethod(FWorker, "chmod", Qt::QueuedConnection, Q_ARG(int, id), Q_ARG(QStringList, paths),
                             Q_ARG(quint32, setBits), Q_ARG(quint32, clearBits), Q_ARG(bool, recursive),
-                            Q_ARG(bool, addX));
+                            Q_ARG(bool, addX), Q_ARG(QString, owner), Q_ARG(QString, group));
   return id;
+}
+
+// TTerminal::LookupUsersGroups: synchronicznie, jak w WinSCP przy otwieraniu Właściwości
+QStringList RemoteFileSystem::userGroups()
+{
+  QStringList groups;
+  QMetaObject::invokeMethod(FWorker, "userGroups", Qt::BlockingQueuedConnection, qReturnArg(groups));
+  return groups;
 }
 
 int RemoteFileSystem::calculateSize(const QStringList & paths)

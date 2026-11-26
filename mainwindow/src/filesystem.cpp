@@ -201,7 +201,7 @@ static bool chmodOne(const QString & path, quint32 setBits, quint32 clearBits, b
 }
 
 int LocalFileSystem::changeMode(const QStringList & paths, quint32 setBits, quint32 clearBits, bool recursive,
-                                bool addX)
+                                bool addX, const QString &, const QString &)
 {
   QStringList failed;
   for (const QString & p : paths)

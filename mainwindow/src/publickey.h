@@ -19,4 +19,9 @@ namespace PublicKey
 
   // Okno "Klucz publiczny" (PrivateKeyViewButton): linia do authorized_keys z możliwością skopiowania
   void display(QWidget * parent, const QString & fileName);
+
+  // Konwersja klucza prywatnego (zamiast PuTTYgen: Conversions): .ppk → OpenSSH albo OpenSSH/PEM → .ppk,
+  // z tym samym hasłem; zapis do wybranego pliku (uprawnienia 0600). newFile = zapisany plik.
+  bool isPuttyKey(const QString & fileName);
+  bool convert(QWidget * parent, const QString & fileName, QString & newFile);
 }

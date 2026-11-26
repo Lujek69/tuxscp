@@ -5,6 +5,9 @@
 #include "siteadvanced.h"
 #include "sessioncolor.h"
 #include <QMenu>
+#include <QFileInfo>
+#include <QStandardPaths>
+#include <QProcess>
 #include "dfmform.h"
 
 #include <QCheckBox>
@@ -186,7 +189,7 @@ const QSet<QString> & SiteAdvancedDialog::supportedControls()
     "ProxyUsernameEdit", "ProxyPasswordEdit", "ProxyLocalCommandEdit", "ProxyDNSCombo",
     // SCP/Powłoka: polecenie powłoki (SCP i powłoka poleceń SFTP), aliasy, zmienne narodowe
     "ShellEdit", "ClearAliasesCheck", "UnsetNationalVarsCheck", "ReturnVarEdit", "ListingCommandEdit",
-    "IgnoreLsWarningsCheck",
+    "IgnoreLsWarningsCheck", "LookupUserGroupsCheck", "SCPLsFullTimeAutoCheck",
     // FTP, TLS, S3
     "FtpPasvModeCheck", "FtpAccountEdit", "FtpUseMlsdCombo", "FtpListAllCombo",
     "MinTlsVersionCombo", "MaxTlsVersionCombo", "TlsCertificateFileEdit",
@@ -240,10 +243,28 @@ SiteAdvancedDialog::SiteAdvancedDialog(QWidget * parent, const SessionData & dat
   connect(c<QPushButton>("PrivateKeyViewButton"), &QPushButton::clicked, this, [this] {
     PublicKey::display(this, c<BrowseEdit>("PrivateKeyEdit3")->text().trimmed());
   });
-  // PrivateKeyMenu: generowanie pary kluczy (PuTTYgen – nie ma go w porcie) i instalacja klucza na serwerze
+  // PrivateKeyMenu: PuTTYgen (gdy jest zainstalowany – pakiet putty/putty-tools), konwersja klucza
+  // .ppk <-> OpenSSH (PuTTYgen: Conversions) i instalacja klucza na serwerze
   {
     auto * menu = new QMenu(this);
-    menu->addAction(tr("&Generate New Key Pair with PuTTYgen..."))->setEnabled(false);
+    QAction * puttygen = menu->addAction(tr("&Generate New Key Pair with PuTTYgen..."));
+    connect(puttygen, &QAction::triggered, this, [] {
+      QProcess::startDetached(QStandardPaths::findExecutable("puttygen"), {});
+    });
+    QAction * convert = menu->addAction(QString());
+    connect(convert, &QAction::triggered, this, [this] {
+      QString newFile;
+      if (PublicKey::convert(this, c<BrowseEdit>("PrivateKeyEdit3")->text().trimmed(), newFile))
+        c<BrowseEdit>("PrivateKeyEdit3")->setText(newFile);
+    });
+    connect(menu, &QMenu::aboutToShow, this, [this, puttygen, convert] {
+      puttygen->setEnabled(!QStandardPaths::findExecutable("puttygen").isEmpty());
+      const QString key = c<BrowseEdit>("PrivateKeyEdit3")->text().trimmed();
+      const bool ppk = PublicKey::isPuttyKey(key);
+      convert->setText(ppk ? tr("Convert to &OpenSSH Format...") : tr("Convert to &PuTTY Format (.ppk)..."));
+      convert->setEnabled(QFileInfo(key).isFile());
+    });
+    menu->addSeparator();
     connect(menu->addAction(tr("&Install Public Key into Server...")), &QAction::triggered, this, [this] {
       // GetSessionData: bieżące wartości okna bez zatwierdzania zmian
       const SessionData backup = FData;
@@ -387,6 +408,11 @@ void SiteAdvancedDialog::loadSession()
   auto * returnVar = c<QComboBox>("ReturnVarEdit");
   returnVar->setEditText(d.option("ReturnVar").isEmpty() ? returnVar->itemText(0) : d.option("ReturnVar"));
   c<QCheckBox>("SCPLsFullTimeAutoCheck")->setChecked(d.optionInt("SCPLsFullTime", 2) != 1);
+  // LookupUserGroups2 (TAutoSwitch: asOn 0, asOff 1, asAuto 2) – pole trójstanowe jak w WinSCP
+  auto * lookup = c<QCheckBox>("LookupUserGroupsCheck");
+  lookup->setTristate(true);
+  const int lug = d.optionInt("LookupUserGroups2", 2);
+  lookup->setCheckState(lug == 0 ? Qt::Checked : lug == 1 ? Qt::Unchecked : Qt::PartiallyChecked);
   // Pośrednik
   const int pm = d.optionInt("ProxyMethod", pmNone);
   c<QComboBox>("SshProxyMethodCombo")->setCurrentIndex(pm);
@@ -473,6 +499,9 @@ void SiteAdvancedDialog::saveSession()
 
   auto * shell = c<QComboBox>("ShellEdit");
   d.setOption("Shell", shell->currentText() == shell->itemText(0) ? QString() : shell->currentText().trimmed());
+  const Qt::CheckState lug = c<QCheckBox>("LookupUserGroupsCheck")->checkState();
+  d.setOption("LookupUserGroups2", lug == Qt::Checked ? "0" : lug == Qt::Unchecked ? "1" : "2", "2");
+  d.setOption("SCPLsFullTime", c<QCheckBox>("SCPLsFullTimeAutoCheck")->isChecked() ? "2" : "1", "2");
   auto * returnVar = c<QComboBox>("ReturnVarEdit");
   d.setOption("ReturnVar", returnVar->currentText() == returnVar->itemText(0) ? QString() : returnVar->currentText().trimmed());
 

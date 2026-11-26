@@ -8,6 +8,7 @@
 
 #include <QCoreApplication>
 #include <QFile>
+#include <QHash>
 #include <deque>
 #include <fcntl.h>
 #include <sys/time.h>
@@ -182,6 +183,8 @@ public:
         e.Mode = a->permissions;
         e.Owner = a->owner ? QString::fromUtf8(a->owner) : QString::number(a->uid);
         e.Group = a->group ? QString::fromUtf8(a->group) : QString::number(a->gid);
+        FUids.insert(e.Owner, a->uid);   // nazwy z listingu do zmiany właściciela (TRemoteTokenList)
+        FGids.insert(e.Group, a->gid);
         out.append(e);
       }
       sftp_attributes_free(a);
@@ -288,21 +291,70 @@ public:
 
   bool canResume(bool) const override { return true; }
 
+  // SFTP v3: właściciel i grupa jako uid/gid – nazwa znana z listingów albo liczba
+  bool canChangeOwner() const override { return true; }
+  bool chown(const QString & path, const QString & owner, const QString & group) override
+  {
+    if (owner.isEmpty() && group.isEmpty())
+      return true;
+    sftp_attributes a = sftp_stat(FSftp, path.toUtf8().constData());
+    if (!a)
+      return false;
+    uid_t uid = a->uid;
+    gid_t gid = a->gid;
+    sftp_attributes_free(a);
+    auto resolve = [this](const QString & v, const QHash<QString, quint32> & known, quint32 & id) {
+      bool numeric = false;
+      const quint32 n = v.toUInt(&numeric);
+      if (numeric) { id = n; return true; }
+      if (!known.contains(v))
+      {
+        FLocalError = tr("Unknown user or group '%1'.").arg(v);
+        return false;
+      }
+      id = known.value(v);
+      return true;
+    };
+    quint32 u = uid, g = gid;
+    FLocalError.clear();
+    if ((!owner.isEmpty() && !resolve(owner, FUids, u)) || (!group.isEmpty() && !resolve(group, FGids, g)))
+      return false;
+    return sftp_chown(FSftp, path.toUtf8().constData(), uid_t(u), gid_t(g)) == 0;
+  }
+  QStringList userGroups() override { return FGids.keys(); }
+
   IoResult upload(const QString & localFile, const QString & remoteFile, qint64, quint32 mode, qint64,
                   const Progress & progress, qint64 offset) override
   {
+    return write(localFile, remoteFile, mode, progress, offset, offset, offset > 0 ? O_WRONLY : O_WRONLY | O_CREAT | O_TRUNC);
+  }
+
+  bool canAppend() const override { return true; }
+
+  IoResult append(const QString & localFile, const QString & remoteFile, quint32 mode, const Progress & progress) override
+  {
+    // Zapis od bieżącego końca pliku (nieistniejący plik jest tworzony)
+    sftp_attributes a = sftp_stat(FSftp, remoteFile.toUtf8().constData());
+    const qint64 end = a ? qint64(a->size) : 0;
+    if (a)
+      sftp_attributes_free(a);
+    return write(localFile, remoteFile, mode, progress, 0, end, O_WRONLY | O_CREAT);
+  }
+
+  IoResult write(const QString & localFile, const QString & remoteFile, quint32 mode, const Progress & progress,
+                 qint64 localOffset, qint64 remoteOffset, int flags)
+  {
     FLocalError.clear();
     QFile in(localFile);
-    if (!in.open(QIODevice::ReadOnly) || (offset > 0 && !in.seek(offset)))
+    if (!in.open(QIODevice::ReadOnly) || (localOffset > 0 && !in.seek(localOffset)))
     {
       FLocalError = in.errorString();
       return IoFailed;
     }
-    sftp_file f = sftp_open(FSftp, remoteFile.toUtf8().constData(), offset > 0 ? O_WRONLY : O_WRONLY | O_CREAT | O_TRUNC,
-                            mode_t(mode));
+    sftp_file f = sftp_open(FSftp, remoteFile.toUtf8().constData(), flags, mode_t(mode));
     if (!f)
       return IoFailed;
-    if (offset > 0 && sftp_seek64(f, quint64(offset)) < 0)
+    if (remoteOffset > 0 && sftp_seek64(f, quint64(remoteOffset)) < 0)
     {
       sftp_close(f);
       return IoFailed;
@@ -431,6 +483,7 @@ private:
   SshConnection FSsh;
   sftp_session FSftp = nullptr;
   QString FLocalError;
+  QHash<QString, quint32> FUids, FGids;
 };
 
 } // namespace

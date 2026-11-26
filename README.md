@@ -121,11 +121,18 @@ Skrypt można uruchamiać wielokrotnie – `~/dane` jest odtwarzany od zera.
   z `FullSynchronize.dfm` i `SynchronizeChecklist.dfm`, algorytm przeniesiony
   z `TTerminal::SynchronizeCollect` (tryby Zdalny/Lokalny/Oba, Lustruj pliki,
   Synchronizuj datę modyfikacji, kryteria czasu i rozmiaru, usuwanie,
-  tylko istniejące/zaznaczone), lista kontrolna z odwracaniem kierunku.
+  tylko istniejące/zaznaczone, suma kontrolna przez SFTP/SCP, ustawienia transferu), lista kontrolna
+  z odwracaniem kierunku, „Przenieś” (przeniesienie pliku/katalogu zamiast wysłania i usunięcia),
+  „Znajdź kandydata do przeniesienia”, obliczanie rozmiaru katalogów i polecenia własne porównujące
+  plik lokalny ze zdalnym (`!^!`). Synchronizacja dwóch katalogów lokalnych (karta lokalna, Lewy/Prawy).
   Porównaj katalogi zaznacza różnice w obu panelach.
 - Utrzymuj aktualny katalog zdalny (Ctrl+U): okno z `Synchronize.dfm`,
   obserwowanie katalogu lokalnego (także nowych podkatalogów) i wysyłanie
-  zmian/usuwanie na serwerze jak `TSynchronizeController`, dziennik zdarzeń.
+  zmian/usuwanie na serwerze jak `TSynchronizeController`, dziennik zdarzeń, ustawienia transferu,
+  „Synchronizuj przy starcie” (także pytanie), „Kontynuuj mimo błędów”, zapamiętywanie opcji.
+- Właściwości plików na SFTP i SCP: zmiana właściciela i grupy (także rekurencyjnie; SCP – `chown`/`chgrp`,
+  SFTP – uid/gid, nazwy znane z listingów albo liczby), lista grup z polecenia `groups` („Wyszukaj grupy
+  użytkownika”). SCP bez `ls --full-time` (busybox, BSD): zwykły format `ls` z dokładnością do minuty/dnia.
 - Protokoły za wspólnym interfejsem `RemoteBackend` (jak `TCustomFileSystem`):
   SFTP (libssh, potok żądań), SCP (stała sesja powłoki ze znacznikiem końca
   polecenia jak `TSCPFileSystem`, `ls`/`stat`/`mv`/`chmod`/`touch`, przesyłanie
@@ -135,7 +142,9 @@ Skrypt można uruchamiać wielokrotnie – `~/dane` jest odtwarzany od zera.
   Amazon S3 i zgodne (libcurl z podpisem AWS SigV4: kubełki, ListObjectsV2 z ogranicznikiem,
   katalogi jako puste obiekty `katalog/`, czas w `x-amz-meta-mtime`, zmiana nazwy przez kopię;
   adresy `s3://` i `s3plain://`). `TUXSCP_HTTP_DEBUG=1` wypisuje żądania HTTP.
-- Logowanie i sesje: klucze PuTTY `.ppk` (wersje 2 i 3, z hasłem – Argon2/AES z OpenSSL),
+- Logowanie i sesje: klucze PuTTY `.ppk` (wersje 2 i 3, z hasłem – Argon2/AES z OpenSSL), konwersja
+  kluczy `.ppk` ↔ OpenSSH (Zaawansowane > Uwierzytelnianie > Narzędzia, z tym samym hasłem; zapis `.ppk` w
+  wersji 3 jak PuTTYgen) i uruchomienie PuTTYgen, jeśli jest zainstalowany,
   zapamiętywanie certyfikatów TLS w `[FtpsCertificates]`/`[HttpsCertificates]` z przypięciem klucza
   serwera, okno Zaawansowane ustawienia witryny z `SiteAdvanced.dfm` (wszystkie klucze WinSCP.ini są
   zachowywane; działają: pośrednik SOCKS4/5, HTTP i polecenie lokalne, IPv4/IPv6, limit czasu,
@@ -193,7 +202,7 @@ Skrypt można uruchamiać wielokrotnie – `~/dane` jest odtwarzany od zera.
   strona, `-hostkey`, `-privatekey`, `-password`, `-passive`, `-timeout`, `-rawsettings`, `-explicit`,
   `-implicit`, `-certificate`), `close`, `session`, `exit`, `pwd`, `cd`, `ls`, `lpwd`, `lcd`, `lls`,
   `get`/`put` (maski, nazwa docelowa i maska operacji, `-delete`, `-transfer`, `-filemask`, `-neweronly`,
-  `-latest`, `-preservetime`, `-permissions`, `-speed`, `-resume`), `rm`, `rmdir`, `mkdir`, `mv`, `cp`,
+  `-latest`, `-preservetime`, `-permissions`, `-speed`, `-resume`, `-append` w SFTP), `rm`, `rmdir`, `mkdir`, `mv`, `cp`,
   `chmod`, `ln`, `stat`, `checksum`, `call`/`!`, `synchronize` (`-preview`, `-delete`, `-mirror`,
   `-criteria`, `-filemask`), `keepuptodate` (obserwacja katalogu lokalnego z podkatalogami przez inotify,
   `-delete`, `-filemask`; Ctrl-C kończy skrypt jak w WinSCP), `option` (`batch`, `confirm`, `echo`, `transfer`, `failonnomatch`), `echo`, `help`
@@ -276,8 +285,9 @@ Skrypt można uruchamiać wielokrotnie – `~/dane` jest odtwarzany od zera.
   adresów `sftp://` itd. przez `xdg-mime`, `~/.local/bin/tuxscp`). Opcje bez odpowiednika na Linuksie
   (rejestr, „Wyślij do”, klucz rejestru PuTTY, Pageant, wiele połączeń na transfer, urzędy certyfikacji hostów) są wyłączone
   z wyjaśnieniem w podpowiedzi; strona Aktualizacje jest ukryta.
-- Do zrobienia: grupy użytkowników i pełny czas `ls` na stronie SCP, suma
-  kontrolna przy porównaniu, docelowo przeniesiony rdzeń WinSCP.
+- Do zrobienia: transfery równoległe, urzędy certyfikacji kluczy hosta, wykrywanie zawieszonego połączenia,
+  docelowo przeniesiony rdzeń WinSCP. „Zmień hasło” (Sesja) jest wyłączone jak w WinSCP dla OpenSSH/ProFTPD,
+  a libssh nie wysyła żądania zmiany hasła – wygasłe hasło zmienia się przy logowaniu.
 
 ## Rozszerzenia
 
