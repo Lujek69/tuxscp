@@ -292,7 +292,11 @@ Skrypt można uruchamiać wielokrotnie – `~/dane` jest odtwarzany od zera.
   S3; nie SCP) – najpierw katalogi, potem wspólna lista plików, wspólne „Tak/Nie na wszystkie”, połączenia
   pomocnicze ustępują innym czekającym pozycjom; duży pojedynczy plik powyżej progu pobierany przez SFTP
   w częściach (każda innym połączeniem) i łączony lokalnie.
-- Do zrobienia: urzędy certyfikacji kluczy hosta, wykrywanie zawieszonego połączenia,
+- Zawieszone połączenie SSH (SFTP/SCP) w trakcie transferu: po „Limicie czasu” strony bez danych pytanie
+  „Host nie komunikuje już od N sekund. Zaczekać?” jak w WinSCP; z „Auto. połącz sesję, jeśli się zawiesi”
+  po zadanym czasie samo „Przerwij” – martwe połączenie jest zrywane, a automatyczne ponowne połączenie
+  wznawia transfer (`.filepart`).
+- Do zrobienia: urzędy certyfikacji kluczy hosta,
   docelowo przeniesiony rdzeń WinSCP. „Zmień hasło” (Sesja) jest wyłączone jak w WinSCP dla OpenSSH/ProFTPD,
   a libssh nie wysyła żądania zmiany hasła – wygasłe hasło zmienia się przy logowaniu.
 

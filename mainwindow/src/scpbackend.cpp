@@ -273,6 +273,7 @@ public:
     FNewDirs.clear();
     FCreated.clear();
   }
+  int socketDescriptor() const override { return FSsh.session() ? ssh_get_fd(FSsh.session()) : -1; }
   bool isConnected() const override { return FSsh.isConnected(); }
   QString protocolName() const override { return "SCP"; }
   SessionInfo sessionInfo() override

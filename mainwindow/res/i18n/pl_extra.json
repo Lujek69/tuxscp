@@ -21,7 +21,6 @@
  "(empty)": "(puste)",
  "(file type icons)": "(ikony typów plików)",
  "<b>Try to open large file?</b><br><br>The file you are trying to open in an internal editor is too large (%1). The internal editor is not designed for editing large files. Consider using an external editor capable of editing large files.<br><br>You may try to open the file anyway, but the editor may fail.": "<b>Próbujesz otworzyć duży plik?</b><br><br>Plik, który próbujesz otworzyć w edytorze wewnętrznym, jest za duży (%1). Edytor wewnętrzny nie jest przeznaczony do edycji dużych plików. Rozważ użycie zewnętrznego edytora zdolnego do edycji dużych plików.<br><br>Możesz mimo to spróbować otworzyć plik, ale może to się nie udać.",
- "A stalled connection is detected by the connection timeout of the site.": "Zawieszone połączenie wykrywa limit czasu połączenia ustawiony w stronie.",
  "Abort": "Przerwij",
  "Add \"%1\" to the PATH environment variable to run the program as \"tuxscp\".": "Dodaj \"%1\" do zmiennej środowiskowej PATH, aby uruchamiać program poleceniem \"tuxscp\".",
  "Additional translations are not available.": "Dodatkowe tłumaczenia nie są dostępne.",

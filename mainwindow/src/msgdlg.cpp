@@ -15,6 +15,8 @@
 #include <QPushButton>
 #include <QScreen>
 #include <QTimer>
+#include <cstdio>
+#include <QTime>
 #include <QVBoxLayout>
 
 namespace {

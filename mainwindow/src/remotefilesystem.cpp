@@ -12,11 +12,16 @@
 
 #include <QCoreApplication>
 #include <QCryptographicHash>
+#include <QDateTime>
 #include <QDir>
+#include <QTime>
+#include <QApplication>
+#include <QTimer>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QImage>
 #include <sys/stat.h>
+#include <sys/socket.h>
 #include <fcntl.h>
 #include <QSet>
 #include <QTemporaryDir>
@@ -29,6 +34,7 @@
 #include <QPushButton>
 #include <QThread>
 #include <atomic>
+#include <cstdio>
 #include <functional>
 
 std::unique_ptr<RemoteBackend> createSftpBackend();
@@ -87,6 +93,24 @@ public:
   std::atomic<int> FThumbGeneration{0};   // miniatury: nowe żądanie z GUI przerywa poprzednie
   std::atomic<bool> FPaused{false};      // kolejka: wstrzymany element (QueueItemPauseAction)
   std::atomic<int> FCpsOverride{-1};     // kolejka: limit prędkości zmieniony w trakcie (B/s, -1 = z ustawień)
+  // Wykrywanie zawieszonego połączenia: czas ostatnich danych (ms od epoki) i gniazdo do przerwania
+  std::atomic<qint64> FLastActivity{0};
+  QMutex FSocketMutex;
+  int FSocketFd = -1;
+  void touch() { FLastActivity.store(QDateTime::currentMSecsSinceEpoch()); }
+  void setSocket()
+  {
+    QMutexLocker lock(&FSocketMutex);
+    FSocketFd = FB ? FB->socketDescriptor() : -1;
+  }
+  bool abortSocket()   // wątek GUI
+  {
+    QMutexLocker lock(&FSocketMutex);
+    if (FSocketFd < 0)
+      return false;
+    ::shutdown(FSocketFd, SHUT_RDWR);
+    return true;
+  }
 
 signals:
   void progress(const QString & message);
@@ -149,7 +173,15 @@ private:
   static void removeEmptyDirectories(QVector<PlanItem> & plan);
   bool applyTimeAndRights(const PlanItem & item, bool upload, QString & error);
   void preserveDirectoryTimes(const QVector<PlanItem> & plan, bool upload);
-  void doClose() { if (FB) FB->close(); FB.reset(); }
+  void doClose()
+  {
+    {
+      QMutexLocker lock(&FSocketMutex);
+      FSocketFd = -1;
+    }
+    if (FB) FB->close();
+    FB.reset();
+  }
 
   RemoteFileSystem * FUi;
   std::unique_ptr<RemoteBackend> FB;
@@ -222,6 +254,7 @@ void RemoteWorker::open(const SessionData & d)
     emit openFailed(error);
     return;
   }
+  setSocket();
   emit opened(FB->homeDirectory(), FB->protocolName(), FB->isEncrypted(), FB->canExecute());
   emit sessionInfo(FB->sessionInfo());
 }
@@ -276,13 +309,18 @@ bool RemoteWorker::reconnect()
     {
       if (canceled())
         return false;
+      touch();
       QThread::msleep(100);
     }
     doClose();
     FB = RemoteBackend::create(FData.Protocol);
     QString error;
-    if (FB && FB->open(FData, FCallbacks, error))
+    touch();
+    const bool ok = FB && FB->open(FData, FCallbacks, error);
+    touch();
+    if (ok)
     {
+      setSocket();
       Log::message("Reconnected.");
       FB->beginOperation();
       return true;
@@ -496,6 +534,7 @@ int RemoteWorker::confirmResume(const QString & fileName, bool partialBigger)
 
 bool RemoteWorker::throttle(qint64 delta)
 {
+  touch();   // dane płyną – połączenie nie jest zawieszone
   // Wstrzymany element kolejki: wątek czeka (połączenie zostaje otwarte), średnia prędkość od nowa
   auto waitWhilePaused = [this] {
     while (FPaused.load() && !canceled())
@@ -836,6 +875,7 @@ RemoteWorker::Result RemoteWorker::transferItem(const PlanItem & item, bool uplo
 
 void RemoteWorker::startOperation(int id)
 {
+  touch();
   if (FB) FB->beginOperation();
   FTransferId = id;
   FSkipAllErrors = false;
@@ -1955,6 +1995,14 @@ void RemoteWorker::syncExecute(int id, const QVector<SyncItem> & items, bool tim
 RemoteFileSystem::RemoteFileSystem(QWidget * dialogParent, QObject * parent)
   : FileSystem(parent), FDialogParent(dialogParent), FThread(new QThread(this)), FWorker(new RemoteWorker(this))
 {
+  // Transfery w toku i strażnik zawieszonego połączenia (co sekundę)
+  FStallTimer = new QTimer(this);
+  FStallTimer->setInterval(1000);
+  connect(FStallTimer, &QTimer::timeout, this, &RemoteFileSystem::checkStall);
+  connect(this, &RemoteFileSystem::transferFinished, this, [this] {
+    if (FActiveTransfers > 0 && --FActiveTransfers == 0)
+      FStallTimer->stop();
+  });
   qRegisterMetaType<SessionData>();
   qRegisterMetaType<SessionInfo>();
   qRegisterMetaType<SpaceAvailable>();
@@ -2027,6 +2075,9 @@ void RemoteFileSystem::close()
 int RemoteFileSystem::transfer(bool upload, const QStringList & sources, const QString & targetDir, bool move,
                                bool noConfirm, const CopyParam & params, const ParallelOperationPtr & parallel)
 {
+  FWorker->touch();
+  if (FActiveTransfers++ == 0)
+    FStallTimer->start();
   const int id = FNextTransferId++;
   QMetaObject::invokeMethod(FWorker, "transfer", Qt::QueuedConnection, Q_ARG(int, id), Q_ARG(bool, upload),
                             Q_ARG(QStringList, sources), Q_ARG(QString, targetDir), Q_ARG(bool, move),
@@ -2037,6 +2088,9 @@ int RemoteFileSystem::transfer(bool upload, const QStringList & sources, const Q
 int RemoteFileSystem::transferParallel(const ParallelOperationPtr & parallel, bool upload, bool move,
                                        const CopyParam & params)
 {
+  FWorker->touch();
+  if (FActiveTransfers++ == 0)
+    FStallTimer->start();
   const int id = FNextTransferId++;
   QMetaObject::invokeMethod(FWorker, "transferParallel", Qt::QueuedConnection, Q_ARG(int, id),
                             Q_ARG(ParallelOperationPtr, parallel), Q_ARG(bool, upload), Q_ARG(bool, move),
@@ -2148,6 +2202,9 @@ int RemoteFileSystem::synchronizeCollect(const SyncParams & params, const QStrin
 
 int RemoteFileSystem::synchronizeExecute(const QVector<SyncItem> & items, bool timestamp, const CopyParam & params)
 {
+  FWorker->touch();
+  if (FActiveTransfers++ == 0)
+    FStallTimer->start();
   const int id = FNextTransferId++;
   QMetaObject::invokeMethod(FWorker, "syncExecute", Qt::QueuedConnection, Q_ARG(int, id),
                             Q_ARG(QVector<SyncItem>, items), Q_ARG(bool, timestamp), Q_ARG(CopyParam, params));
@@ -2408,6 +2465,53 @@ int RemoteFileSystem::askError(const QString & message)
   const unsigned a = MessageDlg::show(FDialogParent, split > 0 ? message.left(split) : message, MessageDlg::Error,
                                       MessageDlg::Abort | MessageDlg::Retry | MessageDlg::Skip | MessageDlg::All, p);
   return a == MessageDlg::Retry ? 1 : a == MessageDlg::Skip ? 2 : a == MessageDlg::All ? 3 : 0;
+}
+
+
+// TSecureShell::TimeoutPrompt: przez "Limit czasu" strony bez danych – pytanie, czy czekać dalej;
+// przy SessionReopenAutoStall po tym czasie samo "Przerwij" (połączenie zrywane i odnawiane)
+void RemoteFileSystem::checkStall()
+{
+  const int protocol = FSession.Protocol;
+  if (FActiveTransfers <= 0 || FStallPrompt || !(protocol == fsSFTP || protocol == fsSFTPonly || protocol == fsSCPonly))
+    return;
+  const qint64 now = QDateTime::currentMSecsSinceEpoch();
+  // Wstrzymany transfer, czekające pytanie albo otwarte okno modalne (pytanie transferu) – to nie zawieszenie
+  if (FWorker->FPaused.load() || FUserActionWaiting || QApplication::activeModalWidget())
+  {
+    FWorker->touch();
+    return;
+  }
+  const int timeout = qMax(1, FSession.optionInt("Timeout", 15));
+  if (now - FWorker->FLastActivity.load() < qint64(timeout) * 1000)
+    return;
+  Log::message(QString("Host is not communicating for %1 seconds.").arg(timeout));
+  FStallPrompt = true;
+  MessageDlg::Params p;
+  const int stall = config().SessionReopenAutoStall;
+  if (stall > 0)
+  {
+    p.Timeout = qMax(1, stall / 1000);
+    p.TimeoutAnswer = MessageDlg::Abort;
+  }
+  // CONFIRM_PROLONG_TIMEOUT3 ("%0:d" w WinSCP = ten sam argument)
+  const QString text = tr("Host is not communicating for %1 seconds.\n\nWait for another %0:d seconds?")
+                         .replace("%0:d", "%1").arg(timeout);
+  const unsigned answer = MessageDlg::show(FDialogParent,
+                                           MessageDlg::mainInstruction(text.section("\n\n", 0, 0)) + "\n\n" + text.section("\n\n", 1),
+                                           MessageDlg::Warning, MessageDlg::Retry | MessageDlg::Abort, p);
+  FStallPrompt = false;
+  FWorker->touch();
+  if (answer == MessageDlg::Abort && FActiveTransfers > 0)
+  {
+    Log::message("Aborting stalled connection.");
+    abortStalledConnection();
+  }
+}
+
+void RemoteFileSystem::abortStalledConnection()
+{
+  FWorker->abortSocket();
 }
 
 #include "remotefilesystem.moc"

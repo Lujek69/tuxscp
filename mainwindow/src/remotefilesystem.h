@@ -12,6 +12,7 @@
 #include "sync.h"
 #include "customcommand.h"
 #include <QSemaphore>
+#include <QTimer>
 #include <memory>
 #include <atomic>
 #include <QSet>
@@ -132,10 +133,17 @@ public:
   // Pytania połączeń kolejki bez automatycznego wyskakiwania (QueueAutoPopup): przed pytaniem wątek
   // roboczy pyta handler (rodzaj: 1 pytanie, 2 błąd, 3 monit); true = czeka na releaseUserAction()
   enum UserActionKind { NoUserAction = 0, UserQuery = 1, UserError = 2, UserPrompt = 3 };
+  // Zawieszone połączenie (TSecureShell::TimeoutPrompt): przerwanie gniazda – transfer kończy się
+  // utratą połączenia, a SessionReopenAuto łączy ponownie i wznawia
+  void abortStalledConnection();
   void setUserActionHandler(const std::function<bool(int kind)> & handler) { FUserActionHandler = handler; }
-  Q_INVOKABLE bool beginUserAction(int kind) { return FUserActionHandler && FUserActionHandler(kind); }
+  Q_INVOKABLE bool beginUserAction(int kind)
+  {
+    FUserActionWaiting = FUserActionHandler && FUserActionHandler(kind);
+    return FUserActionWaiting;
+  }
   void waitUserAction() { FUserActionSem.acquire(); }   // wątek roboczy
-  void releaseUserAction() { FUserActionSem.release(); }
+  void releaseUserAction() { FUserActionWaiting = false; FUserActionSem.release(); }
 
   // Pytania do użytkownika, wywoływane z wątku roboczego (BlockingQueuedConnection)
   Q_INVOKABLE int askHostKey(const QString & host, const QString & keyType, const QString & fingerprint,
@@ -199,6 +207,11 @@ private:
   bool FEncrypted = true;
   bool FCanExecute = false;
   std::function<bool(int kind)> FUserActionHandler;
+  int FActiveTransfers = 0;          // transfery w toku (pilnowane przez FStallTimer)
+  QTimer * FStallTimer = nullptr;
+  bool FStallPrompt = false;
+  bool FUserActionWaiting = false;
+  void checkStall();
   QSemaphore FUserActionSem;
   Prompter FPrompter;
   int FNextTransferId = 1;

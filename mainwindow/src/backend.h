@@ -122,6 +122,8 @@ public:
   }
   // Grupy użytkownika do listy we Właściwościach (TTerminal::LookupUsersGroups)
   virtual QStringList userGroups() { return {}; }
+  // Gniazdo połączenia (SSH) – do przerwania zawieszonego połączenia z innego wątku (shutdown)
+  virtual int socketDescriptor() const { return -1; }
   // Część pliku do osobnego pliku lokalnego (pobieranie jednego pliku wieloma połączeniami, tylko SFTP)
   virtual bool canDownloadRange() const { return false; }
   virtual IoResult downloadRange(const QString & remoteFile, const QString & localFile, qint64 offset, qint64 length,

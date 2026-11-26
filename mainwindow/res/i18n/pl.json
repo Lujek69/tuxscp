@@ -522,7 +522,6 @@
 "A passphrase for an encrypted private key or a client certificate": "Hasło do zaszyfrowanego klucza prywatnego lub certyfikatu klienta",
 "A sample file list is used only, consider using a file mask to select files for the transfer.": "Używana jest tylko przykładowa lista plików, rozważ użycie maski plików, aby wybrać pliki do transferu.",
 "A server host key is not known. Please connect at least once, before generating the code.": "Klucz hosta serwera jest nieznany. Należy połączyć się co najmniej raz, przed wygenerowaniem kodu.",
-"A stalled connection is detected by the connection timeout of the site.": "Zawieszone połączenie wykrywa limit czasu połączenia ustawiony w stronie.",
 "A streaming support in scripting and .NET assembly": "Obsługa przesyłania strumieniowego w skryptach i assemblerze .NET",
 "A&bout...": "O pro&gramie",
 "A&ccess key ID:": "&Identyfikator klucza dostępu:",

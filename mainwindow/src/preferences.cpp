@@ -137,7 +137,8 @@ PreferencesDialog::PreferencesDialog(QWidget * parent, const QString & startShee
     "CustomCommandsView", "AddCommandButton", "RemoveCommandButton", "UpCommandButton", "DownCommandButton",
     "EditCommandButton", "ConfigureCommandButton",
     "SessionReopenAutoCheck", "SessionReopenAutoEdit", "SessionReopenTimeoutEdit", "SessionReopenAutoIdleCheck",
-    "SessionReopenAutoIdleEdit", "SessionReopenAutoInactiveCheck",
+    "SessionReopenAutoIdleEdit", "SessionReopenAutoInactiveCheck", "SessionReopenAutoStallCheck",
+    "SessionReopenAutoStallEdit",
     "RetrieveExternalIpAddressButton", "CustomExternalIpAddressButton", "CustomExternalIpAddressEdit",
     "LocalPortNumberCheck", "LocalPortNumberMinEdit", "LocalPortNumberMaxEdit",
     "ConfirmClosingSessionCheck2", "ConfirmTransferringCheck", "ContinueOnErrorCheck", "ConfirmResumeCheck",
@@ -483,9 +484,11 @@ void PreferencesDialog::loadConfiguration()
   c<QCheckBox>("SessionReopenAutoInactiveCheck")->setChecked(cfg.SessionReopenAutoInactive);
   c<QSpinBox>("SessionReopenAutoIdleEdit")->setValue((cfg.SessionReopenAutoIdle > 0 ? cfg.SessionReopenAutoIdle : 9000) / 1000);
   c<QSpinBox>("SessionReopenAutoStallEdit")->setValue(cfg.SessionReopenAutoStall > 0 ? cfg.SessionReopenAutoStall / 1000 : 60);
+  c<QCheckBox>("SessionReopenAutoStallCheck")->setChecked(cfg.SessionReopenAutoStall > 0);
   c<QSpinBox>("SessionReopenTimeoutEdit")->setSpecialValueText(tr("Unlimited"));   // PREFERENCES_RECONNECT_TIMEOUT_UNLIMITED
   c<QSpinBox>("SessionReopenTimeoutEdit")->setValue(cfg.SessionReopenTimeout / 1000);
-  for (const char * n : {"SessionReopenAutoCheck", "SessionReopenAutoIdleCheck", "SessionReopenAutoInactiveCheck"})
+  for (const char * n : {"SessionReopenAutoCheck", "SessionReopenAutoIdleCheck", "SessionReopenAutoInactiveCheck",
+                         "SessionReopenAutoStallCheck"})
     connect(c<QCheckBox>(n), &QCheckBox::toggled, this, &PreferencesDialog::updateControls, Qt::UniqueConnection);
   c<QCheckBox>("QueueNoConfirmationCheck")->setChecked(cfg.QueueNoConfirmation);
   // Wiele połączeń: dla jednego transferu (QueueParallel) i dla plików powyżej progu (ParallelTransferThreshold, KB)
@@ -616,8 +619,6 @@ void PreferencesDialog::loadConfiguration()
          {"ShowTipsCheck", QT_TRANSLATE_NOOP("PreferencesDialog", "Tips are not available.")},
          {"LanguagesGetMoreButton", QT_TRANSLATE_NOOP("PreferencesDialog", "Additional translations are not available.")},
          {"EditorDisableSmoothScrollCheck", QT_TRANSLATE_NOOP("PreferencesDialog", "The internal editor does not use smooth scrolling.")},
-         {"SessionReopenAutoStallCheck", QT_TRANSLATE_NOOP("PreferencesDialog", "A stalled connection is detected by the connection timeout of the site.")},
-         {"SessionReopenAutoStallEdit", QT_TRANSLATE_NOOP("PreferencesDialog", "A stalled connection is detected by the connection timeout of the site.")},
          {"SshHostCAsView", QT_TRANSLATE_NOOP("PreferencesDialog", "Host keys are verified using ~/.ssh/known_hosts (OpenSSH).")},
          {"AddSshHostCAButton", QT_TRANSLATE_NOOP("PreferencesDialog", "Host keys are verified using ~/.ssh/known_hosts (OpenSSH).")},
          {"RemoveSshHostCAButton", QT_TRANSLATE_NOOP("PreferencesDialog", "Host keys are verified using ~/.ssh/known_hosts (OpenSSH).")},
@@ -722,6 +723,8 @@ void PreferencesDialog::saveConfiguration()
   config().SessionReopenAutoInactive = c<QCheckBox>("SessionReopenAutoInactiveCheck")->isChecked();
   config().SessionReopenAutoIdle = c<QSpinBox>("SessionReopenAutoIdleEdit")->value() * 1000;
   config().SessionReopenTimeout = c<QSpinBox>("SessionReopenTimeoutEdit")->value() * 1000;
+  config().SessionReopenAutoStall = c<QCheckBox>("SessionReopenAutoStallCheck")->isChecked()
+                                      ? c<QSpinBox>("SessionReopenAutoStallEdit")->value() * 1000 : 0;
   {
     static const int keep[] = {0, 15, 60, 900, 3600, -1};
     const int k = keep[qBound(0, c<QComboBox>("QueueKeepDoneItemsForCombo")->currentIndex(), 5)];
@@ -953,6 +956,10 @@ void PreferencesDialog::updateControls()
     const bool idle = c<QCheckBox>("SessionReopenAutoIdleCheck")->isChecked() || c<QCheckBox>("SessionReopenAutoInactiveCheck")->isChecked();
     for (const char * n : {"SessionReopenAutoIdleEdit", "SessionReopenAutoIdleLabel", "SessionReopenAutoIdleSecLabel"})
       c<QWidget>(n)->setEnabled(idle);
+    const bool stall = c<QCheckBox>("SessionReopenAutoStallCheck")->isChecked();
+    for (const char * n : {"SessionReopenAutoStallEdit", "SessionReopenAutoStallLabel", "SessionReopenAutoStallSecLabel"})
+      if (QWidget * w = findChild<QWidget *>(n))
+        w->setEnabled(stall);
   }
   {
     // Strona Edytory
