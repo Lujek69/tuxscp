@@ -5,6 +5,9 @@
 - **Języki:** wszystkie tłumaczenia WinSCP (51 języków oprócz angielskiego), wybór według języka systemu
   albo w Preferencjach; tłumaczenia Qt dla okien standardowych, układ od prawej do lewej dla arabskiego,
   hebrajskiego i perskiego.
+- Układ kolumn paneli: zapisany układ (kolejność, szerokości, widoczność) nie jest już nadpisywany
+  domyślnym przy starcie, połączeniu i sortowaniu; jak w WinSCP pokazana kolumna trafia na koniec,
+  a ukryta na początek (wcześniej np. „Typ” i „Cel skrótu” pojawiały się przed „Nazwą”).
 - Poprawione tłumaczenie menu „Lokalny/Zdalny” w językach, w których ten sam tekst ma inne znaczenie
   w oknie synchronizacji (np. japoński).
 

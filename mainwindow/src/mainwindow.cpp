@@ -3967,6 +3967,23 @@ void MainWindow::debugMark(const QString & spec)
     }
     else if (cmd == "tab")   // tab:N – przełączenie na kartę
       FTabs->setCurrentIndex(arg.toInt());
+    else if (cmd == "columns")   // układ kolumn paneli: parametry i nagłówek (kolejność, szerokości)
+    {
+      for (FilePanel * p : {FLocal, FRemote})
+      {
+        QHeaderView * h = p->view()->header();
+        QStringList vis;
+        for (int pos = 0; pos < h->count(); ++pos)
+        {
+          const int l = h->logicalIndex(pos);
+          vis << QString("%1%2:%3").arg(h->isSectionHidden(l) ? "-" : "")
+                   .arg(p->model()->headerData(l, Qt::Horizontal, Qt::DisplayRole).toString()).arg(h->sectionSize(l));
+        }
+        std::fprintf(stderr, "%s: %s\n", p == FLocal ? "lokalny" : "zdalny", qPrintable(vis.join(" ")));
+      }
+      std::fprintf(stderr, "params L=%s\nparams R=%s\nparams O=%s\n", qPrintable(config().LocalPanelDirViewParams),
+                   qPrintable(config().RemotePanelDirViewParams), qPrintable(config().OtherLocalPanelDirViewParams));
+    }
     else if (cmd == "queuestate")   // stan pozycji kolejki i akcji pytań (testy QueueAutoPopup)
     {
       for (int r = 0; r < FQueueView->topLevelItemCount(); ++r)

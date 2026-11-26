@@ -494,6 +494,10 @@ FilePanel::FilePanel(Side side, UiDef * ui, QWidget * parent)
 void FilePanel::applyColumnWidths()
 {
   loadColumnLayout(layoutParams());
+  // Nagłówek kończy budowanie sekcji (domyślne szerokości) dopiero w pętli zdarzeń – zapis dopiero
+  // po ponownym wczytaniu układu, gdy sekcje już są
+  FLayoutLoaded = false;
+  QTimer::singleShot(0, this, [this] { loadColumnLayout(layoutParams()); });
 }
 
 // "0;1;0|150,1;70,1;…;@96|5;0;1;2;3;4": kolumna i kierunek sortowania, szerokość i widoczność
@@ -525,21 +529,40 @@ void FilePanel::loadColumnLayout(const QString & params)
     h->setSectionHidden(i, wv.size() > 1 ? wv[1] == "0" : false);
   }
   h->setSectionHidden(0, false);   // nazwa zawsze widoczna
-  for (int pos = 0; pos < order.size() && pos < columns.size(); ++pos)
+  // SetOrderStr: najpierw kolumny ukryte, potem widoczne – każda grupa w zapisanej kolejności,
+  // brakujące na końcu grupy (ukryte z przodu, więc pokazanie kolumny nie stawia jej przed "Nazwą")
+  QList<int> final;
+  for (const bool visiblePhase : {false, true})
   {
-    const int logical = order[pos].toInt();
-    if (logical >= 0 && logical < columns.size())
-      h->moveSection(h->visualIndex(logical), pos);
+    QList<int> seq;
+    for (const QString & o : order)
+    {
+      bool ok = false;
+      const int logical = o.toInt(&ok);
+      if (ok && logical >= 0 && logical < columns.size() && !seq.contains(logical))
+        seq << logical;
+    }
+    for (int i = 0; i < columns.size(); ++i)
+      if (!seq.contains(i))
+        seq << i;
+    for (int logical : std::as_const(seq))
+      if (h->isSectionHidden(logical) != visiblePhase && !final.contains(logical))
+        final << logical;
   }
+  for (int pos = 0; pos < final.size(); ++pos)
+    h->moveSection(h->visualIndex(final[pos]), pos);
   const int sortCol = qBound(0, sort.value(0).toInt(), int(columns.size()) - 1);
   FView->sortByColumn(sortCol, sort.value(1, "1") == "0" ? Qt::DescendingOrder : Qt::AscendingOrder);
   FLoadingLayout = false;
+  FLayoutLoaded = true;
   updateColumnActions();
 }
 
 void FilePanel::saveColumnLayout()
 {
-  if (FLoadingLayout)
+  // Nagłówek przed wczytaniem układu (start, zmiana stylu panelu) ma domyślne szerokości i kolejność –
+  // zapis nadpisałby konfigurację
+  if (FLoadingLayout || !FLayoutLoaded || FModelChanging > 0)
     return;
   QHeaderView * h = FView->header();
   QStringList cols, order;
@@ -603,6 +626,31 @@ QMenu * FilePanel::createPopupMenu()
   if (QAction * a = FUi->action(prefix() + "StatusBarAction2"))
     menu->addAction(a);
   return menu;
+}
+
+// Pokazana kolumna trafia na koniec, ukryta – na początek (chyba że kolumna po lewej już jest ukryta)
+void FilePanel::setColumnVisible(int index, bool visible)
+{
+  QHeaderView * h = FView->header();
+  if (index <= 0 || index >= FModel->columnCount() || h->isSectionHidden(index) == !visible)
+    return;
+  FLoadingLayout = true;
+  if (visible)
+  {
+    h->moveSection(h->visualIndex(index), h->count() - 1);
+    h->setSectionHidden(index, false);
+    if (h->sectionSize(index) < 20)
+      h->resizeSection(index, FColumnWidths.value(index, DirModel::defaultWidth(modelStyle(), FModel->columns()[index])));
+  }
+  else
+  {
+    h->setSectionHidden(index, true);
+    const int pos = h->visualIndex(index);
+    if (pos > 0 && !h->isSectionHidden(h->logicalIndex(pos - 1)))
+      h->moveSection(pos, 0);
+  }
+  FLoadingLayout = false;
+  saveColumnLayout();
 }
 
 void FilePanel::autoSizeColumns()
@@ -678,12 +726,7 @@ void FilePanel::columnMenu(const QPoint & pos)
     QAction * a = menu.addAction(FModel->headerData(i, Qt::Horizontal, Qt::DisplayRole).toString());
     a->setCheckable(true);
     a->setChecked(!h->isSectionHidden(i));
-    connect(a, &QAction::toggled, this, [this, h, i](bool on) {
-      h->setSectionHidden(i, !on);
-      if (on && h->sectionSize(i) < 20)
-        h->resizeSection(i, FColumnWidths.value(i, DirModel::defaultWidth(modelStyle(), FModel->columns()[i])));
-      saveColumnLayout();
-    });
+    connect(a, &QAction::toggled, this, [this, i](bool on) { setColumnVisible(i, on); });
   }
   menu.addSeparator();
   connect(menu.addAction(tr("&Reset Columns Layout")), &QAction::triggered, this, &FilePanel::resetColumnLayout);
@@ -734,10 +777,13 @@ void FilePanel::setFileSystem(FileSystem * fs, const QString & startPath, const 
   if (FSide == Remote && fs && fs->isLocal() != FLocalBrowser)
   {
     FLocalBrowser = fs->isLocal();
+    FLayoutLoaded = false;   // nagłówek po zmianie kolumn modelu ma stan domyślny – bez zapisu do wczytania
     FLoadingLayout = true;
     FModel->setStyle(FLocalBrowser ? DirModel::LocalStyle : DirModel::RemoteStyle);
     FLoadingLayout = false;
     loadColumnLayout(layoutParams());
+    FLayoutLoaded = false;
+    QTimer::singleShot(0, this, [this] { loadColumnLayout(layoutParams()); });
   }
   FBack.clear();
   FForward.clear();
@@ -936,13 +982,7 @@ void FilePanel::connectActions()
     if (c.ShowHide)
       if (QAction * a = FUi->action(c.ShowHide))
         connect(a, &QAction::triggered, this, [this, col = c.Col](bool on) {
-          const int idx = int(FModel->columns().indexOf(col));
-          if (idx <= 0)
-            return;
-          FView->header()->setSectionHidden(idx, !on);
-          if (on && FView->header()->sectionSize(idx) < 20)
-            FView->header()->resizeSection(idx, FColumnWidths.value(idx, DirModel::defaultWidth(modelStyle(), col)));
-          saveColumnLayout();
+          setColumnVisible(int(FModel->columns().indexOf(col)), on);
         });
   }
   on("SortAscendingAction2", [this] { toggleSortOrder(); });
@@ -951,6 +991,12 @@ void FilePanel::connectActions()
   if (QAction * a = FUi->action(QString("AutoSize%1ColumnsAction").arg(prefix())))
     connect(a, &QAction::triggered, this, &FilePanel::autoSizeColumns);
   QHeaderView * h = FView->header();
+  // Sortowanie i reset modelu: nagłówek przechodzi przez stany pośrednie (sekcje widoczne, szerokość
+  // domyślna) – bez zapisu, dopóki nie skończy (nagłówek jest podłączony wcześniej, więc kończy pierwszy)
+  connect(FModel, &QAbstractItemModel::layoutAboutToBeChanged, this, [this] { ++FModelChanging; });
+  connect(FModel, &QAbstractItemModel::layoutChanged, this, [this] { FModelChanging = qMax(0, FModelChanging - 1); });
+  connect(FModel, &QAbstractItemModel::modelAboutToBeReset, this, [this] { ++FModelChanging; });
+  connect(FModel, &QAbstractItemModel::modelReset, this, [this] { FModelChanging = qMax(0, FModelChanging - 1); });
   connect(h, &QHeaderView::sectionResized, this, [this] { saveColumnLayout(); });
   connect(h, &QHeaderView::sectionMoved, this, [this] { saveColumnLayout(); });
   connect(h, &QHeaderView::sortIndicatorChanged, this, [this] { saveColumnLayout(); });

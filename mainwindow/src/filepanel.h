@@ -175,6 +175,9 @@ private:
   void updateColumnActions();
   void columnMenu(const QPoint & pos);
   bool FLoadingLayout = false;
+  bool FLayoutLoaded = false;
+  int FModelChanging = 0;       // trwa zmiana układu/reset modelu (layoutChanged, modelReset)   // układ kolumn wczytany dla bieżącego stylu – dopiero wtedy wolno go zapisywać
+  void setColumnVisible(int index, bool visible);   // TCustomListViewColProperties::SetVisibleInternal
   bool FLocalBrowser = false;   // panel zdalny z lokalnym systemem plików (karta lokalna)
   DirModel::Style modelStyle() const { return FModel->style(); }
   QString & layoutParams() const;   // DirViewParams: LocalPanel / RemotePanel / OtherLocalPanel
