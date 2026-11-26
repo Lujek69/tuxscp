@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "infodialogs.h"
+#include <cstdio>
 
 #include "anchors.h"
 #include "dfmform.h"
@@ -243,15 +244,21 @@ void InfoDialogs::about(QWidget * parent)
   d.findChild<QLabel *>("VersionLabel")->setText(tr("Version %1").arg(QCoreApplication::applicationVersion().isEmpty()
                                                                          ? QStringLiteral("0.1.0")
                                                                          : QCoreApplication::applicationVersion()));
-  d.findChild<QLabel *>("WinSCPCopyrightLabel")->setText(tr("Copyright © 2000–2026 Martin Prikryl"));   // WINSCP_COPYRIGHT
-  // HomepageLabel: strona WinSCP (port jest na nim oparty); zamiast forum – informacja o porcie
+  // Prawa autorskie TuxSCP; WinSCP (Martin Prikryl) jest na liście komponentów poniżej
+  d.findChild<QLabel *>("WinSCPCopyrightLabel")->setText(tr("Copyright © 2026 TuxSCP contributors"));
+  // HomepageLabel: strona projektu TuxSCP (ustawiana przy budowaniu: -DTUXSCP_HOMEPAGE=…)
   if (auto * home = d.findChild<QLabel *>("HomepageLabel"))
   {
-    home->setText("<a href=\"https://winscp.net/\">https://winscp.net/</a>");
+    const QString url = QStringLiteral(TUXSCP_HOMEPAGE);
+    home->setVisible(!url.isEmpty());
+    home->setText(QString("<a href=\"%1\">%1</a>").arg(url.toHtmlEscaped()));
     home->setOpenExternalLinks(true);
     home->setTextFormat(Qt::RichText);
   }
-  d.findChild<QLabel *>("ProductSpecificMessageLabel")->setText(tr("TuxSCP is a Linux port of WinSCP."));
+  auto * product = d.findChild<QLabel *>("ProductSpecificMessageLabel");
+  product->setWordWrap(true);
+  product->setText(tr("TuxSCP is an independent, unofficial Linux port of WinSCP. It is not affiliated with "
+                      "the WinSCP project or its author."));
   for (const char * n : {"ForumUrlLabel", "RegistrationLabel", "RegistrationBox"})
     if (QWidget * w = d.findChild<QWidget *>(n))
       w->hide();
@@ -266,6 +273,18 @@ void InfoDialogs::about(QWidget * parent)
             r.setRight(455 - 8);
             host->setDesignRect(w, r);
           }
+  // Opis portu w dwóch liniach; bez strony projektu – w miejscu odnośnika
+  if (QWidget * panel = d.findChild<QWidget *>("Panel"))
+    for (QObject * o : panel->children())
+      if (auto * host = dynamic_cast<AnchorHost *>(o))
+      {
+        QWidget * home = panel->findChild<QWidget *>("HomepageLabel");
+        QRect r = host->designRect(product);
+        if (home && home->isHidden() && host->designRect(home).isValid())
+          r.moveTop(host->designRect(home).top());
+        r.setHeight(qMax(product->heightForWidth(r.width()), 2 * product->fontMetrics().lineSpacing()));
+        host->setDesignRect(product, r);
+      }
   // Bez rejestracji: ShiftControls(RegistrationLabel->Top, RegistrationBox->Top - ThirdPartyPanel->Top)
   if (QWidget * panel = d.findChild<QWidget *>("Panel"))
     for (QObject * o : panel->children())

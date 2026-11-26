@@ -71,7 +71,6 @@
  "Continue connecting and store the certificate?": "Kontynuować łączenie i zapamiętać certyfikat?",
  "Continue connecting and update the cached key?": "Kontynuować łączenie i zaktualizować klucz w pamięci podręcznej?",
  "Copying between two local panels is not supported yet. Connect to a server first.": "Kopiowanie między dwoma panelami lokalnymi nie jest jeszcze obsługiwane. Najpierw połącz się z serwerem.",
- "Copyright © 2000–2026 Martin Prikryl": "Copyright © 2000–2026 Martin Prikryl",
  "Default (%1)": "Domyślne (%1)",
  "Delete site '%1'?": "Usunąć połączenie '%1'?",
  "Desktop icon was created: %1": "Utworzono ikonę na pulpicie: %1",
@@ -139,7 +138,6 @@
  "Time elapsed:": "Czas, który upłynął:",
  "Tips are not available.": "Porady nie są dostępne.",
  "ToolBar": "Pasek narzędzi",
- "TuxSCP is a Linux port of WinSCP.": "TuxSCP to wersja WinSCP dla Linuksa.",
  "TuxSCP now handles these addresses: %1": "TuxSCP obsługuje teraz adresy: %1",
  "Unable to load private key file \"%1\".": "Nie można wczytać pliku klucza prywatnego \"%1\".",
  "Unexpected end of file.": "Niespodziewany koniec pliku.",
@@ -157,5 +155,7 @@
  "Unknown user or group '%1'.": "Nieznany użytkownik lub grupa '%1'.",
  "Convert to &OpenSSH Format...": "Konwertuj do formatu &OpenSSH...",
  "Convert to &PuTTY Format (.ppk)...": "Konwertuj do formatu &PuTTY (.ppk)...",
- "The SSH library (libssh) does not support host key certificates; host keys are verified using ~/.ssh/known_hosts.": "Biblioteka SSH (libssh) nie obsługuje certyfikatów kluczy hosta; klucze hostów są sprawdzane w ~/.ssh/known_hosts."
+ "The SSH library (libssh) does not support host key certificates; host keys are verified using ~/.ssh/known_hosts.": "Biblioteka SSH (libssh) nie obsługuje certyfikatów kluczy hosta; klucze hostów są sprawdzane w ~/.ssh/known_hosts.",
+ "Copyright © 2026 TuxSCP contributors": "Copyright © 2026 autorzy TuxSCP",
+ "TuxSCP is an independent, unofficial Linux port of WinSCP. It is not affiliated with the WinSCP project or its author.": "TuxSCP to niezależny, nieoficjalny port WinSCP na Linuksa. Nie jest powiązany z projektem WinSCP ani jego autorem."
 }

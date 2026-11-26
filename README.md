@@ -71,6 +71,9 @@ cmake --build mainwindow/build
 ./mainwindow/build/tuxscp
 ```
 
+Adres strony projektu w oknie „O programie” ustawia się przy konfiguracji:
+`-DTUXSCP_HOMEPAGE=https://github.com/LOGIN/tuxscp` (bez niego odnośnik jest ukryty).
+
 ## Serwer testowy
 
 FTP/FTPS na tym samym serwerze: `testenv/vm-setup-ftp.sh` (vsftpd, certyfikat
