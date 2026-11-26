@@ -253,7 +253,9 @@ public:
   // [Configuration\Interface] (TGUIConfiguration): ostatnie ustawienia okna Synchronize
   int SynchronizeParams = 0x02 | 0x40;   // spDefault = spNoConfirmation | spPreviewChanges
   int SynchronizeMode = 0;               // smRemote
-  int SynchronizeOptions = 0x01 | 0x04;  // soRecurse | soSynchronizeAsk (Synchronizuj na bieżąco)
+  int SynchronizeOptions = 0x01 | 0x04;
+  bool QueueAutoPopup = true;            // pytania transferów w tle od razu (inaczej – "Pokaż pytanie")
+  bool WorkspaceConnectAll = false;      // przestrzeń robocza: łączenie wszystkich sesji (inaczej – pierwszej)  // soRecurse | soSynchronizeAsk (Synchronizuj na bieżąco)
   // [Configuration\Interface\Commander]: Compare Directories
   bool CompareByTime = true;
   bool CompareBySize = false;

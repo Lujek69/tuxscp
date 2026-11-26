@@ -11,6 +11,8 @@
 #include "sessiondata.h"
 #include "sync.h"
 #include "customcommand.h"
+#include <QSemaphore>
+#include <functional>
 
 class QThread;
 class RemoteWorker;
@@ -83,6 +85,14 @@ public:
   bool canExecute() const { return FCanExecute; }
   bool canAppend() const { return FProtocolName.startsWith("SFTP"); }   // put -append (RemoteBackend::canAppend)
 
+  // Pytania połączeń kolejki bez automatycznego wyskakiwania (QueueAutoPopup): przed pytaniem wątek
+  // roboczy pyta handler (rodzaj: 1 pytanie, 2 błąd, 3 monit); true = czeka na releaseUserAction()
+  enum UserActionKind { NoUserAction = 0, UserQuery = 1, UserError = 2, UserPrompt = 3 };
+  void setUserActionHandler(const std::function<bool(int kind)> & handler) { FUserActionHandler = handler; }
+  Q_INVOKABLE bool beginUserAction(int kind) { return FUserActionHandler && FUserActionHandler(kind); }
+  void waitUserAction() { FUserActionSem.acquire(); }   // wątek roboczy
+  void releaseUserAction() { FUserActionSem.release(); }
+
   // Pytania do użytkownika, wywoływane z wątku roboczego (BlockingQueuedConnection)
   Q_INVOKABLE int askHostKey(const QString & host, const QString & keyType, const QString & fingerprint,
                              bool changed);
@@ -143,6 +153,8 @@ private:
   SessionInfo FInfo;
   bool FEncrypted = true;
   bool FCanExecute = false;
+  std::function<bool(int kind)> FUserActionHandler;
+  QSemaphore FUserActionSem;
   Prompter FPrompter;
   int FNextTransferId = 1;
 };

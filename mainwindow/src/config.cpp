@@ -461,6 +461,8 @@ void Configuration::load()
   SynchronizeParams = n(ini, Interface, "SynchronizeParams", 0x42);
   SynchronizeMode = n(ini, Interface, "SynchronizeMode", 0);
   SynchronizeOptions = n(ini, Interface, "SynchronizeOptions", 0x01 | 0x04);
+  QueueAutoPopup = b(ini, Interface, "QueueAutoPopup", true);
+  WorkspaceConnectAll = b(ini, Interface, "WorkspaceConnectAll", false);
   CompareByTime = b(ini, Interface + "\\Commander", "CompareByTime", true);
   CompareBySize = b(ini, Interface + "\\Commander", "CompareBySize", false);
   EditorFontName = ini.value(Editor, "FontName2");
@@ -669,6 +671,8 @@ bool Configuration::save()
     sn(Interface, "LocaleSafe", LocaleSafe);
   sn(Interface, "SynchronizeParams", SynchronizeParams);
   sn(Interface, "SynchronizeOptions", SynchronizeOptions);
+  sb(Interface, "QueueAutoPopup", QueueAutoPopup);
+  sb(Interface, "WorkspaceConnectAll", WorkspaceConnectAll);
   sn(Interface, "SynchronizeMode", SynchronizeMode);
   sb(Interface + "\\Commander", "CompareByTime", CompareByTime);
   sb(Interface + "\\Commander", "CompareBySize", CompareBySize);

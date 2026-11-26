@@ -126,6 +126,7 @@ private:
   Result transferItem(const PlanItem & item, bool upload, QString & error);
   bool confirmOverwrite(const PlanItem & item, bool remoteTarget, qint64 oldSize, qint64 oldMTime, bool & cancel);
   int reportError(const QString & message);
+  void userAction(int kind);   // QueueAutoPopup: czekanie, aż użytkownik zechce zobaczyć pytanie
   void reportProgress(bool force = false);
   bool canceled() const { return FCancelId.load() == FTransferId; }
   OpResult withRetry(const std::function<bool()> & op, const QString & what, const QString & path);
@@ -178,12 +179,14 @@ void RemoteWorker::open(const SessionData & d)
   RemoteBackend::Callbacks cb;
   cb.Progress = [this](const QString & m) { emit progress(m); };
   cb.HostKey = [this](const QString & host, const QString & type, const QString & fp, bool changed) {
+    userAction(RemoteFileSystem::UserQuery);
     int answer = 0;
     QMetaObject::invokeMethod(FUi, "askHostKey", Qt::BlockingQueuedConnection, qReturnArg(answer), host, type, fp,
                               changed);
     return answer;
   };
   cb.Certificate = [this](const QString & siteKey, const QString & details, const QString & fingerprints) {
+    userAction(RemoteFileSystem::UserQuery);
     int answer = 0;
     QMetaObject::invokeMethod(FUi, "askCertificate", Qt::BlockingQueuedConnection, qReturnArg(answer), siteKey,
                               details, fingerprints);
@@ -195,6 +198,7 @@ void RemoteWorker::open(const SessionData & d)
     QMetaObject::invokeMethod(FUi, "showBanner", Qt::BlockingQueuedConnection, qReturnArg(ok), key, banner);
   };
   cb.Ask = [this](const QString & title, const QString & prompt, bool echo) {
+    userAction(RemoteFileSystem::UserPrompt);
     QString answer;
     QMetaObject::invokeMethod(FUi, "askPassword", Qt::BlockingQueuedConnection, qReturnArg(answer), title, prompt,
                               echo);
@@ -298,12 +302,21 @@ static void logAction(const QString & name, const QList<QPair<QString, QString>>
   Log::action(a);
 }
 
+void RemoteWorker::userAction(int kind)
+{
+  bool wait = false;
+  QMetaObject::invokeMethod(FUi, "beginUserAction", Qt::BlockingQueuedConnection, qReturnArg(wait), kind);
+  if (wait)
+    FUi->waitUserAction();
+}
+
 int RemoteWorker::reportError(const QString & message)
 {
   Log::exception(message);
   // Kontynuuj po błędzie (ContinueOnError): błąd w dzienniku, plik pominięty bez pytania
   if (FSkipAllErrors || config().ContinueOnError)
     return 2;
+  userAction(RemoteFileSystem::UserError);
   int answer = 0;
   QMetaObject::invokeMethod(FUi, "askError", Qt::BlockingQueuedConnection, qReturnArg(answer), message);
   if (answer == 3)
@@ -327,6 +340,7 @@ bool RemoteWorker::confirmOverwrite(const PlanItem & item, bool remoteTarget, qi
 {
   if (FOverwriteAll == 1) return true;
   if (FOverwriteAll == 2) return false;
+  userAction(RemoteFileSystem::UserQuery);
   int answer = 4;
   QMetaObject::invokeMethod(FUi, "askOverwrite", Qt::BlockingQueuedConnection, qReturnArg(answer),
                             item.Dst, remoteTarget, item.Size, QDateTime::fromSecsSinceEpoch(item.MTime),
@@ -458,6 +472,7 @@ int RemoteWorker::confirmResume(const QString & fileName, bool partialBigger)
   // Bez potwierdzeń (np. odsyłanie edytowanego pliku, synchronizacja): wznów, gdy się da
   if (FOverwriteAll == 1)
     return partialBigger ? 2 : 1;
+  userAction(RemoteFileSystem::UserQuery);
   int answer = 0;
   QMetaObject::invokeMethod(FUi, "askResume", Qt::BlockingQueuedConnection, qReturnArg(answer), fileName, partialBigger);
   return answer;
@@ -1225,6 +1240,7 @@ void RemoteWorker::remoteTransfer(int id, const QStringList & sources, const QSt
         answer = 0;
       if (answer < 0)
       {
+        userAction(RemoteFileSystem::UserQuery);
         QMetaObject::invokeMethod(FUi, "askOverwrite", Qt::BlockingQueuedConnection, qReturnArg(answer), dst, true,
                                   from.Size, QDateTime::fromSecsSinceEpoch(from.MTime), existing.Size,
                                   QDateTime::fromSecsSinceEpoch(existing.MTime));

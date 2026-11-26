@@ -93,6 +93,12 @@ void TransferQueue::cancel(int id)
     QueueItem & i = FItems[n];
     if (i.Id != id)
       continue;
+    if (i.UserAction && i.Conn)
+    {
+      // Czekające pytanie: najpierw zwolnienie wątku (pytanie pokaże się i przerwie operację)
+      i.UserAction = 0;
+      static_cast<Connection *>(i.Conn)->Fs->releaseUserAction();
+    }
     if (i.St == QueueItem::Running && i.Conn)
       static_cast<Connection *>(i.Conn)->Fs->cancelTransfer(i.TransferId);   // koniec sygnałem transferFinished
     else if (i.St == QueueItem::Pending || i.St == QueueItem::Connecting)
@@ -119,6 +125,22 @@ void TransferQueue::cancelAll()
   for (const QueueItem & i : items)
     if (i.St == QueueItem::Pending || i.St == QueueItem::Connecting || i.St == QueueItem::Running)
       cancel(i.Id);
+}
+
+void TransferQueue::setBackground(int id, bool background)
+{
+  if (QueueItem * i = byId(id))
+    i->Background = background;
+}
+
+void TransferQueue::showUserAction(int id)
+{
+  QueueItem * i = byId(id);
+  if (!i || !i->UserAction || !i->Conn)
+    return;
+  i->UserAction = 0;
+  emit changed();
+  static_cast<Connection *>(i->Conn)->Fs->releaseUserAction();
 }
 
 void TransferQueue::execute(int id)
@@ -251,6 +273,19 @@ void TransferQueue::startNext()
     // Nowe połączenie dla tego elementu
     auto * c = new Connection;
     c->Fs = new RemoteFileSystem(FDialogParent, nullptr);
+    // QueueAutoPopup wyłączone: pytanie czeka, aż użytkownik wybierze "Pokaż pytanie" w kolejce
+    c->Fs->setUserActionHandler([this, c](int kind) {
+      if (config().QueueAutoPopup)
+        return false;
+      QueueItem * i = byId(c->Item);
+      if (!i || !i->Background)   // na pierwszym planie (okno postępu) pytania zawsze od razu
+        return false;
+      i->UserAction = kind;
+      emit changed();
+      emit itemProgress(i->Id);
+      emit userActionPending(i->Id);
+      return true;
+    });
     c->Item = next->Id;
     next->St = QueueItem::Connecting;
     next->Conn = c;

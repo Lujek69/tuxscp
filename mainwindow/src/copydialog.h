@@ -23,6 +23,7 @@ public:
 
   QString targetDirectory() const;
   bool background() const;
+  void setBackground(bool on);
   CopyParam params() const { return FParams; }
 
 private:

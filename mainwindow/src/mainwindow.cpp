@@ -461,6 +461,8 @@ void MainWindow::connectQueueActions()
     };
   };
   on("QueueItemExecuteAction", withItem([this](int id) { FQueue->execute(id); }));
+  for (const char * a : {"QueueItemQueryAction", "QueueItemErrorAction", "QueueItemPromptAction"})
+    on(a, withItem([this](int id) { FQueue->showUserAction(id); }));
   on("QueueItemPauseAction", withItem([this](int id) { FQueue->setPaused(id, true); }));
   on("QueueItemResumeAction", withItem([this](int id) { FQueue->setPaused(id, false); }));
   on("QueueItemDeleteAction", withItem([this](int id) { FQueue->cancel(id); }));
@@ -510,7 +512,10 @@ void MainWindow::connectQueueActions()
   connect(FQueueView, &QTreeWidget::currentItemChanged, this, &MainWindow::updateQueueActions);
   // Podwójne kliknięcie: oczekujący – wykonaj teraz (QueueView3DblClick → DefaultQueueOperation)
   connect(FQueueView, &QTreeWidget::itemDoubleClicked, this, [this] {
-    if (const QueueItem * i = FQueue ? FQueue->item(queueSelected()) : nullptr; i && i->St == QueueItem::Pending)
+    const QueueItem * i = FQueue ? FQueue->item(queueSelected()) : nullptr;
+    if (i && i->UserAction)
+      FQueue->showUserAction(i->Id);   // qoItemQuery/qoItemError/qoItemPrompt
+    else if (i && i->St == QueueItem::Pending)
       FQueue->execute(i->Id);
   });
   updateQueueActions();
@@ -549,9 +554,11 @@ void MainWindow::updateQueueActions()
       anyRunning = anyRunning || (q.St == QueueItem::Running && !q.Paused);
       anyPaused = anyPaused || (q.St == QueueItem::Running && q.Paused);
     }
-  // Pytania i błędy elementów kolejki są pokazywane od razu – te akcje są zawsze ukryte
-  for (const char * a : {"QueueItemQueryAction", "QueueItemErrorAction", "QueueItemPromptAction"})
-    set(a, false, 0);
+  // Czekające pytanie/błąd/monit (QueueAutoPopup wyłączone): akcja widoczna tylko dla swojego rodzaju
+  const int ua = i ? i->UserAction : 0;
+  set("QueueItemQueryAction", ua == RemoteFileSystem::UserQuery, ua == RemoteFileSystem::UserQuery);
+  set("QueueItemErrorAction", ua == RemoteFileSystem::UserError, ua == RemoteFileSystem::UserError);
+  set("QueueItemPromptAction", ua == RemoteFileSystem::UserPrompt, ua == RemoteFileSystem::UserPrompt);
   set("QueueItemExecuteAction", pending, pending || (!running && !paused));
   set("QueueItemPauseAction", running, running);
   set("QueueItemResumeAction", paused, paused);
@@ -1155,6 +1162,9 @@ void MainWindow::saveWorkspace(const QString & presetName, bool savePasswordsPre
 void MainWindow::openWorkspace(const QString & ws)
 {
   const QList<SessionData> sites = SiteStore::load();
+  // WorkspaceConnectAll wyłączone (domyślnie, jak w WinSCP): łączy się pierwsza sesja, pozostałe karty
+  // łączą się po przełączeniu na nie
+  QList<SessionData> toOpen;
   for (const SessionData & s : sites)
   {
     if (!s.Name.startsWith(ws + "/") || !s.optionBool("IsWorkspace", false))
@@ -1172,8 +1182,28 @@ void MainWindow::openWorkspace(const QString & ws)
       }
     if (d.Name == s.Name)
       d.Name = s.option("NameOverride");   // karta z nazwą sesji, nie "0000"
-    openSession(d);
+    toOpen << d;
   }
+  QList<SessionTab *> placeholders;
+  for (const SessionData & d : std::as_const(toOpen))
+  {
+    auto * t = new SessionTab;
+    t->Pending = true;
+    t->Data = d;
+    t->Session = d;
+    t->Protocol = d.Protocol;
+    t->RemotePath = d.RemoteDirectory;
+    t->LocalPath = d.LocalDirectory;
+    FSessions << t;
+    placeholders << t;
+  }
+  rebuildTabs();
+  for (int n = 0; n < placeholders.size(); ++n)
+    if (n == 0 || config().WorkspaceConnectAll)
+    {
+      placeholders[n]->Connecting = true;
+      openSession(placeholders[n]->Data, placeholders[n]);
+    }
 }
 
 // "Otwórz w PuTTY": w Linuksie ssh w emulatorze terminala w bieżącym katalogu zdalnym
@@ -1926,10 +1956,12 @@ void MainWindow::connectActions()
       switchToSession(FSessions[(i + (forward ? 1 : -1) + FSessions.size()) % FSessions.size()]);
     });
   }
-  for (const char * a : {"LocalCopyAction", "LocalCopyNonQueueAction", "LocalCopyQueueAction"})
-    on(a, [this] { copyFiles(FLocal); });
-  for (const char * a : {"RemoteCopyAction", "RemoteCopyNonQueueAction", "RemoteCopyQueueAction"})
-    on(a, [this] { copyFiles(FRemote); });
+  on("LocalCopyAction", [this] { copyFiles(FLocal); });
+  on("LocalCopyNonQueueAction", [this] { copyFiles(FLocal, false, 0); });
+  on("LocalCopyQueueAction", [this] { copyFiles(FLocal, false, 1); });
+  on("RemoteCopyAction", [this] { copyFiles(FRemote); });
+  on("RemoteCopyNonQueueAction", [this] { copyFiles(FRemote, false, 0); });
+  on("RemoteCopyQueueAction", [this] { copyFiles(FRemote, false, 1); });
   // Edycja: F4 = edytor wbudowany (Editor = edInternal); podmenu "Edytuj" jak w WinSCP
   on("CurrentEditAction", [this] { editFiles(FActive); });
   on("CurrentEditInternalAction", [this] { editFiles(FActive, QString()); });
@@ -3062,10 +3094,26 @@ CopyParam MainWindow::editCopyParam(bool text)
 
 void MainWindow::openSession(const SessionData & data)
 {
+  openSession(data, nullptr);
+}
+
+// placeholder: karta przestrzeni roboczej bez połączenia – po połączeniu zastąpiona nową kartą
+void MainWindow::openSession(const SessionData & data, SessionTab * placeholder)
+{
+  auto failed = [this, placeholder] {
+    if (placeholder && FSessions.contains(placeholder))
+    {
+      placeholder->Connecting = false;
+      rebuildTabs();
+      return true;   // karta zostaje, bez okna logowania
+    }
+    return false;
+  };
   if (data.HostName.isEmpty())
   {
     MessageDlg::warning(this, tr("Host name must be specified."));
-    showLogin();
+    if (!failed())
+      showLogin();
     return;
   }
 
@@ -3076,14 +3124,16 @@ void MainWindow::openSession(const SessionData & data)
     const QString master = needMaster ? config().masterPassword(true) : QString();
     if (needMaster && master.isEmpty())
     {
-      showLogin();
+      if (!failed())
+        showLogin();
       return;
     }
     QString error;
     if (!session.loadPasswords(master, error))
     {
       MessageDlg::operationError(this, error);
-      showLogin();
+      if (!failed())
+        showLogin();
       return;
     }
   }
@@ -3120,6 +3170,7 @@ void MainWindow::openSession(const SessionData & data)
     *done = true;
     dlg->deleteLater();
     fs->deleteLater();
+    failed();
   });
   connect(fs, &RemoteFileSystem::opened, this, [=, this](const QString & home) {
     if (*done) return;
@@ -3142,6 +3193,18 @@ void MainWindow::openSession(const SessionData & data)
     tab->Queue->setEnabled(config().EnableQueueByDefault);   // Preferencje > W tle
     tab->Queue->setLog(sessionLog, "[Background 1] ");
     connect(fs, &RemoteFileSystem::connectionLost, this, [this, tab](const QString & msg) { onConnectionLost(tab, msg); });
+    // Pytanie transferu w tle czeka (QueueAutoPopup wyłączone): BALLOON_QUEUE_USER_ACTION, gdy kolejki
+    // nie widać albo to inna karta
+    connect(tab->Queue, &TransferQueue::userActionPending, this, [this, tab](int) {
+      if (FCurrent == tab)
+        updateQueueActions();
+      if (FCurrent != tab || !FQueuePanel->isVisible() || !isActiveWindow())
+      {
+        const QString text = tr("Background transfer requires your attention.");
+        statusBar()->showMessage(text, 10000);
+        notify(AppName, text);
+      }
+    });
     connect(tab->Queue, &TransferQueue::changed, this, [this, tab] {
       if (FCurrent == tab) rebuildQueueView();
       // Kolejka opróżniona: akcja "Po opróżnieniu" (TCustomScpExplorerForm::QueueChanged)
@@ -3180,7 +3243,16 @@ void MainWindow::openSession(const SessionData & data)
       if (!error.isEmpty() && !canceled)
         MessageDlg::operationError(this, error);
     });
-    FSessions << tab;
+    if (placeholder && FSessions.contains(placeholder))
+    {
+      // Karta przestrzeni roboczej: nowa karta w miejscu zaślepki
+      FSessions[FSessions.indexOf(placeholder)] = tab;
+      if (FCurrent == placeholder)
+        FCurrent = nullptr;
+      delete placeholder;
+    }
+    else
+      FSessions << tab;
     switchToSession(tab);
     emit sessionOpened();
     // AutoOpenInPutty: nowa sesja od razu także w terminalu (SSH)
@@ -3211,7 +3283,8 @@ void MainWindow::openSession(const SessionData & data)
       knock.abort();
     }
     MessageDlg::operationError(this, error);
-    showLogin();  // jak WinSCP: po nieudanym logowaniu wraca okno logowania
+    if (!failed())
+      showLogin();  // jak WinSCP: po nieudanym logowaniu wraca okno logowania
   });
   dlg->show();
   fs->open(session);
@@ -3235,6 +3308,8 @@ void MainWindow::rebuildTabs()
     const int i = FTabs->addTab(color ? SessionColor::icon(color)
                                       : QIcon::fromTheme(t->Local ? "computer" : "network-server"), tabCaption(t));
     FTabs->setTabToolTip(i, t->Local ? tabCaption(t) : t->Data.sessionName());
+    if (t->Pending)   // jeszcze bez połączenia – szary podpis
+      FTabs->setTabTextColor(i, FTabs->palette().color(QPalette::Disabled, QPalette::WindowText));
   }
   if (FSessions.isEmpty())
   {
@@ -3250,6 +3325,19 @@ void MainWindow::rebuildTabs()
 // TCustomScpExplorerForm::SessionChanged: panele, kolejka, pasek stanu i tytuł dla wybranej karty
 void MainWindow::switchToSession(SessionTab * s)
 {
+  // Karta przestrzeni roboczej bez połączenia: łączenie (po sukcesie karta zostaje zastąpiona i wybrana)
+  if (s && s->Pending)
+  {
+    if (!s->Connecting)
+    {
+      s->Connecting = true;
+      openSession(s->Data, s);
+    }
+    if (!FCurrent || !FSessions.contains(FCurrent))
+      switchToSession(nullptr);
+    rebuildTabs();
+    return;
+  }
   if (FCurrent && FCurrent != s && FSessions.contains(FCurrent))
   {
     FCurrent->LocalPath = FLocal->model()->path();
@@ -3491,7 +3579,7 @@ QString MainWindow::tabCaption(SessionTab * t) const
 }
 
 // Upload / Download: okno Copy, potem kolejka (w tle) albo okno postępu (na pierwszym planie)
-void MainWindow::copyFiles(FilePanel * source, bool move)
+void MainWindow::copyFiles(FilePanel * source, bool move, int queueMode)
 {
   if (!source)
     return;
@@ -3500,7 +3588,7 @@ void MainWindow::copyFiles(FilePanel * source, bool move)
     sources << FileSystem::join(source->model()->path(), n);
   source->saveSelectedNames();
   const bool upload = (source == FLocal);
-  transfer(upload, sources, (upload ? FRemote : FLocal)->model()->path(), move);
+  transfer(upload, sources, (upload ? FRemote : FLocal)->model()->path(), move, false, queueMode);
 }
 
 // Wspólne dla F5/F6, przycisków i przeciągania: okno Copy, potem kolejka albo okno postępu
@@ -3512,7 +3600,8 @@ bool MainWindow::confirmTransfer(bool dragDrop)
   return config().ConfirmTransferring;
 }
 
-void MainWindow::transfer(bool upload, const QStringList & sources, const QString & targetDir, bool move, bool dragDrop)
+void MainWindow::transfer(bool upload, const QStringList & sources, const QString & targetDir, bool move, bool dragDrop,
+                          int queueMode)
 {
   if (sources.isEmpty())
     return;
@@ -3530,10 +3619,12 @@ void MainWindow::transfer(bool upload, const QStringList & sources, const QStrin
   // Bez okna Kopiuj (ConfirmTransferring wyłączone): bieżące ustawienia i "domyślnie w tle"
   CopyParam params = config().currentCopyParam();
   QString target = targetDir;
-  bool background = config().QueueByDefault;
+  bool background = queueMode < 0 ? config().QueueByDefault : queueMode == 1;
   if (confirmTransfer(dragDrop))
   {
     CopyDialog dlg(upload, move, names, targetDir, params, FProtocol, this);
+    if (queueMode >= 0)
+      dlg.setBackground(queueMode == 1);
     if (dlg.exec() != QDialog::Accepted)
       return;
     params = dlg.params();
@@ -3541,6 +3632,7 @@ void MainWindow::transfer(bool upload, const QStringList & sources, const QStrin
     background = dlg.background();
   }
   const int id = FQueue->add(upload, sources, target, move, !config().ConfirmOverwriting, &params);
+  FQueue->setBackground(id, background);
   if (background && config().QueueViewShow != 2)
     setQueueVisible(true);
   else
@@ -3634,6 +3726,10 @@ void MainWindow::updateQueueRow(int id)
     row->setText(0, i->operationName());
     row->setText(1, p.File.isEmpty() ? i->Sources.join(", ") : p.File);
     row->setText(2, i->Target);
+    if (i->UserAction)   // QUEUE_QUERY / QUEUE_ERROR / QUEUE_PROMPT
+      row->setText(3, i->UserAction == RemoteFileSystem::UserError ? tr("Error")
+                      : i->UserAction == RemoteFileSystem::UserPrompt ? tr("Prompt") : tr("Query"));
+    else
     switch (i->St)
     {
       case QueueItem::Pending: row->setText(3, tr("Waiting...")); break;
@@ -3860,6 +3956,27 @@ void MainWindow::debugMark(const QString & spec)
         }
       });
       QTimer::singleShot(0, this, [this, panel, v, at, row] { panelContextMenu(panel, v->viewport()->mapToGlobal(at), row >= 0); });
+    }
+    else if (cmd == "tabs")   // karty: podpis, [aktywna], (bez połączenia)
+    {
+      QStringList out;
+      for (SessionTab * t : std::as_const(FSessions))
+        out << tabCaption(t) + (t == FCurrent ? " [aktywna]" : "") + (t->Pending ? " (bez połączenia)" : "") +
+               (t->Connecting ? " (łączenie)" : "");
+      std::fprintf(stderr, "karty: %s\n", qPrintable(out.join(" | ")));
+    }
+    else if (cmd == "tab")   // tab:N – przełączenie na kartę
+      FTabs->setCurrentIndex(arg.toInt());
+    else if (cmd == "queuestate")   // stan pozycji kolejki i akcji pytań (testy QueueAutoPopup)
+    {
+      for (int r = 0; r < FQueueView->topLevelItemCount(); ++r)
+        std::fprintf(stderr, "kolejka: %s | %s\n", qPrintable(FQueueView->topLevelItem(r)->text(1).section('/', -1)),
+                     qPrintable(FQueueView->topLevelItem(r)->text(3)));
+      if (FQueueView->topLevelItemCount() > 0)
+        FQueueView->setCurrentItem(FQueueView->topLevelItem(0));
+      for (const char * a : {"QueueItemQueryAction", "QueueItemErrorAction", "QueueItemPromptAction"})
+        if (QAction * act = FUi->action(a))
+          std::fprintf(stderr, "%s: %s\n", a, act->isEnabled() ? "dostępna" : "-");
     }
     else if (cmd == "props") QTimer::singleShot(0, FRemote, &FilePanel::showProperties);   // okno Właściwości (modalne)
     else if (cmd == "chown")   // chown:plik,właściciel,grupa[,r] – jak OK we Właściwościach

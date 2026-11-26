@@ -74,6 +74,7 @@ PreferencesDialog::PreferencesDialog(QWidget * parent, const QString & startShee
     "MinimizeToTrayCheck", "ExternalSessionInExistingInstanceCheck", "AutoSaveWorkspaceCheck", "AutoWorkspaceCombo",
     "AutoSaveWorkspacePasswordsCheck", "SessionRememberPasswordCheck", "PuttyPathEdit", "PuttyPathBrowseButton",
     "AutoOpenInPuttyCheck", "TryFtpWhenSshFailsCheck", "ShowInaccesibleDirectoriesCheck", "PuttyPasswordCheck2",
+    "QueueAutoPopupCheck", "WorkspaceConnectAllCheck",
     "DesktopIconButton", "RegisterAsUrlHandlersButton", "AddSearchPathButton",
     "CustomIniFileStorageButton", "CustomIniFileStorageEdit",
     "CommanderInterfaceButton2", "ExplorerInterfaceButton2",
@@ -493,7 +494,8 @@ void PreferencesDialog::loadConfiguration()
          {"ExternalSessionInExistingInstanceCheck", cfg.ExternalSessionInExistingInstance},
          {"AutoSaveWorkspaceCheck", cfg.AutoSaveWorkspace}, {"AutoSaveWorkspacePasswordsCheck", cfg.AutoSaveWorkspacePasswords},
          {"SessionRememberPasswordCheck", cfg.SessionRememberPassword}, {"AutoOpenInPuttyCheck", cfg.AutoOpenInPutty},
-         {"PuttyPasswordCheck2", cfg.PuttyPassword},
+         {"PuttyPasswordCheck2", cfg.PuttyPassword}, {"QueueAutoPopupCheck", cfg.QueueAutoPopup},
+         {"WorkspaceConnectAllCheck", cfg.WorkspaceConnectAll},
          {"TryFtpWhenSshFailsCheck", cfg.TryFtpWhenSshFails}, {"ShowInaccesibleDirectoriesCheck", cfg.ShowInaccesibleDirectories}})
     c<QCheckBox>(name)->setChecked(value);
   {
@@ -547,7 +549,6 @@ void PreferencesDialog::loadConfiguration()
             [run] { run(&Integration::registerUrlHandlers); });
     connect(c<QPushButton>("AddSearchPathButton"), &QPushButton::clicked, this, [run] { run(&Integration::addToSearchPath); });
   }
-  c<QCheckBox>("WorkspaceConnectAllCheck")->setChecked(true);   // port zawsze łączy wszystkie sesje
   c<QPushButton>("AddSearchPathButton")->setText(c<QPushButton>("AddSearchPathButton")->text().replace("WinSCP", "TuxSCP"));
   // Miejsce zapisu: automatyczny albo własny plik INI
   {
@@ -567,7 +568,6 @@ void PreferencesDialog::loadConfiguration()
          {"ShowTipsCheck", QT_TRANSLATE_NOOP("PreferencesDialog", "Tips are not available.")},
          {"LanguagesGetMoreButton", QT_TRANSLATE_NOOP("PreferencesDialog", "Additional translations are not available.")},
          {"EditorDisableSmoothScrollCheck", QT_TRANSLATE_NOOP("PreferencesDialog", "The internal editor does not use smooth scrolling.")},
-         {"QueueAutoPopupCheck", QT_TRANSLATE_NOOP("PreferencesDialog", "Prompts of background transfers are always shown immediately.")},
          {"QueueParallelCheck", QT_TRANSLATE_NOOP("PreferencesDialog", "Each background transfer uses one connection.")},
          {"ParallelTransferCheck", QT_TRANSLATE_NOOP("PreferencesDialog", "Each background transfer uses one connection.")},
          {"ParallelTransferThresholdCombo", QT_TRANSLATE_NOOP("PreferencesDialog", "Each background transfer uses one connection.")},
@@ -579,7 +579,6 @@ void PreferencesDialog::loadConfiguration()
          {"EditSshHostCAButton", QT_TRANSLATE_NOOP("PreferencesDialog", "Host keys are verified using ~/.ssh/known_hosts (OpenSSH).")},
          {"SshHostCAsFromPuTTYCheck", QT_TRANSLATE_NOOP("PreferencesDialog", "Host keys are verified using ~/.ssh/known_hosts (OpenSSH).")},
          {"ConfigureSshHostCAsButton", QT_TRANSLATE_NOOP("PreferencesDialog", "Host keys are verified using ~/.ssh/known_hosts (OpenSSH).")},
-         {"WorkspaceConnectAllCheck", QT_TRANSLATE_NOOP("PreferencesDialog", "All sessions of an opened workspace are always connected.")},
          {"DDFakeFileEnabledButton", QT_TRANSLATE_NOOP("PreferencesDialog", "Downloads by drag and drop always go through the temporary directory.")}})
   {
     c<QWidget>(name)->setEnabled(false);
@@ -775,6 +774,8 @@ void PreferencesDialog::saveConfiguration()
     cfg.AutoWorkspace = c<QComboBox>("AutoWorkspaceCombo")->currentText().trimmed();
   cfg.SessionRememberPassword = c<QCheckBox>("SessionRememberPasswordCheck")->isChecked();
   cfg.AutoOpenInPutty = c<QCheckBox>("AutoOpenInPuttyCheck")->isChecked();
+  cfg.QueueAutoPopup = c<QCheckBox>("QueueAutoPopupCheck")->isChecked();
+  cfg.WorkspaceConnectAll = c<QCheckBox>("WorkspaceConnectAllCheck")->isChecked();
   cfg.PuttyPassword = c<QCheckBox>("PuttyPasswordCheck2")->isChecked();
   cfg.TryFtpWhenSshFails = c<QCheckBox>("TryFtpWhenSshFailsCheck")->isChecked();
   cfg.ShowInaccesibleDirectories = c<QCheckBox>("ShowInaccesibleDirectoriesCheck")->isChecked();

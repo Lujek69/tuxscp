@@ -153,6 +153,11 @@ QString CopyDialog::targetDirectory() const
   return t;
 }
 
+void CopyDialog::setBackground(bool on)
+{
+  FQueueCheck->setChecked(on);
+}
+
 bool CopyDialog::background() const
 {
   return FQueueCheck->isChecked();

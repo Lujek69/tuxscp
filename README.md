@@ -281,7 +281,9 @@ Skrypt można uruchamiać wielokrotnie – `~/dane` jest odtwarzany od zera.
   automatyczny zapis przestrzeni roboczej, „Otwórz w PuTTY” (natywny PuTTY z parametrami sesji jak w WinSCP,
   gdy jest zainstalowany – opcjonalnie z hasłem `-pw`; bez PuTTY terminal z `ssh`, albo własne polecenie
   z wzorcami), podpowiedź FTP przy
-  odrzuconym SFTP, ukrywanie katalogów bez dostępu, własny plik INI, Integracja (ikona na pulpicie, obsługa
+  odrzuconym SFTP, pytania transferów w tle bez wyskakiwania (pozycja kolejki „Żądanie/Błąd/Monit”, „Pokaż
+  pytanie” albo dwuklik; powiadomienie, gdy kolejki nie widać), przestrzeń robocza łącząca tylko pierwszą
+  sesję (pozostałe karty po przełączeniu) albo wszystkie, ukrywanie katalogów bez dostępu, własny plik INI, Integracja (ikona na pulpicie, obsługa
   adresów `sftp://` itd. przez `xdg-mime`, `~/.local/bin/tuxscp`). Opcje bez odpowiednika na Linuksie
   (rejestr, „Wyślij do”, klucz rejestru PuTTY, Pageant, wiele połączeń na transfer, urzędy certyfikacji hostów) są wyłączone
   z wyjaśnieniem w podpowiedzi; strona Aktualizacje jest ukryta.

@@ -36,6 +36,8 @@ struct QueueItem
   QString Error;
   bool Paused = false;               // wstrzymany w trakcie (qsPaused)
   bool Force = false;                // "Wykonaj teraz": dodatkowe połączenie ponad limit
+  bool Background = false;           // w tle (bez okna postępu) – tylko wtedy pytania mogą czekać (QueueAutoPopup)
+  int UserAction = 0;                // qsQuery/qsError/qsPrompt: czeka na pokazanie pytania (RemoteFileSystem::UserActionKind)
 
   qint64 speed() const;              // B/s
   QString operationName() const;    // "Upload" / "Download"
@@ -54,6 +56,8 @@ public:
   int addSynchronization(const QVector<SyncItem> & items, bool timestamp, const QString & localDir,
                          const QString & remoteDir, const CopyParam * params = nullptr);
   void cancel(int id);
+  void showUserAction(int id);
+  void setBackground(int id, bool background);   // qoItemQuery/qoItemError/qoItemPrompt: pokaż czekające pytanie
   void cancelAll();
   // Panel kolejki (TQueueController::ExecuteOperation)
   void execute(int id);               // qoItemExecute: oczekujący element od razu
@@ -72,6 +76,7 @@ public:
 
 signals:
   void changed();
+  void userActionPending(int id);   // element czeka na odpowiedź (BALLOON_QUEUE_USER_ACTION)
   void itemProgress(int id);
   // Element zakończony (z sukcesem, błędem albo przerwany) – panel docelowy do odświeżenia
   void itemFinished(int id, bool upload, const QString & target, const QString & error, bool canceled, bool move);

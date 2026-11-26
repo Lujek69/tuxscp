@@ -82,8 +82,10 @@ private:
   void connectActions();
   void setActivePanel(FilePanel * panel);
   void updateTitle();
-  void copyFiles(FilePanel * source, bool move = false);
-  void transfer(bool upload, const QStringList & sources, const QString & targetDir, bool move, bool dragDrop = false);
+  // queueMode: -1 jak "Przesyłaj domyślnie w tle", 0 – na pierwszym planie (*NonQueueAction), 1 – w tle (*QueueAction)
+  void copyFiles(FilePanel * source, bool move = false, int queueMode = -1);
+  void transfer(bool upload, const QStringList & sources, const QString & targetDir, bool move, bool dragDrop = false,
+                int queueMode = -1);
   static bool confirmTransfer(bool dragDrop);   // ConfirmTransferring albo DDTransferConfirmation
   QList<QUrl> downloadForDrag(const QStringList & remotePaths);
   // Edycja (F4): lokalnie od razu, zdalnie przez kopię w ~/.cache/TuxSCP/edit i odsyłanie po zapisie
@@ -187,7 +189,10 @@ private:
     bool Local = false;              // karta z dwoma panelami lokalnymi (LocalBrowser)
     bool CommandSessionConfirmed = false;   // ConfirmCommandSession: zgoda na osobną sesję powłoki
     QString PanelFocusLocal, PanelFocusRemote;   // PreservePanelState: bieżące pliki paneli
+    bool Pending = false;      // karta przestrzeni roboczej jeszcze bez połączenia (WorkspaceConnectAll wyłączone)
+    bool Connecting = false;   // trwa łączenie karty Pending
   };
+  void openSession(const SessionData & data, SessionTab * placeholder);
   bool ensureCommandSession();   // EnsureCommandSessionFallback: pytanie przed poleceniem w sesji SFTP
   QList<SessionTab *> FSessions;
   SessionTab * FCurrent = nullptr;
