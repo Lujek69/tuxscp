@@ -10,3 +10,14 @@ build-release/
 */build-appimage/
 packaging/dist/
 */packaging/dist/
+# paczki i pliki wydania (publikowane w GitHub Releases, nie w repozytorium)
+*.AppImage
+*.deb
+*.rpm
+SHA256SUMS
+# edytory i pliki tymczasowe
+.vscode/
+.idea/
+*.swp
+*~
+.cache/

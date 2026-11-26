@@ -1,36 +1,75 @@
 # TuxSCP
 
-Natywny port WinSCP na Linuksa w Qt 6. Celem jest wygląd i zachowanie
-praktycznie identyczne z WinSCP.
+Natywny port [WinSCP](https://winscp.net/) na Linuksa w Qt 6. Celem jest wygląd i zachowanie
+praktycznie identyczne z WinSCP: układ Commander i Explorer, kolejka transferów, synchronizacja,
+edycja plików, tryb skryptowy zgodny z `winscp.com`, protokoły SFTP, SCP, FTP/FTPS, WebDAV i S3.
 
-Projekt jest oparty na kodzie [WinSCP](https://winscp.net/) (GPL v3).
-Nie jest oficjalnym produktem WinSCP. Ikony WinSCP nie są objęte GPL,
-więc ich nie używamy (zamiast nich jest własny motyw ikon TuxSCP, z AdwaitaLegacy jako zapasowym).
+> **English:** TuxSCP is a native Linux port of WinSCP built with Qt 6, aiming to look and behave
+> practically identically to WinSCP (Commander/Explorer interface, transfer queue, synchronization,
+> scripting compatible with `winscp.com`; SFTP, SCP, FTP/FTPS, WebDAV, S3). The user interface is
+> currently translated to Polish and English. Download the AppImage or `.deb` from
+> [Releases](../../releases).
+
+Projekt jest oparty na kodzie WinSCP (GPL v3), ale nie jest oficjalnym produktem WinSCP.
+Ikony WinSCP nie są objęte GPL, więc ich nie używamy – TuxSCP ma własny motyw ikon
+(z AdwaitaLegacy jako zapasowym) i własne logo.
 
 Wcześniej projekt nazywał się LinuxSCP. Przy pierwszym uruchomieniu TuxSCP kopiuje konfigurację
 z `~/.config/LinuxSCP` (strony, ustawienia, rozszerzenia) do `~/.config/TuxSCP`; stary katalog zostaje.
+
+## Pobieranie
+
+Gotowe paczki są w zakładce **Releases**:
+
+- `TuxSCP-<wersja>-x86_64.AppImage` – działa bez instalacji na większości dystrybucji z glibc ≥ 2.39
+  (Ubuntu 24.04, Debian 13, Fedora 40, Linux Mint 22, Arch i nowsze):
+  `chmod +x TuxSCP-*.AppImage && ./TuxSCP-*.AppImage`
+- `tuxscp_<wersja>_amd64.deb` – Debian 13 / Ubuntu i pochodne: `sudo apt install ./tuxscp_*_amd64.deb`
+
+Sumy kontrolne są w pliku `SHA256SUMS`.
 
 ## Struktura
 
 | Katalog | Zawartość |
 |---|---|
-| `upstream/` | submoduł z oryginalnym kodem WinSCP (źródło układów `.dfm` i logiki) |
-| `tools/` | `dfm.py` – parser plików `.dfm`; `gen_mainwindow.py` – generator menu i pasków |
-| `mainwindow/` | okno główne w układzie Commander (dwa panele, kolejka, pasek stanu) |
-| `proto-login/` | prototyp okna logowania |
-| `OCENA_PORTU.md` | analiza kodu WinSCP i plan portu |
+| `upstream/` | submoduł z oryginalnym kodem WinSCP (źródło układów `.dfm`, tekstów i logiki) |
+| `tools/` | `dfm.py` – parser plików `.dfm`; generatory okien, menu i tłumaczeń |
+| `mainwindow/` | program TuxSCP (źródła, zasoby, testy, paczki) |
+| `art/` | źródła ikon i logo TuxSCP |
+| `testenv/` | skrypty serwera testowego (SSH, FTP, WebDAV, S3, pośrednik) |
+| `docs/` | analiza kodu WinSCP i plan portu |
 
-## Budowanie (Fedora)
+## Budowanie
+
+Źródła z podmodułem WinSCP (potrzebny przy budowaniu – z niego powstają okna i tłumaczenia):
 
 ```bash
-sudo dnf install gcc-c++ cmake ninja-build qt6-qtbase-devel python3
+git clone --recurse-submodules --shallow-submodules <adres repozytorium>
+# albo w istniejącym klonie:
 git submodule update --init --depth 1
-cmake -S mainwindow -B mainwindow/build -G Ninja
+```
+
+Fedora:
+
+```bash
+sudo dnf install gcc-c++ cmake ninja-build python3 qt6-qtbase-devel qt6-qtsvg libssh-devel libcurl-devel \
+  openssl-devel adwaita-icon-theme-legacy liberation-sans-fonts
+```
+
+Debian 13 / Ubuntu 24.04:
+
+```bash
+sudo apt install build-essential cmake ninja-build pkg-config python3 qt6-base-dev qt6-base-dev-tools \
+  qt6-svg-plugins libssh-dev libcurl4-openssl-dev libssl-dev adwaita-icon-theme-legacy fonts-liberation
+```
+
+Budowanie i uruchomienie:
+
+```bash
+cmake -S mainwindow -B mainwindow/build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build mainwindow/build
 ./mainwindow/build/tuxscp
 ```
-
-Okno logowania buduje się tak samo z katalogu `proto-login`.
 
 ## Serwer testowy
 
@@ -364,8 +403,8 @@ LINUXDEPLOY_DIR=~/narzedzia/linuxdeploy mainwindow/packaging/build-packages.sh
 `LINUXDEPLOY_DIR` to katalog z `linuxdeploy-x86_64.AppImage` i `linuxdeploy-plugin-qt-x86_64.AppImage`
 (https://github.com/linuxdeploy). AppImage zawiera Qt (także wtyczkę `offscreen` dla trybu skryptowego),
 libssh, libcurl, ikony AdwaitaLegacy i czcionkę Liberation Sans; z systemu bierze tylko biblioteki
-każdego pulpitu (X11/Wayland, GL, fontconfig, freetype, harfbuzz). Działa na systemach z glibc ≥ 2.41
-(Debian 13, Ubuntu 25.04, Fedora 42 i nowsze).
+każdego pulpitu (X11/Wayland, GL, fontconfig, freetype, harfbuzz). Działa na systemach z glibc ≥ 2.39
+(Ubuntu 24.04, Debian 13, Fedora 40 i nowsze).
 Instalowane są: program `tuxscp`, wpis w menu (`tuxscp.desktop`, także obsługa adresów `sftp://`,
 `scp://`, `ftp://`, `ftps://`, `ftpes://`, `dav://`, `davs://`, `s3://`), własna ikona
 (`packaging/tuxscp.svg` – ikony WinSCP nie są na licencji GPL) i metadane AppStream.
@@ -416,4 +455,12 @@ Uruchomienie z adresem sesji (jak w WinSCP):
 
 ## Licencja
 
-GNU GPL v3, zob. [LICENSE](LICENSE).
+TuxSCP jest na licencji GNU GPL v3 (zob. [LICENSE](LICENSE)), tak jak WinSCP, na którego kodzie się opiera
+(układy okien, teksty i tłumaczenie polskie pochodzą z WinSCP). „WinSCP” jest nazwą projektu WinSCP;
+TuxSCP nie jest z nim powiązany.
+
+- Ikony TuxSCP (`mainwindow/res/icons/TuxSCP`, `art/`) i logo zostały przygotowane dla tego projektu
+  i są udostępniane na tej samej licencji GPL v3.
+- AppImage zawiera ikony AdwaitaLegacy (projekt GNOME, CC BY-SA 3.0 / LGPL v3) jako zapasowy motyw
+  i czcionkę Liberation Sans (SIL Open Font License 1.1) oraz biblioteki Qt 6 (LGPL v3), libssh (LGPL v2.1),
+  libcurl (licencja curl) i OpenSSL (Apache 2.0) – każda na własnej licencji.

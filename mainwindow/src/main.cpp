@@ -269,7 +269,7 @@ int main(int argc, char ** argv)
       {
         RemoteFileSystem fs(&w);
         if (which == "msghostkey")
-          fs.askHostKey("192.168.100.6:22", "ssh-ed25519", "ssh-ed25519 255 SHA256:Xc3kQ1Hk2b0oAkd8Hq3E9v6YlqR9pX4sT7uWm2ZcN0A", false);
+          fs.askHostKey("example.com:22", "ssh-ed25519", "ssh-ed25519 255 SHA256:Xc3kQ1Hk2b0oAkd8Hq3E9v6YlqR9pX4sT7uWm2ZcN0A", false);
         else if (which == "msgoverwrite")
           fs.askOverwrite("/home/test/dane/raport.txt", true, 20480, QDateTime::currentDateTime(), 12288,
                           QDateTime::currentDateTime().addDays(-3));
@@ -279,7 +279,7 @@ int main(int argc, char ** argv)
       }
       else if (which == "authprompt" || which == "authbanner" || which == "authlog" || which == "authexpire")
       {
-        auto * a = new AuthenticateDialog(&w, "test@192.168.100.6 - TuxSCP");
+        auto * a = new AuthenticateDialog(&w, "test@example.com - TuxSCP");
         for (const char * m : {"Searching for host...", "Connecting to host...", "Authenticating...",
                                "Using username \"test\"."})
           a->addLog(QCoreApplication::translate("x", m));
