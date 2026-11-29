@@ -254,6 +254,9 @@ unsigned MessageDlg::show(QWidget * parent, const QString & message, Type type, 
                divider + (memo ? memo->toPlainText() + "\n" + divider : QString()) + buttonCaptions.join("   ") + "\n" + divider;
 
   d.layout()->setSizeConstraint(QLayout::SetFixedSize);
+  // Testy: TUXSCP_TEST_DIALOG_CLOSE=ms – okno zamykane (jak Esc) po tym czasie, z działającą pętlą zdarzeń
+  if (const int ms = qEnvironmentVariableIntValue("TUXSCP_TEST_DIALOG_CLOSE"); ms > 0)
+    QTimer::singleShot(ms, &d, &QDialog::reject);
   d.exec();   // zamknięcie okna/Esc – przycisk anulowania (result bez zmian)
   if (params.NeverAskAgain)
     *params.NeverAskAgain = never && never->isChecked();
