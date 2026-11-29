@@ -452,6 +452,12 @@ HOME=$(mktemp -d) SSH_AUTH_SOCK= ./mainwindow/build/ppk_test test@SERWER KATALOG
 
 Pomiar wielu małych plików (katalog `duzo_plikow`, 2000 plików w obie strony): `SMALL_FILES=1`.
 
+Pełna regresja (wszystkie protokoły i tryb skryptowy; hasła testowe z plików w `CREDS`):
+
+```bash
+HOST=SERWER KEY=~/.ssh/klucz_testowy CREDS=~/.config/tuxscp-test mainwindow/tests/regression.sh
+```
+
 Test trybu skryptowego (na tym samym serwerze):
 
 ```bash
