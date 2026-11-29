@@ -10,6 +10,7 @@
 #include <QUrl>
 #include "customcommand.h"
 #include <QMainWindow>
+#include <functional>
 #include "syncdialogs.h"
 #include <QPointer>
 #include <QSet>
@@ -42,6 +43,9 @@ public:
   void findFiles();
   // Polecenia własne i konsola
   void cleanupTemporaryFolders();   // przy starcie (TemporaryDirectoryCleanup)
+  // Akcja startowa (logowanie, sesja z wiersza poleceń…) dopiero po pytaniu o stare foldery tymczasowe –
+  // inaczej jej okno otwiera się wewnątrz pytania i oba blokują się nawzajem
+  void whenStartupReady(const std::function<void()> & action);
   void openConsole(const QString & log = QString(), const QString & command = QString());
   void runCustomCommand(const CustomCommandType & command);
   int customCommandState(const CustomCommandType & command, int listType) const;   // -1 ukryte, 0 wyłączone, 1
@@ -196,6 +200,8 @@ private:
   bool ensureCommandSession();   // EnsureCommandSessionFallback: pytanie przed poleceniem w sesji SFTP
   QList<SessionTab *> FSessions;
   SessionTab * FCurrent = nullptr;
+  bool FCleanupRunning = false;
+  QList<std::function<void()>> FPendingStartup;
   void switchToSession(SessionTab * s);
   void closeSessionTab(SessionTab * s);
   void onConnectionLost(SessionTab * s, const QString & message);

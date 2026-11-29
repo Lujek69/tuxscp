@@ -1,5 +1,10 @@
 # Zmiany
 
+## 0.1.2
+
+- Start programu: pytanie o usunięcie starych folderów tymczasowych i okno logowania nie otwierają się
+  już jedno w drugim – wcześniej oba się blokowały i program wyglądał na zawieszony.
+
 ## 0.1.1
 
 - **Języki:** wszystkie tłumaczenia WinSCP (51 języków oprócz angielskiego), wybór według języka systemu

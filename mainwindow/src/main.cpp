@@ -208,7 +208,7 @@ int main(int argc, char ** argv)
   if (!cli.isSet(shot))
     QTimer::singleShot(0, &w, [&w] { w.cleanupTemporaryFolders(); });
   if (haveUrl)
-    QTimer::singleShot(0, &w, [&] { w.openSession(startSession); });
+    QTimer::singleShot(0, &w, [&] { w.whenStartupReady([&] { w.openSession(startSession); }); });
   else if (cli.isSet(pwDialog))
     QTimer::singleShot(0, &w, [&] {
       const QString which = cli.value(pwDialog);
@@ -400,7 +400,7 @@ int main(int argc, char ** argv)
   else if (cli.isSet(prefs))
     QTimer::singleShot(0, &w, [&] { w.showPreferences(cli.value(prefs)); });
   else if (!cli.isSet(noLogin) && config().ShowLoginWhenNoSession && (!cli.isSet(shot) || cli.isSet(login)))
-    QTimer::singleShot(0, &w, [&] { w.showLogin(); });  // "Show Login dialog on startup"
+    QTimer::singleShot(0, &w, [&] { w.whenStartupReady([&] { w.showLogin(); }); });  // "Show Login dialog on startup"
 
   if (cli.isSet(shot))
   {

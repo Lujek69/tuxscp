@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(tuxscp VERSION 0.1.1 LANGUAGES CXX)
+project(tuxscp VERSION 0.1.2 LANGUAGES CXX)
 # Wersja do dziennika sesji: skrót commita z gita (przy konfiguracji)
 execute_process(COMMAND git describe --always --dirty WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
                 OUTPUT_VARIABLE TUXSCP_GIT OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)

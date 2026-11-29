@@ -904,8 +904,30 @@ void MainWindow::applyInterface(bool explorer)
 
 // TemporaryDirectoryCleanup (Setup.cpp): przy starcie katalogi "scp*" pozostawione przez wcześniejsze
 // uruchomienia – z pytaniem (Tak / Nie / Otwórz, "Nie pytaj więcej") albo bez, wg Preferencji
+void MainWindow::whenStartupReady(const std::function<void()> & action)
+{
+  if (FCleanupRunning)
+    FPendingStartup << action;
+  else
+    action();
+}
+
 void MainWindow::cleanupTemporaryFolders()
 {
+  FCleanupRunning = true;
+  // Po pytaniu (albo bez niego) – odłożone akcje startowe, po kolei, poza pętlą tego okna
+  struct Finish
+  {
+    MainWindow * W;
+    ~Finish()
+    {
+      W->FCleanupRunning = false;
+      const QList<std::function<void()>> pending = W->FPendingStartup;
+      W->FPendingStartup.clear();
+      for (const auto & a : pending)
+        QTimer::singleShot(0, W, a);
+    }
+  } finish{this};
   if (!config().TemporaryDirectoryCleanup)
     return;
   const QStringList folders = config().findTemporaryFolders();
